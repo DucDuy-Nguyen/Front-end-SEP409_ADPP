@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { ArrowRight, Loader2 } from "lucide-react";
+import { ArrowRight, Loader2, Sparkles } from "lucide-react";
 import AiVoicePicker from "../AiVoicePicker";
 import type { PracticeSide } from "../../../utils/debateTopicHistory";
 
@@ -14,13 +14,22 @@ interface PracticeStartPanelProps {
   defaultSide?: PracticeSide | null;
   submitting: boolean;
   error: string | null;
-  onStart: (side: PracticeSide, difficulty: AIDifficultyLevel) => void;
+  onStart: (side: PracticeSide, difficulty: AIDifficultyLevel, enableRag: boolean) => void;
+  initialEnableRag?: boolean;
 }
 
-/** Side + difficulty of the AI, and the button that starts the session. */
-const PracticeStartPanel: React.FC<PracticeStartPanelProps> = ({ idPrefix, defaultSide, submitting, error, onStart }) => {
+/** Side + difficulty of the AI, RAG toggle, and the button that starts the session. */
+const PracticeStartPanel: React.FC<PracticeStartPanelProps> = ({
+  idPrefix,
+  defaultSide,
+  submitting,
+  error,
+  onStart,
+  initialEnableRag = true,
+}) => {
   const [side, setSide] = useState<PracticeSide>(defaultSide ?? "PRO");
   const [difficulty, setDifficulty] = useState<AIDifficultyLevel>("Trung bình");
+  const [enableRag, setEnableRag] = useState<boolean>(initialEnableRag);
 
   const option = (checked: boolean, tone: "accent" | "danger" = "accent") =>
     `flex min-h-11 cursor-pointer items-center gap-(--s-3) rounded-ap-md border px-(--s-3) text-(length:--text-callout) font-medium transition-[background-color,border-color] duration-(--t-fast) has-[:focus-visible]:ring-4 has-[:focus-visible]:ring-accent/30 ${
@@ -67,6 +76,46 @@ const PracticeStartPanel: React.FC<PracticeStartPanelProps> = ({ idPrefix, defau
         </fieldset>
       </div>
 
+      {/* RAG Knowledge Retrieval Toggle */}
+      <div className="space-y-(--s-2) rounded-ap-md bg-canvas-secondary p-(--s-3)">
+        <div className="flex items-center justify-between gap-(--s-3)">
+          <div className="space-y-0.5">
+            <label
+              htmlFor={`rag-toggle-${idPrefix}`}
+              className="flex cursor-pointer items-center gap-(--s-2) text-(length:--text-callout) font-medium text-label"
+            >
+              <Sparkles size={14} className="text-accent" aria-hidden="true" />
+              <span>Kiểm chứng dữ liệu RAG</span>
+            </label>
+            <p className="text-(length:--text-caption) text-label-secondary">
+              {enableRag
+                ? "Bật đối chiếu dẫn chứng và tài liệu tham khảo chuyên sâu (150 Credit)"
+                : "Tắt tìm kiếm tài liệu — tranh biện phản hồi nhanh từ AI (110 Credit)"}
+            </p>
+          </div>
+          <button
+            id={`rag-toggle-${idPrefix}`}
+            type="button"
+            role="switch"
+            aria-checked={enableRag}
+            onClick={() => setEnableRag(!enableRag)}
+            className={`relative inline-flex h-7 w-12 shrink-0 cursor-pointer items-center rounded-full p-0.5 transition-colors duration-(--t-base) ease-ap focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-accent/30 ${
+              enableRag ? "bg-accent" : "bg-label-tertiary/40"
+            }`}
+          >
+            <span
+              className={`pointer-events-none inline-block h-6 w-6 rounded-full bg-white shadow-ap-sm transition-transform duration-(--t-base) ease-ap motion-reduce:transition-none ${
+                enableRag ? "translate-x-5" : "translate-x-0"
+              }`}
+            />
+          </button>
+        </div>
+        <div className="flex items-center justify-between border-t border-separator pt-(--s-2) text-(length:--text-caption)">
+          <span className="text-label-secondary">Phí trừ điểm phiên luyện tập:</span>
+          <span className="font-semibold tabular-nums text-accent">{enableRag ? "150 Credit" : "110 Credit"}</span>
+        </div>
+      </div>
+
       <AiVoicePicker variant="compact" />
 
       {error && (
@@ -79,11 +128,11 @@ const PracticeStartPanel: React.FC<PracticeStartPanelProps> = ({ idPrefix, defau
         type="button"
         data-testid="start-practice-btn"
         disabled={submitting}
-        onClick={() => onStart(side, difficulty)}
+        onClick={() => onStart(side, difficulty, enableRag)}
         className="inline-flex h-12 w-full cursor-pointer items-center justify-center gap-(--s-2) rounded-ap-pill bg-accent px-(--s-5) text-(length:--text-body) font-medium text-accent-contrast transition-[background-color,transform] duration-(--t-fast) ease-ap hover:bg-accent-hover active:scale-[0.97] motion-reduce:active:scale-100 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-accent/40 disabled:cursor-not-allowed disabled:opacity-60"
       >
         {submitting ? <Loader2 size={18} className="animate-spin" aria-hidden="true" /> : <ArrowRight size={18} aria-hidden="true" />}
-        <span>{submitting ? "Đang tạo phiên..." : "Bắt đầu tranh biện"}</span>
+        <span>{submitting ? "Đang tạo phiên..." : `Bắt đầu tranh biện (${enableRag ? "150" : "110"} Credit)`}</span>
       </button>
     </div>
   );

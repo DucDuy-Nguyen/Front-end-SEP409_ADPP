@@ -161,7 +161,7 @@ const DebatePractice: React.FC = () => {
   const topicPath = (topic: Topic) => `/debater/topics/${topicIdOf(topic)}`;
 
   /** Custom session: started with the typed motion and the chosen category. */
-  const startCustomSession = async (side: "PRO" | "CON", difficulty: AIDifficultyLevel) => {
+  const startCustomSession = async (side: "PRO" | "CON", difficulty: AIDifficultyLevel, enableRag = true) => {
     if (submittingRef.current) return;
     const trimmed = customMotion.trim();
     if (!trimmed) {
@@ -192,6 +192,7 @@ const DebatePractice: React.FC = () => {
         userSide: side === "PRO" ? 1 : 2,
         isAI: true,
         difficulty: BACKEND_DIFFICULTY[difficulty],
+        enableRag,
         turnTimeLimitSeconds: 180,
       });
       const sessionId = res?.data?.sessionId;
@@ -356,7 +357,7 @@ const DebatePractice: React.FC = () => {
                 idPrefix="custom"
                 submitting={submitting}
                 error={null}
-                onStart={(side, difficulty) => void startCustomSession(side, difficulty)}
+                onStart={(side, difficulty, enableRag) => void startCustomSession(side, difficulty, enableRag)}
               />
             </div>
           )}

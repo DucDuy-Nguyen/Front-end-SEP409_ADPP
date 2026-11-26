@@ -21,6 +21,7 @@ import {
   WalletInfo,
   WalletTransactionItem,
   RewardStatusResponse,
+  CustomTopUpQuoteResponse,
 } from "../../../types";
 
 // DEMO: bảng giá chuẩn, dùng khi API chưa trả gói nào. packageId < 0 = chưa có API thật.
@@ -29,14 +30,119 @@ const DEMO_PACKAGES: DebaterCreditPackage[] = [
   { packageId: -2, packageCode: "STANDARD", packageName: "Gói Standard", price: 50000, currency: "VNĐ", creditAmount: 5000, bonusCredit: 200 },
   { packageId: -3, packageCode: "PREMIUM", packageName: "Gói Premium", price: 100000, currency: "VNĐ", creditAmount: 10000, bonusCredit: 1000 },
 ];
-// DEMO: gói tự do tính 10 VNĐ / credit (giá gói Basic). Sau này lấy từ API.
-const CUSTOM_RATE_VND = 10;
-const CUSTOM_MIN = 1000;
-const CUSTOM_MAX = 100000;
-const CUSTOM_PRESETS = [1000, 3000, 8000, 20000];
+export interface CreditValidationResult {
+  isValid: boolean;
+  value: number | null;
+  error: string;
+}
+
+/**
+ * Validates and parses a user-entered credit string.
+ * Supports:
+ * - Direct integers: "100", "500", "100000"
+ * - Vietnamese thousands separator with dot: "100.000", "1.000.000.000"
+ * - Western thousands separator with comma: "100,000", "1,000,000,000"
+ * Detects and reports:
+ * - Decimals: "100.5", "100,5"
+ * - Negative numbers: "-100"
+ * - Non-numeric characters
+ * - Values outside [minCredits, maxCredits]
+ */
+export const parseCreditString = (
+  raw: string,
+  minCredits = 100,
+  maxCredits = 100000
+): CreditValidationResult => {
+  const trimmed = raw.trim();
+  if (trimmed === "") {
+    return {
+      isValid: false,
+      value: null,
+      error: "Vui lòng nhập số lượng Credit cần nạp.",
+    };
+  }
+
+  // Check negative numbers
+  if (trimmed.startsWith("-")) {
+    return {
+      isValid: false,
+      value: null,
+      error: "Số lượng Credit phải là số nguyên dương.",
+    };
+  }
+
+  // Check for any invalid characters (other than digits, dots, commas)
+  if (!/^[\d.,]+$/.test(trimmed)) {
+    return {
+      isValid: false,
+      value: null,
+      error: "Vui lòng chỉ nhập số nguyên hợp lệ.",
+    };
+  }
+
+  // Check for thousand separators vs decimals
+  let cleanStr = trimmed;
+  if (trimmed.includes(".") || trimmed.includes(",")) {
+    const isVietnameseGrouping = /^\d{1,3}(\.\d{3})+$/.test(trimmed);
+    const isWesternGrouping = /^\d{1,3}(,\d{3})+$/.test(trimmed);
+
+    if (isVietnameseGrouping) {
+      cleanStr = trimmed.replace(/\./g, "");
+    } else if (isWesternGrouping) {
+      cleanStr = trimmed.replace(/,/g, "");
+    } else {
+      return {
+        isValid: false,
+        value: null,
+        error: "Số lượng Credit phải là số nguyên, không chứa số thập phân.",
+      };
+    }
+  }
+
+  // Safe length check to avoid overflow beyond Number.MAX_SAFE_INTEGER
+  if (cleanStr.length > 15) {
+    return {
+      isValid: false,
+      value: Number.MAX_SAFE_INTEGER,
+      error: `Không được nhập quá ${maxCredits.toLocaleString("vi-VN")} Credit.`,
+    };
+  }
+
+  const val = parseInt(cleanStr, 10);
+  if (!Number.isFinite(val) || Number.isNaN(val)) {
+    return {
+      isValid: false,
+      value: null,
+      error: "Vui lòng chỉ nhập số nguyên hợp lệ.",
+    };
+  }
+
+  if (val < minCredits) {
+    return {
+      isValid: false,
+      value: val,
+      error: `Số lượng nạp tối thiểu là ${minCredits.toLocaleString("vi-VN")} Credit.`,
+    };
+  }
+
+  if (val > maxCredits) {
+    return {
+      isValid: false,
+      value: val,
+      error: `Không được nhập quá ${maxCredits.toLocaleString("vi-VN")} Credit.`,
+    };
+  }
+
+  return {
+    isValid: true,
+    value: val,
+    error: "",
+  };
+};
+
+const QUICK_AMOUNTS = [100, 500, 1000, 3000];
 
 const Payments: React.FC = () => {
-  const [customCredit, setCustomCredit] = useState<number>(3000);
   const [searchParams, setSearchParams] = useSearchParams();
 
   // Data states
@@ -48,6 +154,28 @@ const Payments: React.FC = () => {
   const [loading, setLoading] = useState<boolean>(true);
   const [redirectingPackageId, setRedirectingPackageId] = useState<number | null>(null);
 
+  // Credit limits from GET /api/credits/prices (fallback: min 100, max 100.000, unitPrice 12)
+  const [minCredits, setMinCredits] = useState<number>(100);
+  const [maxCredits, setMaxCredits] = useState<number>(100000);
+  const [unitPriceVnd, setUnitPriceVnd] = useState<number>(12);
+
+  // Custom Top-Up States
+  const [customCreditsInput, setCustomCreditsInput] = useState<string>("500");
+  const [validationResult, setValidationResult] = useState<CreditValidationResult>(() =>
+    parseCreditString("500", 100, 100000)
+  );
+  const [customQuote, setCustomQuote] = useState<CustomTopUpQuoteResponse | null>(null);
+  const [customQuoteLoading, setCustomQuoteLoading] = useState<boolean>(false);
+  const [isCustomPaying, setIsCustomPaying] = useState<boolean>(false);
+
+  // Ref to cancel / ignore out-of-order debounced quote responses
+  const latestQuoteReqIdRef = React.useRef<number>(0);
+  // Latest input, read by fetchData (a stable callback) to revalidate against server limits
+  const customInputRef = React.useRef<string>("500");
+  useEffect(() => {
+    customInputRef.current = customCreditsInput;
+  }, [customCreditsInput]);
+
   // Messages
   const [errorMsg, setErrorMsg] = useState<string>("");
   const [successMsg, setSuccessMsg] = useState<string>("");
@@ -55,17 +183,20 @@ const Payments: React.FC = () => {
   // Active Tab: Gói nạp vs Lịch sử giao dịch
   const [activeTab, setActiveTab] = useState<"PACKAGES" | "HISTORY">("PACKAGES");
 
-  // Fetch Wallet & Active Packages
+  // Fetch Wallet & Active Packages & System Credit Prices
   const fetchData = useCallback(async () => {
     setLoading(true);
     setErrorMsg("");
     try {
-      const [walletRes, packagesRes, txnsRes, rewardRes] = await Promise.all([
+      const [walletRes, packagesRes, txnsRes, rewardRes, pricesRes] = await Promise.all([
         paymentApi.getMyWallet().catch(() => null),
         paymentApi.getActivePackages().catch(() => null),
         paymentApi.getMyWalletTransactions({ page: 1, pageSize: 20 }).catch(() => null),
         typeof paymentApi.getRewardStatus === "function"
           ? paymentApi.getRewardStatus().catch(() => null)
+          : Promise.resolve(null),
+        typeof paymentApi.getPrices === "function"
+          ? paymentApi.getPrices().catch(() => null)
           : Promise.resolve(null),
       ]);
 
@@ -83,6 +214,19 @@ const Payments: React.FC = () => {
 
       if (rewardRes && rewardRes.success && rewardRes.data) {
         setRewardStatus(rewardRes.data);
+      }
+
+      if (pricesRes && pricesRes.success && pricesRes.data) {
+        const nextMin = pricesRes.data.customTopUpMinCredits || 100;
+        const nextMax = pricesRes.data.customTopUpMaxCredits || 100000;
+        const nextUnit = pricesRes.data.customTopUpUnitPriceVnd || 12;
+
+        setMinCredits(nextMin);
+        setMaxCredits(nextMax);
+        setUnitPriceVnd(nextUnit);
+
+        // Revalidate custom input against server-provided min/max limits
+        setValidationResult(parseCreditString(customInputRef.current, nextMin, nextMax));
       }
     } catch (err: unknown) {
       const errObj = err as { message?: string };
@@ -118,12 +262,33 @@ const Payments: React.FC = () => {
     fetchData();
   }, [fetchData]);
 
-  // Handle PayOS redirect return params (?status=PAID / ?cancel=true / ?code=00)
+  // Handle PayOS redirect return params (?status=PAID / ?cancel=true / ?code=00 / ?paymentId=123)
   useEffect(() => {
     const status = searchParams.get("status");
     const cancel = searchParams.get("cancel");
     const code = searchParams.get("code");
     const orderCode = searchParams.get("orderCode");
+    const paymentId = searchParams.get("paymentId");
+
+    if (paymentId) {
+      // Handled once: clear the params so the effect does not run again for it
+      setSearchParams({}, { replace: true });
+      paymentApi
+        .getPaymentStatus(paymentId)
+        .then((res) => {
+          if (res?.success && (res.data?.isCompleted || res.data?.status === "Paid")) {
+            setSuccessMsg(
+              `Thanh toán giao dịch #${paymentId} thành công qua PayOS! Điểm tín chỉ đã được cộng vào ví của bạn.`
+            );
+            fetchData();
+          } else if (res?.data?.status === "Cancelled" || res?.data?.status === "Expired") {
+            setErrorMsg(`Giao dịch #${paymentId} đã bị hủy hoặc hết hạn.`);
+          }
+        })
+        .catch(() => {
+          // Fallback to query param checks below
+        });
+    }
 
     if (status === "PAID" || code === "00") {
       setSuccessMsg(
@@ -136,6 +301,144 @@ const Payments: React.FC = () => {
       setSearchParams({}, { replace: true });
     }
   }, [searchParams, setSearchParams, fetchData]);
+
+  // Debounced quote fetch for custom top-up
+  useEffect(() => {
+    if (!validationResult.isValid || validationResult.value === null) {
+      setCustomQuote(null);
+      setCustomQuoteLoading(false);
+      return;
+    }
+
+    const credits = validationResult.value;
+    setCustomQuoteLoading(true);
+    const reqId = latestQuoteReqIdRef.current + 1;
+    latestQuoteReqIdRef.current = reqId;
+
+    const timer = setTimeout(() => {
+      // Promise.resolve().then: a sync throw also goes to the fallback below
+      Promise.resolve()
+        .then(() => paymentApi.getCustomTopUpQuote(credits))
+        .then((res) => {
+          if (latestQuoteReqIdRef.current !== reqId) return;
+          if (res?.success && res.data) {
+            setCustomQuote(res.data);
+          } else {
+            setCustomQuote({
+              creditAmount: credits,
+              unitPriceVnd: unitPriceVnd,
+              totalAmountVnd: credits * unitPriceVnd,
+              currency: "VND",
+              minCredits,
+              maxCredits,
+            });
+          }
+        })
+        .catch(() => {
+          if (latestQuoteReqIdRef.current !== reqId) return;
+          // Fallback client calculation at unit price
+          setCustomQuote({
+            creditAmount: credits,
+            unitPriceVnd: unitPriceVnd,
+            totalAmountVnd: credits * unitPriceVnd,
+            currency: "VND",
+            minCredits,
+            maxCredits,
+          });
+        })
+        .finally(() => {
+          if (latestQuoteReqIdRef.current === reqId) {
+            setCustomQuoteLoading(false);
+          }
+        });
+    }, 300);
+
+    return () => clearTimeout(timer);
+  }, [validationResult, minCredits, maxCredits, unitPriceVnd]);
+
+  // Handle Input Change for Custom Credits
+  const handleInputChange = (raw: string) => {
+    setCustomCreditsInput(raw);
+    const res = parseCreditString(raw, minCredits, maxCredits);
+    setValidationResult(res);
+    if (!res.isValid || res.value === null) {
+      setCustomQuote(null);
+    }
+  };
+
+  // Quick select / add buttons (+100, +500, +1.000, +3.000)
+  const handleQuickAdd = (amt: number) => {
+    const clean = customCreditsInput.replace(/[.,]/g, "").trim();
+    let currentVal = 0;
+    if (/^\d+$/.test(clean)) {
+      const parsedInt = parseInt(clean, 10);
+      if (Number.isFinite(parsedInt) && !Number.isNaN(parsedInt)) {
+        currentVal = parsedInt;
+      }
+    }
+    const nextVal = currentVal + amt;
+    const nextStr = String(nextVal);
+    setCustomCreditsInput(nextStr);
+    const res = parseCreditString(nextStr, minCredits, maxCredits);
+    setValidationResult(res);
+    if (!res.isValid || res.value === null) {
+      setCustomQuote(null);
+    }
+  };
+
+  // Handle Custom Top-Up Payment
+  const handleCustomTopUp = async () => {
+    if (
+      !validationResult.isValid ||
+      validationResult.value === null ||
+      validationResult.value < minCredits ||
+      validationResult.value > maxCredits ||
+      Boolean(validationResult.error) ||
+      isCustomPaying
+    ) {
+      setErrorMsg(validationResult.error || "Số lượng Credit không hợp lệ.");
+      return;
+    }
+
+    const credits = validationResult.value;
+    setIsCustomPaying(true);
+    setErrorMsg("");
+    setSuccessMsg("");
+
+    try {
+      const res = await paymentApi.createCustomTopUp({
+        creditAmount: credits,
+        frontendOrigin: typeof window !== "undefined" ? window.location.origin : undefined,
+      });
+
+      if (res && res.success && res.data?.checkoutUrl) {
+        window.location.href = res.data.checkoutUrl;
+      } else {
+        setErrorMsg(res?.message || "Không thể tạo liên kết thanh toán PayOS cho nạp tự do.");
+        setIsCustomPaying(false);
+      }
+    } catch (err: unknown) {
+      const errObj = err as { message?: string };
+      setErrorMsg(errObj?.message || "Lỗi khi khởi tạo liên kết thanh toán nạp điểm tự chọn.");
+      setIsCustomPaying(false);
+    }
+  };
+
+  // Handle Enter key on input to prevent submitting with invalid values
+  const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === "Enter") {
+      e.preventDefault();
+      if (
+        !validationResult.isValid ||
+        validationResult.value === null ||
+        Boolean(validationResult.error) ||
+        isCustomPaying
+      ) {
+        return;
+      }
+      void handleCustomTopUp();
+    }
+  };
 
   // Handle Select Package to Top Up: POST /api/payments/top-up -> trực tiếp chuyển hướng sang PayOS
   const handleSelectPackage = async (pkg: DebaterCreditPackage) => {
@@ -165,13 +468,9 @@ const Payments: React.FC = () => {
   };
 
   const shownPackages = packages.length > 0 ? packages : DEMO_PACKAGES;
-  const customValid = Number.isFinite(customCredit) && customCredit >= CUSTOM_MIN && customCredit <= CUSTOM_MAX;
-  const customPrice = Math.max(0, customCredit || 0) * CUSTOM_RATE_VND;
-  const handleCustomTopUp = () => {
-    if (!customValid) return;
-    setErrorMsg("");
-    setSuccessMsg(`Bản demo: nạp ${customCredit.toLocaleString("vi-VN")} Credit (${customPrice.toLocaleString("vi-VN")} VNĐ), chưa nối API thanh toán.`);
-  };
+  const customValue = validationResult.isValid ? validationResult.value : null;
+  const customTotal = customValue !== null ? customQuote?.totalAmountVnd ?? customValue * unitPriceVnd : null;
+  const customCanPay = customValue !== null && !validationResult.error && !isCustomPaying;
 
   const surface = "rounded-ap-xl bg-elevated shadow-ap-sm";
   const tabs = [
@@ -338,14 +637,13 @@ const Payments: React.FC = () => {
               </span>
             </div>
 
-            {loading ? (
-              <div role="status" className={`${surface} space-y-(--s-3) px-(--s-6) py-(--s-8) text-center`}>
-                <RefreshCw size={26} className="mx-auto animate-spin text-accent" aria-hidden="true" />
-                <p className="text-(length:--text-callout) text-label-secondary">Đang tải danh sách gói nạp khả dụng...</p>
-              </div>
-            ) : (
-              <div className="grid grid-cols-1 gap-(--s-5) sm:grid-cols-2 lg:grid-cols-3">
-                {shownPackages.map((pkg) => {
+            <div className="grid grid-cols-1 gap-(--s-5) sm:grid-cols-2 lg:grid-cols-3">
+                {loading ? (
+                  <div role="status" className={`${surface} space-y-(--s-3) px-(--s-6) py-(--s-8) text-center sm:col-span-1 lg:col-span-2`}>
+                    <RefreshCw size={26} className="mx-auto animate-spin text-accent" aria-hidden="true" />
+                    <p className="text-(length:--text-callout) text-label-secondary">Đang tải danh sách gói nạp khả dụng...</p>
+                  </div>
+                ) : shownPackages.map((pkg) => {
                   const totalCredits = pkg.creditAmount + (pkg.bonusCredit || 0);
 
                   return (
@@ -418,68 +716,83 @@ const Payments: React.FC = () => {
                     <div className="flex items-center justify-between gap-(--s-3)">
                       <span className="text-(length:--text-caption) text-label-tertiary">TỰ DO</span>
                       <span className="rounded-full bg-canvas-secondary px-(--s-3) py-1 text-(length:--text-caption) font-medium text-label-secondary">
-                        {CUSTOM_RATE_VND} VNĐ / Credit
+                        {unitPriceVnd} VNĐ / Credit
                       </span>
                     </div>
 
                     <div>
                       <h3 className="text-(length:--text-headline) font-semibold leading-(--leading-snug)">Gói tự do</h3>
-                      <p className="mt-(--s-2) flex items-baseline gap-(--s-2)">
+                      <p className="mt-(--s-2) flex items-baseline gap-(--s-2)" aria-live="polite">
                         <span className="text-(length:--text-section) font-semibold leading-none tracking-(--tracking-display) tabular-nums">
-                          {customPrice.toLocaleString("vi-VN")}
+                          {customTotal === null ? "—" : customQuoteLoading ? "…" : customTotal.toLocaleString("vi-VN")}
                         </span>
                         <span className="text-(length:--text-callout) text-label-secondary">VNĐ</span>
                       </p>
                     </div>
 
                     <div className="space-y-(--s-3) border-t border-separator pt-(--s-4)">
-                      <label htmlFor="custom-credit" className="text-(length:--text-callout) text-label-secondary">
+                      <label htmlFor="custom-credits-input" className="text-(length:--text-callout) text-label-secondary">
                         Số Credit muốn nạp
                       </label>
                       <input
-                        id="custom-credit"
-                        type="number"
+                        id="custom-credits-input"
+                        type="text"
                         inputMode="numeric"
-                        min={CUSTOM_MIN}
-                        max={CUSTOM_MAX}
-                        step={100}
-                        value={Number.isFinite(customCredit) ? customCredit : ""}
-                        onChange={(e) => setCustomCredit(e.target.value === "" ? NaN : Number(e.target.value))}
-                        aria-invalid={!customValid}
-                        className="h-11 w-full rounded-ap-md border border-transparent bg-canvas-secondary px-(--s-4) text-(length:--text-body) tabular-nums text-label outline-none focus-visible:border-accent focus-visible:ring-4 focus-visible:ring-accent/25"
+                        value={customCreditsInput}
+                        onChange={(e) => handleInputChange(e.target.value)}
+                        onKeyDown={handleKeyDown}
+                        placeholder={`Ví dụ: ${minCredits}`}
+                        aria-invalid={Boolean(validationResult.error)}
+                        aria-describedby="custom-credits-hint"
+                        className={`h-11 w-full rounded-ap-md border bg-canvas-secondary px-(--s-4) text-(length:--text-body) tabular-nums text-label outline-none focus-visible:ring-4 ${
+                          validationResult.error
+                            ? "border-rose-500 focus-visible:ring-ap-danger/25"
+                            : "border-transparent focus-visible:border-accent focus-visible:ring-accent/25"
+                        }`}
                       />
                       <div className="flex flex-wrap gap-(--s-2)">
-                        {CUSTOM_PRESETS.map((n) => (
+                        {QUICK_AMOUNTS.map((amt) => (
                           <button
-                            key={n}
+                            key={amt}
                             type="button"
-                            onClick={() => setCustomCredit(n)}
-                            className={`min-h-9 cursor-pointer rounded-full px-(--s-4) text-(length:--text-callout) font-medium tabular-nums transition-colors focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-accent/30 ${
-                              customCredit === n ? "bg-accent-soft text-accent" : "bg-canvas-secondary text-label-secondary hover:text-label"
-                            }`}
+                            onClick={() => handleQuickAdd(amt)}
+                            className="min-h-9 cursor-pointer rounded-full bg-canvas-secondary px-(--s-4) text-(length:--text-callout) font-medium tabular-nums text-label-secondary transition-colors hover:text-label focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-accent/30"
                           >
-                            {n.toLocaleString("vi-VN")}
+                            +{amt.toLocaleString("vi-VN")} Credit
                           </button>
                         ))}
                       </div>
-                      <p className={`text-(length:--text-caption) ${customValid ? "text-label-secondary" : "text-ap-danger"}`}>
-                        Tối thiểu {CUSTOM_MIN.toLocaleString("vi-VN")}, tối đa {CUSTOM_MAX.toLocaleString("vi-VN")} Credit.
-                      </p>
+                      {validationResult.error ? (
+                        <p id="custom-credits-hint" role="alert" className="text-(length:--text-caption) text-ap-danger">
+                          {validationResult.error}
+                        </p>
+                      ) : (
+                        <p id="custom-credits-hint" className="text-(length:--text-caption) text-label-secondary">
+                          Tối thiểu {minCredits.toLocaleString("vi-VN")}, tối đa {maxCredits.toLocaleString("vi-VN")} Credit.
+                        </p>
+                      )}
                     </div>
                   </div>
 
                   <button
                     type="button"
                     onClick={handleCustomTopUp}
-                    disabled={!customValid || redirectingPackageId !== null}
+                    disabled={!customCanPay || redirectingPackageId !== null}
                     className="inline-flex h-12 w-full cursor-pointer items-center justify-center gap-(--s-2) rounded-ap-pill bg-accent px-(--s-5) text-(length:--text-callout) font-medium text-accent-contrast transition-[background-color,transform] duration-(--t-fast) ease-ap hover:bg-accent-hover active:scale-[0.97] motion-reduce:active:scale-100 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-accent/40 disabled:cursor-not-allowed disabled:opacity-60"
                   >
-                    <CreditCard size={16} aria-hidden="true" />
-                    <span>Nạp gói tự do</span>
+                    {isCustomPaying ? (
+                      <RefreshCw size={16} className="animate-spin motion-reduce:animate-none" aria-hidden="true" />
+                    ) : (
+                      <CreditCard size={16} aria-hidden="true" />
+                    )}
+                    <span>
+                      {isCustomPaying
+                        ? "Đang chuyển sang PayOS..."
+                        : `Thanh toán PayOS qua VietQR (${customTotal === null ? "—" : `${customTotal.toLocaleString("vi-VN")}đ`})`}
+                    </span>
                   </button>
                 </article>
-              </div>
-            )}
+            </div>
           </div>
         )}
 
@@ -540,7 +853,7 @@ const Payments: React.FC = () => {
       </div>
 
       {/* PayOS redirecting overlay */}
-      {redirectingPackageId !== null && (
+      {(redirectingPackageId !== null || isCustomPaying) && (
         <div
           role="dialog"
           aria-modal="true"

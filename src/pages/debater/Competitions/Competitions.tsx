@@ -307,7 +307,7 @@ const Competitions: React.FC = () => {
           </p>
         </div>
 
-        {/* Business Rule: Bất kỳ người dùng đã xác thực nào cũng có thể tạo cuộc thi bằng Credit */}
+        {/* Bất kỳ Authenticated user nào cũng có thể tạo cuộc thi (Creator tự động thành Judge). */}
         <button
           type="button"
           onClick={() => {
