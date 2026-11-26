@@ -17,6 +17,7 @@ import {
 import DebateHeader from "../../../components/debate/DebateHeader";
 import DebateChat from "../../../components/debate/DebateChat";
 import DebateComposer from "../../../components/debate/DebateComposer";
+import AiCameraPanel from "../../../components/debate/room/AiCameraPanel";
 import DebateSidebar from "../../../components/debate/DebateSidebar";
 import { CoachingAdvice } from "../../../components/debate/AICoachingPanel";
 import LeaveDebateConfirmModal from "../../../components/debate/LeaveDebateConfirmModal";
@@ -1968,6 +1969,15 @@ const DebateRoom: React.FC = () => {
         loadBackendSession(numSessionId);
         if (data.status === "Completed") {
           setIsDebateCompleted(true);
+        } else if (data.status === "Cancelled") {
+          setSecondsRemaining(0);
+          setIsRecording(false);
+          setRemoteSpeakingUser(null);
+          setSessionDetails((prev) => (prev ? { ...prev, status: 4 } : prev));
+          setRoomFeedback({
+            text: "Phiên tranh biện đã bị huỷ vì có người rời trận.",
+            type: "warning",
+          });
         }
       },
     });
@@ -3500,9 +3510,16 @@ const DebateRoom: React.FC = () => {
         <div
           role="status"
           data-testid="debate-cancelled-notice"
-          className="px-4 py-2 bg-rose-50 dark:bg-rose-950/40 border-b border-rose-200/80 dark:border-rose-800/50 text-xs font-semibold text-rose-700 dark:text-rose-300"
+          className="px-4 py-2 bg-rose-50 dark:bg-rose-950/40 border-b border-rose-200/80 dark:border-rose-800/50 text-xs font-semibold text-rose-700 dark:text-rose-300 flex items-center justify-between gap-3"
         >
-          Phiên tranh biện này đã bị huỷ vì có người rời trận. Không thể tiếp tục.
+          <span>Phiên tranh biện này đã bị huỷ vì có người rời trận. Không thể tiếp tục.</span>
+          <button
+            type="button"
+            onClick={() => navigate("/debater/dashboard")}
+            className="px-3 py-1 rounded-lg bg-rose-600 hover:bg-rose-700 text-white font-bold text-[11px] shrink-0 transition-colors cursor-pointer"
+          >
+            Quay về trang chính
+          </button>
         </div>
       )}
 
@@ -3876,9 +3893,30 @@ const DebateRoom: React.FC = () => {
           </div>
         </div>
       ) : (
-        /* ── MAIN CONVERSATION + COLLAPSIBLE AI ASSISTANCE PANEL ── */
-        <div className="flex-1 flex min-h-0 relative overflow-hidden">
-          {/* Primary Centered Chat Column */}
+        /* ── MAIN CONVERSATION + LEFT CAMERA SPLIT (AI) + COLLAPSIBLE AI ASSISTANCE PANEL ── */
+        <div className="flex-1 flex flex-col lg:flex-row min-h-0 relative overflow-hidden">
+          {!isP2pOr2v2 && (
+            <AiCameraPanel
+              isRecording={isRecording}
+              isAnalyzingMultimodal={isAnalyzingMultimodal}
+              hasActiveCamera={hasActiveCamera}
+              canSpeak={canSpeak && !isSessionCancelled}
+              isAiGenerating={isAiGenerating || isWaitingForAiFirstTurn}
+              isTurnExpired={EffectiveExpired}
+              isDebateCompleted={EffectiveDebateCompleted}
+              liveFrameAnalysis={liveFrameAnalysis}
+              liveInterimTranscript={liveInterimTranscript}
+              liveSttStatus={liveSttStatus}
+              micLevel={micLevel}
+              micLabel={micLabel}
+              videoPreviewRef={videoPreviewRef}
+              overlayCanvasRef={overlayCanvasRef}
+              onToggleRecording={handleToggleRecording}
+              onRunSampleMultimodal={handleRunSampleMultimodal}
+            />
+          )}
+
+          {/* Primary Chat Column */}
           <div className="flex-1 flex flex-col min-w-0 min-h-0">
             {(remoteSpeakingUser || remoteLiveTranscript) && (
               <div className="mx-4 mt-2 px-3.5 py-2 rounded-xl bg-purple-50 dark:bg-purple-950/30 border border-purple-200 dark:border-purple-800 space-y-1 text-xs text-purple-700 dark:text-purple-300">
@@ -4098,6 +4136,7 @@ const DebateRoom: React.FC = () => {
               activeSidebarTab={isSidebarOpen ? sidebarTab : null}
               hasNewEvaluation={hasNewEvaluation}
               latestScore={evaluationResult?.overall_score ?? null}
+              hideRecordingBanner={!isP2pOr2v2}
               onArgumentChange={setArgumentText}
               onSend={handleSendArgument}
               onPassTurn={handlePassTurn}

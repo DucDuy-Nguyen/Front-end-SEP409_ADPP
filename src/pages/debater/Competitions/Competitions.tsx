@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback } from "react";
+import { useNavigate } from "react-router-dom";
 import {
   Trophy,
   Calendar,
@@ -33,6 +34,7 @@ import { formatDate } from "../../../utils/formatDate";
 // ── Leaderboard empty state ──────────────────────────────────────────
 
 const Competitions: React.FC = () => {
+  const navigate = useNavigate();
   const { user } = useAuth();
   const currentUserId = user?.userId ? Number(user.userId) : null;
 
@@ -305,10 +307,16 @@ const Competitions: React.FC = () => {
           </p>
         </div>
 
-        {/* Business Rule: Bất kỳ Authenticated user nào cũng có thể tạo cuộc thi (Creator tự động thành Judge). Khi Backend bổ sung Credit Cost API sau này sẽ integrate tiếp. */}
+        {/* Business Rule: Bất kỳ người dùng đã xác thực nào cũng có thể tạo cuộc thi bằng Credit */}
         <button
           type="button"
-          onClick={() => setShowCreateModal(true)}
+          onClick={() => {
+            if (!user) {
+              navigate("/login");
+              return;
+            }
+            setShowCreateModal(true);
+          }}
           className="inline-flex h-12 shrink-0 cursor-pointer items-center gap-(--s-2) self-start rounded-ap-pill bg-accent px-(--s-6) text-(length:--text-body) font-medium text-accent-contrast transition-[background-color,transform] duration-(--t-fast) ease-ap hover:bg-accent-hover active:scale-[0.97] motion-reduce:active:scale-100 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-accent/40 sm:self-auto"
           title="Khởi tạo cuộc thi mới"
         >

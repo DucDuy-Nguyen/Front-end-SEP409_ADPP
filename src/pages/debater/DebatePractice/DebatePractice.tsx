@@ -1,7 +1,8 @@
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { AlertCircle, ArrowRight, BookOpen, ChevronDown, ChevronRight, ChevronUp, History, Loader2, RefreshCw, RotateCcw, Sparkles } from "lucide-react";
+import { AlertCircle, ArrowRight, BookOpen, ChevronDown, ChevronRight, ChevronUp, History, Loader2, PenTool, RefreshCw, RotateCcw, Sparkles } from "lucide-react";
 import { debateApi, topicApi } from "../../../api";
+import PracticeStartPanel, { type AIDifficultyLevel } from "../../../components/debate/practice/PracticeStartPanel";
 import { Topic } from "../../../types";
 import { readActiveDebateSession } from "../../../hooks/useDebateNavigationGuard";
 import { difficultyOf } from "../../../utils/topicDifficulty";
@@ -23,6 +24,25 @@ const formatDate = (iso: string) => {
   const date = new Date(iso);
   return Number.isNaN(date.getTime()) ? "" : date.toLocaleDateString("vi-VN");
 };
+
+const BACKEND_DIFFICULTY: Record<AIDifficultyLevel, "Easy" | "Medium" | "Hard"> = {
+  "Dễ": "Easy",
+  "Trung bình": "Medium",
+  "Khó": "Hard",
+};
+
+const QUICK_PROMPTS = [
+  { topic: "Trí tuệ nhân tạo (AI) nên được kiểm soát chặt chẽ bởi luật pháp quốc tế.", category: "technology", categoryLabel: "Công nghệ" },
+  { topic: "Nên cấm sử dụng điện thoại thông minh trong các trường phổ thông.", category: "education", categoryLabel: "Giáo dục" },
+  { topic: "Năng lượng hạt nhân là giải pháp tất yếu để chống biến đổi khí hậu toàn cầu.", category: "technology", categoryLabel: "Công nghệ" },
+  { topic: "Làm việc từ xa (Remote work) mang lại hiệu quả cao hơn làm việc truyền thống.", category: "society", categoryLabel: "Xã hội" },
+] as const;
+
+const CATEGORY_OPTIONS = [
+  { code: "technology", label: "Công nghệ" },
+  { code: "education", label: "Giáo dục" },
+  { code: "society", label: "Xã hội" },
+] as const;
 
 const cardClass =
   "rounded-ap-xl bg-elevated p-(--s-6) shadow-ap-sm transition-shadow duration-(--t-base) ease-ap hover:shadow-ap-md";
@@ -76,6 +96,15 @@ const DebatePractice: React.FC = () => {
   const [showAllHistory, setShowAllHistory] = useState(false);
   const [showAllSuggestions, setShowAllSuggestions] = useState(false);
   const [suggestionCategory, setSuggestionCategory] = useState<string>("all");
+
+  // Custom motion: a topic typed by the user, started without a topic id
+  const [customOpen, setCustomOpen] = useState(false);
+  const [customMotion, setCustomMotion] = useState("");
+  const [customCategory, setCustomCategory] = useState<string>("technology");
+  const [customError, setCustomError] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+  // Read synchronously: two quick clicks must not create two sessions
+  const submittingRef = useRef(false);
 
   const loadHistory = useCallback(async () => {
     setHistoryLoading(true);
@@ -131,6 +160,51 @@ const DebatePractice: React.FC = () => {
   /** Practising a topic opens its page (the same one the topic library uses), where the side and difficulty are picked. */
   const topicPath = (topic: Topic) => `/debater/topics/${topicIdOf(topic)}`;
 
+  /** Custom session: started with the typed motion and the chosen category. */
+  const startCustomSession = async (side: "PRO" | "CON", difficulty: AIDifficultyLevel) => {
+    if (submittingRef.current) return;
+    const trimmed = customMotion.trim();
+    if (!trimmed) {
+      setCustomError("Vui lòng nhập chủ đề / kiến nghị tranh biện.");
+      return;
+    }
+    if (trimmed.length < 10) {
+      setCustomError("Chủ đề tranh biện phải có tối thiểu 10 ký tự.");
+      return;
+    }
+    if (trimmed.length > 300) {
+      setCustomError("Chủ đề tranh biện không được vượt quá 300 ký tự.");
+      return;
+    }
+    if (!customCategory) {
+      setCustomError("Vui lòng chọn danh mục cho chủ đề (Giáo dục, Công nghệ hoặc Xã hội).");
+      return;
+    }
+
+    submittingRef.current = true;
+    setSubmitting(true);
+    setCustomError(null);
+    try {
+      const res = await debateApi.createAiPracticeSession({
+        title: trimmed.slice(0, 100),
+        topic: trimmed,
+        category: customCategory,
+        userSide: side === "PRO" ? 1 : 2,
+        isAI: true,
+        difficulty: BACKEND_DIFFICULTY[difficulty],
+        turnTimeLimitSeconds: 180,
+      });
+      const sessionId = res?.data?.sessionId;
+      if (!sessionId) throw new Error("Không nhận được mã phiên tranh biện từ máy chủ.");
+      navigate(`/debater/debate/${sessionId}?role=${side}&difficulty=${difficulty}&motion=${encodeURIComponent(trimmed)}`);
+    } catch (err: unknown) {
+      const e = err as { message?: string; response?: { data?: { message?: string } } };
+      setCustomError(e.response?.data?.message || e.message || "Lỗi khởi tạo phiên tranh biện với máy chủ.");
+      submittingRef.current = false;
+      setSubmitting(false);
+    }
+  };
+
   return (
     <div className="mx-auto max-w-5xl space-y-(--s-8) pb-(--s-8) animate-fade-in motion-reduce:animate-none">
       <div className="space-y-(--s-2) pt-(--s-4)">
@@ -165,6 +239,129 @@ const DebatePractice: React.FC = () => {
           </button>
         </div>
       )}
+
+      {/* ── Custom motion: type your own, or pick a quick prompt ── */}
+      <section className="space-y-(--s-4)" aria-labelledby="custom-topic-title">
+        <div className={cardClass}>
+          <div className="flex flex-col justify-between gap-(--s-3) sm:flex-row sm:items-center">
+            <div className="space-y-1">
+              <h2 id="custom-topic-title" className={sectionTitle}>
+                <span className={sectionIcon}>
+                  <PenTool size={18} aria-hidden="true" />
+                </span>
+                <span>Tự nhập chủ đề &amp; kiến nghị riêng</span>
+              </h2>
+              <p className="text-(length:--text-callout) text-label-secondary">
+                Nhập bất kỳ kiến nghị nào bạn muốn hoặc chọn gợi ý nhanh để bắt đầu luyện tập ngay.
+              </p>
+            </div>
+            <button
+              type="button"
+              data-testid="toggle-custom-motion-btn"
+              aria-expanded={customOpen}
+              onClick={() => {
+                setCustomOpen((v) => !v);
+                setCustomError(null);
+              }}
+              className={softPill}
+            >
+              <span>{customOpen ? "Thu gọn" : "Soạn kiến nghị"}</span>
+              <ArrowRight size={14} aria-hidden="true" />
+            </button>
+          </div>
+
+          {customOpen && (
+            <div className="mt-(--s-5) space-y-(--s-5) border-t border-separator pt-(--s-5)">
+              <div className="space-y-(--s-2)">
+                <div className="flex items-center justify-between">
+                  <label htmlFor="custom-motion-textarea" className="text-(length:--text-callout) font-medium">
+                    Nội dung kiến nghị / Chủ đề
+                  </label>
+                  <span className={`text-(length:--text-caption) tabular-nums ${customMotion.length > 300 ? "font-semibold text-ap-danger" : "text-label-secondary"}`}>
+                    {customMotion.length} / 300 ký tự
+                  </span>
+                </div>
+                <textarea
+                  id="custom-motion-textarea"
+                  rows={3}
+                  value={customMotion}
+                  onChange={(e) => {
+                    setCustomMotion(e.target.value);
+                    if (customError) setCustomError(null);
+                  }}
+                  maxLength={350}
+                  aria-invalid={Boolean(customError)}
+                  placeholder="Ví dụ: Chúng tôi tin rằng trí tuệ nhân tạo (AI) nên được quản lý chặt chẽ bởi luật pháp quốc tế..."
+                  className="w-full resize-none rounded-ap-md border border-transparent bg-canvas-secondary p-(--s-4) text-(length:--text-callout) text-label outline-none placeholder:text-label-tertiary focus-visible:border-accent focus-visible:ring-4 focus-visible:ring-accent/25"
+                />
+              </div>
+
+              <fieldset className="space-y-(--s-2)">
+                <legend className="mb-(--s-2) text-(length:--text-callout) font-medium">
+                  Danh mục chủ đề{" "}
+                  <span className="font-normal text-label-secondary">(giúp AI nạp dữ liệu đối chiếu dẫn chứng)</span>
+                </legend>
+                <div role="group" className="inline-flex gap-1 rounded-ap-pill bg-canvas-secondary p-1">
+                  {CATEGORY_OPTIONS.map((cat) => (
+                    <button
+                      key={cat.code}
+                      type="button"
+                      aria-pressed={customCategory === cat.code}
+                      onClick={() => {
+                        setCustomCategory(cat.code);
+                        if (customError) setCustomError(null);
+                      }}
+                      className={`min-h-10 cursor-pointer rounded-ap-pill px-(--s-4) text-(length:--text-callout) font-medium transition-[background-color,box-shadow,color] duration-(--t-base) ease-ap focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-accent/30 ${
+                        customCategory === cat.code ? "bg-elevated text-label shadow-ap-sm" : "text-label-secondary hover:text-label"
+                      }`}
+                    >
+                      {cat.label}
+                    </button>
+                  ))}
+                </div>
+              </fieldset>
+
+              <div className="space-y-(--s-2)">
+                <span className="inline-flex items-center gap-(--s-2) text-(length:--text-callout) text-label-secondary">
+                  <Sparkles size={14} aria-hidden="true" />
+                  Gợi ý nhanh (nhấn để chọn)
+                </span>
+                <div className="flex flex-wrap gap-(--s-2)">
+                  {QUICK_PROMPTS.map((prompt) => (
+                    <button
+                      key={prompt.topic}
+                      type="button"
+                      onClick={() => {
+                        setCustomMotion(prompt.topic);
+                        setCustomCategory(prompt.category);
+                        if (customError) setCustomError(null);
+                      }}
+                      className="inline-flex min-h-9 cursor-pointer items-center gap-(--s-2) rounded-ap-md bg-canvas-secondary px-(--s-3) py-1 text-left text-(length:--text-callout) text-label-secondary transition-colors hover:text-label focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-accent/30"
+                    >
+                      <span className="shrink-0 text-(length:--text-caption) font-medium text-accent">{prompt.categoryLabel}</span>
+                      <span>{prompt.topic}</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {customError && (
+                <div role="alert" className="flex items-center gap-(--s-3) rounded-ap-md bg-ap-danger/10 p-(--s-3) text-(length:--text-callout) text-label">
+                  <AlertCircle size={16} className="shrink-0 text-ap-danger" aria-hidden="true" />
+                  <span>{customError}</span>
+                </div>
+              )}
+
+              <PracticeStartPanel
+                idPrefix="custom"
+                submitting={submitting}
+                error={null}
+                onStart={(side, difficulty) => void startCustomSession(side, difficulty)}
+              />
+            </div>
+          )}
+        </div>
+      </section>
 
       {/* ── Suggested topics: the listed ones not practised yet, to start quickly ── */}
       <section className="space-y-(--s-4)" aria-labelledby="practice-suggestions-title">

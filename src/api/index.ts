@@ -9,3 +9,4 @@ export { default as competitionApi } from "./competitionApi";
 export { default as paymentApi } from "./paymentApi";
 export { default as adminApi } from "./adminApi";
 export { default as learnerApi } from "./learnerApi";
+export { default as knowledgeBaseApi } from "./knowledgeBaseApi";
