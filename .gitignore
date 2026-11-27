@@ -32,3 +32,8 @@ dist-ssr
 *.tsbuildinfo
 vite.config.d.ts
 vite.config.js
+
+# Local Python / .NET build output (should not be committed)
+venv/
+scripts/bin/
+scripts/obj/

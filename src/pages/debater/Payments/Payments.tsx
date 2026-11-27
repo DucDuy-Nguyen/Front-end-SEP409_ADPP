@@ -14,8 +14,11 @@ import {
   ArrowDownLeft,
   ShieldCheck,
   X,
+  AlertTriangle,
+  Info,
 } from "lucide-react";
 import paymentApi from "../../../api/paymentApi";
+import { useCredit } from "../../../hooks/useCredit";
 import {
   DebaterCreditPackage,
   WalletInfo,
@@ -154,6 +157,29 @@ const Payments: React.FC = () => {
   const [loading, setLoading] = useState<boolean>(true);
   const [redirectingPackageId, setRedirectingPackageId] = useState<number | null>(null);
 
+  const { balance: liveBalance, latestTransaction } = useCredit();
+
+  // Sync wallet balance when live SignalR event arrives
+  useEffect(() => {
+    if (typeof liveBalance === "number") {
+      setWallet((curr) => (curr ? { ...curr, balance: liveBalance } : { walletId: 0, balance: liveBalance }));
+    }
+  }, [liveBalance]);
+
+  // Sync transaction history when new transaction event arrives
+  useEffect(() => {
+    if (latestTransaction) {
+      paymentApi
+        .getMyWalletTransactions({ page: 1, pageSize: 20 })
+        .then((res) => {
+          if (res && res.success && res.data) {
+            setTransactions(res.data);
+          }
+        })
+        .catch(() => {});
+    }
+  }, [latestTransaction]);
+
   // Credit limits from GET /api/credits/prices (fallback: min 100, max 100.000, unitPrice 12)
   const [minCredits, setMinCredits] = useState<number>(100);
   const [maxCredits, setMaxCredits] = useState<number>(100000);
@@ -179,6 +205,15 @@ const Payments: React.FC = () => {
   // Messages
   const [errorMsg, setErrorMsg] = useState<string>("");
   const [successMsg, setSuccessMsg] = useState<string>("");
+  const [cancelMsg, setCancelMsg] = useState<string>("");
+  const [infoMsg, setInfoMsg] = useState<string>("");
+
+  const clearPaymentAlerts = useCallback(() => {
+    setErrorMsg("");
+    setSuccessMsg("");
+    setCancelMsg("");
+    setInfoMsg("");
+  }, []);
 
   // Active Tab: Gói nạp vs Lịch sử giao dịch
   const [activeTab, setActiveTab] = useState<"PACKAGES" | "HISTORY">("PACKAGES");
@@ -238,8 +273,7 @@ const Payments: React.FC = () => {
 
   const handleClaimDailyReward = async () => {
     setClaimingReward(true);
-    setErrorMsg("");
-    setSuccessMsg("");
+    clearPaymentAlerts();
     try {
       const res = await paymentApi.claimDailyLoginReward();
       if (res && res.success && res.data) {
@@ -262,44 +296,128 @@ const Payments: React.FC = () => {
     fetchData();
   }, [fetchData]);
 
-  // Handle PayOS redirect return params (?status=PAID / ?cancel=true / ?code=00 / ?paymentId=123)
+  // Handle PayOS redirect return params (?status=PAID / ?cancel=true / ?code=00 / ?orderCode=... / ?paymentId=123)
   useEffect(() => {
     const status = searchParams.get("status");
     const cancel = searchParams.get("cancel");
     const code = searchParams.get("code");
     const orderCode = searchParams.get("orderCode");
     const paymentId = searchParams.get("paymentId");
+    const payosRoute = searchParams.get("payos_route");
 
-    if (paymentId) {
-      // Handled once: clear the params so the effect does not run again for it
-      setSearchParams({}, { replace: true });
-      paymentApi
-        .getPaymentStatus(paymentId)
-        .then((res) => {
-          if (res?.success && (res.data?.isCompleted || res.data?.status === "Paid")) {
-            setSuccessMsg(
-              `Thanh toán giao dịch #${paymentId} thành công qua PayOS! Điểm tín chỉ đã được cộng vào ví của bạn.`
-            );
-            fetchData();
-          } else if (res?.data?.status === "Cancelled" || res?.data?.status === "Expired") {
-            setErrorMsg(`Giao dịch #${paymentId} đã bị hủy hoặc hết hạn.`);
-          }
-        })
-        .catch(() => {
-          // Fallback to query param checks below
-        });
+    const hasAnyPaymentParam = Boolean(status || cancel || code || orderCode || paymentId || payosRoute);
+    if (!hasAnyPaymentParam) {
+      return;
     }
 
-    if (status === "PAID" || code === "00") {
-      setSuccessMsg(
-        `Thanh toán đơn hàng ${orderCode ? `#${orderCode} ` : ""}thành công qua PayOS! Điểm tín chỉ đã được cộng vào ví của bạn.`
+    const isCancelRequest =
+      cancel === "true" ||
+      status === "CANCELLED" ||
+      status === "CANCELED" ||
+      payosRoute === "cancel";
+
+    // 1. User cancelled or PayOS reports cancellation
+    if (isCancelRequest) {
+      setCancelMsg(
+        `Bạn đã hủy thanh toán đơn hàng ${orderCode ? `#${orderCode}` : ""}. Số dư Credit của bạn không thay đổi.`
       );
-      fetchData();
+      setErrorMsg("");
+      setSuccessMsg("");
+      setInfoMsg("");
+
+      // Notify backend to mark order as Cancelled if orderCode is present
+      if (orderCode) {
+        paymentApi.cancelOrderByOrderCode(orderCode).catch(() => {
+          // Non-blocking sync with backend
+        });
+      } else if (paymentId) {
+        paymentApi.getPaymentStatus(paymentId).catch(() => {});
+      }
+
       setSearchParams({}, { replace: true });
-    } else if (cancel === "true" || status === "CANCELLED") {
-      setErrorMsg(`Giao dịch đơn hàng ${orderCode ? `#${orderCode} ` : ""}đã bị hủy.`);
-      setSearchParams({}, { replace: true });
+      return;
     }
+
+    // 2. Potential success or processing: NEVER trust code="00" blindly without checking status
+    const isPaidCandidate = status === "PAID" || (code === "00" && !cancel);
+
+    if (isPaidCandidate) {
+      if (orderCode) {
+        setInfoMsg(`Giao dịch đơn hàng #${orderCode} đang được xác minh với PayOS. Vui lòng đợi trong giây lát...`);
+        setErrorMsg("");
+        setSuccessMsg("");
+        setCancelMsg("");
+
+        paymentApi
+          .getPaymentStatusByOrderCode(orderCode)
+          .then((res) => {
+            if (res?.success && (res.data?.isCompleted || res.data?.status === "Paid")) {
+              const credited = res.data?.creditAmount
+                ? `+${res.data.creditAmount.toLocaleString("vi-VN")} Credit`
+                : "Điểm tín chỉ";
+              setSuccessMsg(
+                `Thanh toán đơn hàng #${orderCode} thành công qua PayOS! ${credited} đã được cộng vào ví của bạn.`
+              );
+              setInfoMsg("");
+              fetchData();
+            } else if (res?.data?.status === "Cancelled" || res?.data?.status === "Expired") {
+              setCancelMsg(
+                `Giao dịch đơn hàng #${orderCode} đã bị ${res.data.status === "Cancelled" ? "hủy" : "hết hạn"}. Số dư Credit không thay đổi.`
+              );
+              setInfoMsg("");
+            } else {
+              setInfoMsg(
+                `Giao dịch #${orderCode} đang được xử lý. Hệ thống sẽ tự động cập nhật khi thanh toán hoàn tất.`
+              );
+            }
+          })
+          .catch(() => {
+            setErrorMsg(`Không thể xác minh giao dịch đơn hàng #${orderCode}. Vui lòng kiểm tra lại lịch sử giao dịch.`);
+            setInfoMsg("");
+          })
+          .finally(() => {
+            setSearchParams({}, { replace: true });
+          });
+        return;
+      }
+
+      if (paymentId) {
+        setInfoMsg(`Đang xác minh giao dịch #${paymentId}...`);
+        paymentApi
+          .getPaymentStatus(paymentId)
+          .then((res) => {
+            if (res?.success && (res.data?.isCompleted || res.data?.status === "Paid")) {
+              const credited = res.data?.creditAmount
+                ? `+${res.data.creditAmount.toLocaleString("vi-VN")} Credit`
+                : "Điểm tín chỉ";
+              setSuccessMsg(
+                `Thanh toán giao dịch #${paymentId} thành công qua PayOS! ${credited} đã được cộng vào ví của bạn.`
+              );
+              setInfoMsg("");
+              fetchData();
+            } else if (res?.data?.status === "Cancelled" || res?.data?.status === "Expired") {
+              setCancelMsg(`Giao dịch #${paymentId} đã bị ${res.data.status === "Cancelled" ? "hủy" : "hết hạn"}.`);
+              setInfoMsg("");
+            } else {
+              setInfoMsg(`Giao dịch #${paymentId} đang được xử lý. Hệ thống sẽ cập nhật khi thanh toán hoàn tất.`);
+            }
+          })
+          .catch(() => {
+            setErrorMsg(`Không thể xác minh giao dịch #${paymentId}. Vui lòng kiểm tra lại.`);
+            setInfoMsg("");
+          })
+          .finally(() => {
+            setSearchParams({}, { replace: true });
+          });
+        return;
+      }
+    }
+
+    // 3. Fallback for other errors / statuses
+    if (code && code !== "00") {
+      setErrorMsg(`Giao dịch không thành công (Mã lỗi: ${code}).`);
+    }
+    setSearchParams({}, { replace: true });
   }, [searchParams, setSearchParams, fetchData]);
 
   // Debounced quote fetch for custom top-up
@@ -358,6 +476,7 @@ const Payments: React.FC = () => {
 
   // Handle Input Change for Custom Credits
   const handleInputChange = (raw: string) => {
+    clearPaymentAlerts();
     setCustomCreditsInput(raw);
     const res = parseCreditString(raw, minCredits, maxCredits);
     setValidationResult(res);
@@ -368,6 +487,7 @@ const Payments: React.FC = () => {
 
   // Quick select / add buttons (+100, +500, +1.000, +3.000)
   const handleQuickAdd = (amt: number) => {
+    clearPaymentAlerts();
     const clean = customCreditsInput.replace(/[.,]/g, "").trim();
     let currentVal = 0;
     if (/^\d+$/.test(clean)) {
@@ -388,6 +508,7 @@ const Payments: React.FC = () => {
 
   // Handle Custom Top-Up Payment
   const handleCustomTopUp = async () => {
+    clearPaymentAlerts();
     if (
       !validationResult.isValid ||
       validationResult.value === null ||
@@ -402,8 +523,6 @@ const Payments: React.FC = () => {
 
     const credits = validationResult.value;
     setIsCustomPaying(true);
-    setErrorMsg("");
-    setSuccessMsg("");
 
     try {
       const res = await paymentApi.createCustomTopUp({
@@ -448,8 +567,7 @@ const Payments: React.FC = () => {
       return;
     }
     setRedirectingPackageId(pkg.packageId);
-    setErrorMsg("");
-    setSuccessMsg("");
+    clearPaymentAlerts();
 
     try {
       const res = await paymentApi.createTopUpPayment({ packageId: pkg.packageId });
@@ -539,6 +657,40 @@ const Payments: React.FC = () => {
           <button
             type="button"
             onClick={() => setSuccessMsg("")}
+            aria-label="Đóng thông báo"
+            className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-full text-label-secondary hover:text-label focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-accent/30"
+          >
+            <X size={15} aria-hidden="true" />
+          </button>
+        </div>
+      )}
+
+      {infoMsg && (
+        <div role="status" className="flex items-center justify-between gap-(--s-3) rounded-ap-md bg-canvas-secondary p-(--s-3) text-(length:--text-callout) text-label">
+          <div className="flex items-center gap-(--s-3)">
+            <Info size={18} className="shrink-0 text-accent" aria-hidden="true" />
+            <span>{infoMsg}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setInfoMsg("")}
+            aria-label="Đóng thông báo"
+            className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-full text-label-secondary hover:text-label focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-accent/30"
+          >
+            <X size={15} aria-hidden="true" />
+          </button>
+        </div>
+      )}
+
+      {cancelMsg && (
+        <div role="status" className="flex items-center justify-between gap-(--s-3) rounded-ap-md bg-ap-warning/10 p-(--s-3) text-(length:--text-callout) text-label">
+          <div className="flex items-center gap-(--s-3)">
+            <AlertTriangle size={18} className="shrink-0 text-ap-warning" aria-hidden="true" />
+            <span>{cancelMsg}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setCancelMsg("")}
             aria-label="Đóng thông báo"
             className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-full text-label-secondary hover:text-label focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-accent/30"
           >
@@ -818,7 +970,47 @@ const Payments: React.FC = () => {
                   </thead>
                   <tbody className="divide-y divide-separator">
                     {transactions.map((tx) => {
-                      const isCredit = tx.amount > 0 || tx.transactionType?.toLowerCase().includes("topup") || tx.transactionType?.toLowerCase().includes("credit");
+                      const isDebit =
+                        tx.transactionType?.toLowerCase() === "debit" ||
+                        tx.transactionType?.toLowerCase() === "deduct" ||
+                        (!tx.transactionType && tx.sourceType === "AiUsage");
+                      const isCredit = !isDebit;
+
+                      let typeLabel = tx.transactionType;
+                      if (tx.transactionType === "TopUp" || (isCredit && tx.sourceType === "PayOS")) {
+                        typeLabel = "Nạp Credit";
+                      } else if (tx.sourceType === "Refund") {
+                        typeLabel = "Hoàn Credit";
+                      } else if (tx.sourceType === "Reward") {
+                        typeLabel = "Thưởng Credit";
+                      } else if (isDebit) {
+                        typeLabel = "Trừ Credit";
+                      } else if (isCredit) {
+                        typeLabel = "Cộng Credit";
+                      }
+
+                      const formatDescription = (desc?: string, source?: string) => {
+                        if (!desc) return "Giao dịch Credit";
+                        if (desc.includes("AI_PRACTICE_MATCH") || desc.includes("Start AI Practice debate session")) {
+                          return desc.includes("AI_PRACTICE_NO_RAG")
+                            ? "Phí tranh biện AI (No RAG)"
+                            : "Phí tranh biện AI (Có RAG)";
+                        }
+                        if (desc.includes("AI_HINT") || desc.includes("AI Hint")) {
+                          return "Gợi ý chiến thuật AI";
+                        }
+                        if (desc.includes("Refund") || desc.includes("Hoàn") || source === "Refund") {
+                          return "Hoàn trả Credit";
+                        }
+                        if (desc.includes("TopUp") || desc.includes("Nạp") || source === "PayOS") {
+                          return desc;
+                        }
+                        if (desc.includes("Competition") || desc.includes("giải đấu")) {
+                          return "Phí tạo giải đấu";
+                        }
+                        return desc;
+                      };
+
 
                       return (
                         <tr key={tx.walletTransactionId} className="transition-colors hover:bg-canvas-secondary">
@@ -826,20 +1018,20 @@ const Payments: React.FC = () => {
                           <td className="px-(--s-5) py-(--s-4)">
                             <span className={`inline-flex items-center gap-1 ${isCredit ? "text-accent" : "text-label-secondary"}`}>
                               {isCredit ? <ArrowDownLeft size={14} aria-hidden="true" /> : <ArrowUpRight size={14} aria-hidden="true" />}
-                              {tx.transactionType === "TopUp" ? "Nạp điểm tín chỉ" : tx.transactionType}
+                              {typeLabel}
                             </span>
                           </td>
                           <td className="whitespace-nowrap px-(--s-5) py-(--s-4) font-medium tabular-nums">
-                            <span className={isCredit ? "text-accent" : "text-label"}>
-                              {isCredit ? `+${tx.amount.toLocaleString()}` : `-${Math.abs(tx.amount).toLocaleString()}`} Credit
+                            <span className={isCredit ? "text-accent" : "text-ap-danger"}>
+                              {isCredit ? `+${Math.abs(tx.amount).toLocaleString()}` : `-${Math.abs(tx.amount).toLocaleString()}`} Credit
                             </span>
                           </td>
                           <td className="whitespace-nowrap px-(--s-5) py-(--s-4) tabular-nums">{tx.balanceAfter.toLocaleString()} Credit</td>
                           <td className="whitespace-nowrap px-(--s-5) py-(--s-4) text-label-secondary">
                             {new Date(tx.createdAt).toLocaleString("vi-VN")}
                           </td>
-                          <td className="max-w-xs truncate px-(--s-5) py-(--s-4) text-label-secondary">
-                            {tx.description || "Giao dịch nạp điểm tín chỉ"}
+                          <td className="max-w-xs truncate px-(--s-5) py-(--s-4) text-label-secondary" title={tx.description ?? undefined}>
+                            {formatDescription(tx.description ?? undefined, tx.sourceType)}
                           </td>
                         </tr>
                       );
