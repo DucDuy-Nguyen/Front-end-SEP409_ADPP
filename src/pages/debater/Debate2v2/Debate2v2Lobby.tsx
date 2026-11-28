@@ -21,6 +21,8 @@ import TopicSelectCombobox, { SelectedTopicOption } from "../../../components/to
 import { debateApi } from "../../../api";
 import { DebateHistoryItemDto, SystemDebateSide } from "../../../types";
 import { readActiveDebateSession } from "../../../hooks/useDebateNavigationGuard";
+import { IllustratedPageBanner, AdppMascot } from "../../../components/common";
+import debate2v2Bg from "../../../assets/images/banners/debate-2v2-bg.webp";
 
 const Debate2v2Lobby: React.FC = () => {
   const navigate = useNavigate();
@@ -258,34 +260,44 @@ const Debate2v2Lobby: React.FC = () => {
         </div>
       )}
 
-      {/* ─────────────  1. HEADER  ───────────── */}
-      <section className="space-y-(--s-5) pt-(--s-4)">
-        <div className="max-w-[720px] space-y-(--s-2)">
-          <h1 className="text-(length:--text-hero) font-bold leading-(--leading-tight) tracking-(--tracking-display)">
-            Tranh biện 2 vs 2
-          </h1>
-          <p className="text-(length:--text-body) leading-(--leading-body) text-label-secondary">
-            Tranh biện đồng đội chuẩn WSDC: hai đội PRO và CON, mỗi đội gồm 2 thành viên phát biểu luân phiên theo lượt.
-          </p>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-x-(--s-5) gap-y-(--s-2)">
+      {/* ─────────────  1. ILLUSTRATED HEADER BANNER  ───────────── */}
+      <IllustratedPageBanner
+        theme="dark"
+        backgroundImage={debate2v2Bg}
+        backgroundAlt="Minh họa 3D tranh biện đồng đội 2vs2"
+        badge={
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-white/15 px-3 py-1 text-[11px] font-semibold text-cyan-200 backdrop-blur">
+            Miễn phí tham gia • Chuẩn đồng đội WSDC
+          </span>
+        }
+        title="Tranh biện đồng đội 2vs2"
+        description="Phối hợp cùng đồng đội, xây dựng chiến thuật và bảo vệ quan điểm trước đội đối lập."
+        primaryAction={
           <button
             type="button"
             onClick={handleCreate2v2Session}
             disabled={isCreating2v2 || !selectedTopic}
             data-testid="create-2v2-header-btn"
-            className="inline-flex h-11 cursor-pointer items-center gap-(--s-2) rounded-ap-pill bg-accent-soft px-(--s-5) text-(length:--text-callout) font-medium text-accent transition-colors hover:bg-accent/15 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-accent/30 disabled:cursor-not-allowed disabled:opacity-50"
+            className="inline-flex h-11 cursor-pointer items-center gap-2 rounded-full bg-white px-5 text-xs sm:text-sm font-semibold text-[#172554] shadow-md transition hover:bg-cyan-50 disabled:cursor-not-allowed disabled:opacity-60"
           >
             {isCreating2v2 ? <Loader2 size={16} className="animate-spin" aria-hidden="true" /> : <Swords size={16} aria-hidden="true" />}
             <span>Tạo phòng 2vs2</span>
           </button>
-          <button type="button" onClick={() => setShowJoinModal(true)} className={textAction}>
+        }
+        secondaryAction={
+          <button
+            type="button"
+            onClick={() => setShowJoinModal(true)}
+            className="inline-flex h-11 cursor-pointer items-center gap-2 rounded-full border border-white/30 bg-white/10 px-5 text-xs sm:text-sm font-semibold text-white backdrop-blur transition hover:bg-white/20"
+          >
             <Inbox size={16} aria-hidden="true" />
             <span>Nhập mã vào phòng</span>
           </button>
-        </div>
+        }
+        foregroundIllustration={<AdppMascot mood="welcome" size="xs" />}
+      />
 
+      <section className="space-y-(--s-5)">
         {/* How it goes: three quiet steps */}
         <ol className="grid grid-cols-1 gap-(--s-4) rounded-ap-xl bg-canvas-secondary p-(--s-5) sm:grid-cols-3" aria-label="Quy trình phòng 2 vs 2">
           {[

@@ -1919,6 +1919,7 @@ const DebateRoom: React.FC = () => {
     stopReasonRef.current = null;
     if (reason === "recording" || reason === "toggle") return;
     if (restartedKeysRef.current.has(key) || !isBackendSession || unmountedRef.current) return;
+    if (typeof debateApi.restartPreparation !== "function") return;
     restartedKeysRef.current.add(key);
     setIsRestartingPreparation(true);
     void (async () => {

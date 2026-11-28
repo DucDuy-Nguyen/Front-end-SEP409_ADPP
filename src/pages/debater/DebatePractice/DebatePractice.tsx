@@ -1,11 +1,23 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { AlertCircle, ArrowRight, BookOpen, ChevronDown, ChevronRight, ChevronUp, History, Loader2, RefreshCw, RotateCcw, Sparkles } from "lucide-react";
+import {
+  AlertCircle,
+  ArrowRight,
+  BookOpen,
+  ChevronDown,
+  ChevronUp,
+  History,
+  Loader2,
+  Mic,
+  RefreshCw,
+  RotateCcw,
+  Sparkles,
+  Swords,
+} from "lucide-react";
 import { debateApi, topicApi } from "../../../api";
 import { Topic } from "../../../types";
 import { readActiveDebateSession } from "../../../hooks/useDebateNavigationGuard";
-import { difficultyOf } from "../../../utils/topicDifficulty";
-import { TOPIC_CATEGORIES, normalizeTopicCategory, topicCategoryLabel } from "../../../constants/topicCategories";
+import { TOPIC_CATEGORIES, normalizeTopicCategory } from "../../../constants/topicCategories";
 import {
   findListedTopic,
   groupPracticedTopics,
@@ -13,6 +25,11 @@ import {
   suggestTopics,
   topicIdOf,
 } from "../../../utils/debateTopicHistory";
+import TopicCard from "../../../components/topic/TopicCard";
+import { AdppMascot } from "../../../components/common";
+import { useCredit } from "../../../hooks/useCredit";
+import { resolveTopicIllustration } from "../../../utils/topicIllustration";
+import aiOpponent3D from "../../../assets/images/ai-opponent-3d.webp";
 
 const HISTORY_PREVIEW = 5;
 const SUGGESTION_PREVIEW = 6;
@@ -24,37 +41,30 @@ const formatDate = (iso: string) => {
   return Number.isNaN(date.getTime()) ? "" : date.toLocaleDateString("vi-VN");
 };
 
-const cardClass =
-  "rounded-ap-xl bg-elevated p-(--s-6) shadow-ap-sm transition-shadow duration-(--t-base) ease-ap hover:shadow-ap-md";
-
-const sectionTitle = "flex items-center gap-(--s-3) text-(length:--text-headline) font-semibold leading-(--leading-snug)";
-const sectionIcon = "flex h-6 w-6 items-center justify-center text-label-tertiary";
+const sectionTitle = "flex items-center gap-2.5 text-lg font-semibold text-slate-900 dark:text-white";
 const loadingBox =
-  "flex items-center justify-center gap-(--s-2) py-(--s-8) text-(length:--text-callout) text-label-secondary";
+  "flex items-center justify-center gap-2 py-10 text-sm text-slate-500 dark:text-slate-400";
 const errorBox =
-  "flex items-start gap-(--s-3) rounded-ap-xl bg-ap-danger/10 p-(--s-5) text-(length:--text-callout) text-label";
+  "flex items-start gap-3 rounded-2xl bg-rose-50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-800/50 p-5 text-sm text-rose-800 dark:text-rose-200";
 const emptyBox =
-  "space-y-(--s-2) rounded-ap-xl bg-canvas-secondary px-(--s-6) py-(--s-7) text-center";
+  "space-y-2 rounded-2xl bg-slate-50 dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 px-6 py-8 text-center";
 const retryButton =
-  "inline-flex h-10 cursor-pointer items-center gap-(--s-2) rounded-ap-pill bg-elevated px-(--s-4) text-(length:--text-callout) font-medium shadow-[inset_0_0_0_1px_var(--separator)] transition-colors hover:bg-canvas-secondary focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-accent/30";
-// The page has no filled button: each card offers one quiet action, so the eye is not pulled six ways at once
+  "inline-flex h-10 cursor-pointer items-center gap-2 rounded-full bg-white dark:bg-slate-800 px-4 text-xs sm:text-sm font-medium border border-slate-200 dark:border-slate-700 hover:bg-slate-50";
 const softPill =
-  "inline-flex h-10 shrink-0 cursor-pointer items-center justify-center gap-(--s-2) rounded-ap-pill bg-accent-soft px-(--s-4) text-(length:--text-callout) font-medium text-accent transition-[background-color,transform] duration-(--t-fast) ease-ap hover:bg-accent/15 active:scale-[0.97] motion-reduce:active:scale-100 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-accent/30 disabled:cursor-not-allowed disabled:opacity-50";
-const textAction =
-  "group inline-flex min-h-11 items-center gap-1 text-(length:--text-callout) font-medium text-accent hover:underline focus-visible:outline-none focus-visible:underline";
+  "inline-flex h-10 shrink-0 cursor-pointer items-center justify-center gap-2 rounded-full bg-indigo-50 dark:bg-indigo-950/50 px-4 text-xs sm:text-sm font-semibold text-indigo-700 dark:text-cyan-300 transition hover:bg-indigo-100 disabled:cursor-not-allowed disabled:opacity-50";
 
-const ShowAllButton: React.FC<{ testId: string; expanded: boolean; total: number; onToggle: () => void }> = ({
-  testId,
-  expanded,
-  total,
-  onToggle,
-}) => (
+const ShowAllButton: React.FC<{
+  testId: string;
+  expanded: boolean;
+  total: number;
+  onToggle: () => void;
+}> = ({ testId, expanded, total, onToggle }) => (
   <button
     type="button"
     data-testid={testId}
     aria-expanded={expanded}
     onClick={onToggle}
-    className="inline-flex min-h-11 w-full cursor-pointer items-center justify-center gap-(--s-2) rounded-ap-pill bg-canvas-secondary px-(--s-4) text-(length:--text-callout) font-medium text-label-secondary transition-colors duration-(--t-fast) hover:bg-accent-soft hover:text-accent focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-accent/30"
+    className="inline-flex min-h-10 w-full cursor-pointer items-center justify-center gap-2 rounded-full bg-slate-100 dark:bg-slate-800/80 px-4 text-xs sm:text-sm font-medium text-slate-600 dark:text-slate-300 transition hover:bg-indigo-50 hover:text-indigo-700 dark:hover:text-cyan-300"
   >
     {expanded ? <ChevronUp size={15} aria-hidden="true" /> : <ChevronDown size={15} aria-hidden="true" />}
     <span>{expanded ? "Thu gọn" : `Xem toàn bộ (${total})`}</span>
@@ -64,6 +74,8 @@ const ShowAllButton: React.FC<{ testId: string; expanded: boolean; total: number
 const DebatePractice: React.FC = () => {
   const navigate = useNavigate();
   const activeDebateSession = useMemo(() => readActiveDebateSession(), []);
+  const { debatePasses } = useCredit();
+  const remainingPasses = debatePasses?.totalRemainingPasses ?? null;
 
   const [practiced, setPracticed] = useState<PracticedTopic[]>([]);
   const [historyLoading, setHistoryLoading] = useState(true);
@@ -96,11 +108,14 @@ const DebatePractice: React.FC = () => {
     setTopicsLoading(true);
     setTopicsError(null);
     try {
-      // Every active topic, page by page: a topic missing here could be neither suggested nor practised again
       const all: Topic[] = [];
       let totalPages = 1;
       for (let page = 1; page <= Math.min(totalPages, MAX_TOPIC_PAGES); page++) {
-        const res = await topicApi.getAll({ pageNumber: page, pageSize: TOPIC_PAGE_SIZE, isActive: true });
+        const res = await topicApi.getAll({
+          pageNumber: page,
+          pageSize: TOPIC_PAGE_SIZE,
+          isActive: true,
+        });
         if (!res?.success || !res.data) throw new Error("Không thể tải danh sách chủ đề.");
         all.push(...(res.data.items || []));
         totalPages = res.data.totalPages || 1;
@@ -128,29 +143,62 @@ const DebatePractice: React.FC = () => {
   }, [suggestions, showAllSuggestions, suggestionCategory]);
   const visibleHistory = showAllHistory ? practiced : practiced.slice(0, HISTORY_PREVIEW);
 
-  /** Practising a topic opens its page (the same one the topic library uses), where the side and difficulty are picked. */
   const topicPath = (topic: Topic) => `/debater/topics/${topicIdOf(topic)}`;
 
   return (
-    <div className="mx-auto max-w-5xl space-y-(--s-8) pb-(--s-8) animate-fade-in motion-reduce:animate-none">
-      <div className="space-y-(--s-2) pt-(--s-4)">
-        <h1 className="text-(length:--text-hero) font-bold leading-(--leading-tight) tracking-(--tracking-display)">
-          Tranh biện với AI
-        </h1>
-        <p className="max-w-[620px] text-(length:--text-body) leading-(--leading-body) text-label-secondary">
-          Luyện tập một mình: học lại các chủ đề đã luyện, hoặc chọn nhanh một chủ đề mới để tranh biện cùng AI.
-        </p>
-      </div>
+    <div className="mx-auto max-w-6xl space-y-8 pb-10 animate-fade-in motion-reduce:animate-none">
+      {/* Compact Illustrated AI Practice Banner (~190px on desktop) */}
+      <section className="relative overflow-hidden rounded-3xl border border-indigo-200/80 dark:border-indigo-800/50 bg-gradient-to-r from-[#172554] via-[#1E3A8A] to-[#0E7490] px-6 py-6 sm:px-8 text-white shadow-lg">
+        <div className="relative z-10 grid grid-cols-1 items-center gap-6 md:grid-cols-12">
+          <div className="space-y-3 md:col-span-7">
+            <div className="inline-flex items-center gap-2 rounded-full bg-white/15 px-3 py-1 text-[11px] font-semibold text-cyan-200 backdrop-blur">
+              <Mic className="h-3.5 w-3.5" />
+              <span>AI Practice Arena • Voice &amp; Text</span>
+            </div>
+            <h1 className="text-2xl sm:text-3xl lg:text-[32px] font-semibold leading-tight tracking-tight">
+              Tranh biện cùng AI
+            </h1>
+            <p className="max-w-xl text-sm sm:text-base text-slate-200">
+              Chọn một chủ đề gợi ý hoặc học lại các chủ đề đã luyện để rèn phản xạ lập luận cùng trợ lý AI.
+            </p>
+            <div className="flex flex-wrap items-center gap-3 pt-1">
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-white/15 px-3.5 py-1.5 text-xs font-semibold text-white backdrop-blur">
+                <Swords className="h-3.5 w-3.5 text-cyan-300" />
+                1 lượt AI Debate / phiên
+                {remainingPasses !== null ? ` • Còn ${remainingPasses} lượt` : ""}
+              </span>
+              <Link
+                to="/debater/payments?tab=debater"
+                className="inline-flex items-center gap-1.5 rounded-full bg-white px-4 py-1.5 text-xs font-semibold text-[#172554] hover:bg-cyan-50 transition"
+              >
+                Mua gói / lượt
+                <ArrowRight className="h-3.5 w-3.5" />
+              </Link>
+            </div>
+          </div>
+
+          <div className="hidden md:flex md:col-span-5 items-center justify-end gap-3">
+            <AdppMascot mood="speaking" size="sm" />
+            <img
+              src={aiOpponent3D}
+              alt="Minh họa 3D luyện tập tranh biện cùng AI"
+              className="h-40 w-auto object-contain drop-shadow-[0_16px_26px_rgba(0,0,0,0.35)]"
+            />
+          </div>
+        </div>
+      </section>
 
       {/* Active Debate Recovery Banner */}
       {activeDebateSession && (
         <div
           data-testid="active-debate-recovery-banner"
-          className="flex flex-col gap-(--s-3) rounded-ap-lg bg-accent-soft p-(--s-4) sm:flex-row sm:items-center sm:justify-between"
+          className="flex flex-col gap-3 rounded-2xl bg-indigo-50 dark:bg-indigo-950/40 border border-indigo-200/80 dark:border-indigo-800/60 p-4 sm:flex-row sm:items-center sm:justify-between"
         >
           <div className="min-w-0 space-y-0.5">
-            <p className="text-(length:--text-callout) font-semibold text-accent">Bạn đang có một phiên tranh biện chưa kết thúc</p>
-            <p className="truncate text-(length:--text-callout) text-label-secondary">
+            <p className="text-sm font-semibold text-indigo-700 dark:text-cyan-300">
+              Bạn đang có một phiên tranh biện chưa kết thúc
+            </p>
+            <p className="truncate text-xs sm:text-sm text-slate-600 dark:text-slate-300">
               &ldquo;{activeDebateSession.topicTitle}&rdquo;
             </p>
           </div>
@@ -158,7 +206,7 @@ const DebatePractice: React.FC = () => {
             type="button"
             data-testid="resume-active-debate-btn"
             onClick={() => navigate(activeDebateSession.url)}
-            className="inline-flex h-11 shrink-0 cursor-pointer items-center justify-center gap-(--s-2) rounded-ap-pill bg-accent px-(--s-5) text-(length:--text-callout) font-medium text-accent-contrast transition-[background-color,transform] duration-(--t-fast) ease-ap hover:bg-accent-hover active:scale-[0.97] motion-reduce:active:scale-100 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-accent/40"
+            className="inline-flex h-10 shrink-0 cursor-pointer items-center justify-center gap-2 rounded-full bg-[#172554] dark:bg-indigo-600 px-5 text-xs sm:text-sm font-semibold text-white hover:bg-indigo-700"
           >
             <span>Tiếp tục trận tranh biện</span>
             <ArrowRight size={16} aria-hidden="true" />
@@ -166,14 +214,20 @@ const DebatePractice: React.FC = () => {
         </div>
       )}
 
-      {/* ── Suggested topics: the listed ones not practised yet, to start quickly ── */}
-      <section className="space-y-(--s-4)" aria-labelledby="practice-suggestions-title">
-        <h2 id="practice-suggestions-title" className={sectionTitle}>
-          <span className={sectionIcon}>
-            <Sparkles size={16} aria-hidden="true" />
-          </span>
-          <span>Chủ đề gợi ý</span>
-        </h2>
+      {/* ── Section B: Suggested Topics using shared TopicCard ── */}
+      <section className="space-y-4" aria-labelledby="practice-suggestions-title">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 id="practice-suggestions-title" className={sectionTitle}>
+            <Sparkles size={18} className="text-indigo-600 dark:text-cyan-400" aria-hidden="true" />
+            <span>Chủ đề gợi ý</span>
+          </h2>
+          <Link
+            to="/debater/topics"
+            className="text-xs sm:text-sm font-semibold text-indigo-600 dark:text-cyan-400 hover:underline"
+          >
+            Mở thư viện chủ đề →
+          </Link>
+        </div>
 
         {topicsLoading ? (
           <div className={loadingBox} data-testid="suggestions-loading" role="status">
@@ -182,25 +236,30 @@ const DebatePractice: React.FC = () => {
           </div>
         ) : topicsError ? (
           <div role="alert" className={errorBox}>
-            <AlertCircle size={18} className="mt-0.5 shrink-0 text-ap-danger" aria-hidden="true" />
-            <div className="flex-1 space-y-(--s-2)">
+            <AlertCircle size={18} className="mt-0.5 shrink-0" aria-hidden="true" />
+            <div className="flex-1 space-y-2">
               <p>{topicsError}</p>
-              <button type="button" data-testid="topics-retry-load" onClick={() => void loadTopics()} className={retryButton}>
+              <button
+                type="button"
+                data-testid="topics-retry-load"
+                onClick={() => void loadTopics()}
+                className={retryButton}
+              >
                 <RefreshCw size={14} aria-hidden="true" /> Thử lại
               </button>
             </div>
           </div>
         ) : suggestions.length === 0 ? (
           <div data-testid="suggestions-empty" className={emptyBox}>
-            <BookOpen size={26} className="mx-auto text-label-tertiary" aria-hidden="true" />
-            <p className="text-(length:--text-callout) font-semibold">
+            <BookOpen size={26} className="mx-auto text-slate-400" aria-hidden="true" />
+            <p className="text-sm font-semibold text-slate-800 dark:text-slate-200">
               {listed.length > 0 ? "Bạn đã luyện hết các chủ đề hiện có" : "Chưa có chủ đề nào để gợi ý"}
             </p>
           </div>
         ) : (
           <>
             {showAllSuggestions && (
-              <div className="flex flex-wrap gap-(--s-2)" role="group" aria-label="Lọc theo lĩnh vực">
+              <div className="flex flex-wrap gap-2" role="group" aria-label="Lọc theo lĩnh vực">
                 {[{ code: "all", label: "Tất cả" }, ...TOPIC_CATEGORIES].map((c) => (
                   <button
                     key={c.code}
@@ -208,10 +267,10 @@ const DebatePractice: React.FC = () => {
                     data-testid={`suggestion-filter-${c.code}`}
                     aria-pressed={suggestionCategory === c.code}
                     onClick={() => setSuggestionCategory(c.code)}
-                    className={`min-h-10 cursor-pointer rounded-ap-pill px-(--s-4) text-(length:--text-callout) font-medium transition-colors duration-(--t-fast) focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-accent/30 ${
+                    className={`min-h-10 cursor-pointer rounded-full px-4 text-xs sm:text-sm font-medium transition ${
                       suggestionCategory === c.code
-                        ? "bg-accent text-accent-contrast"
-                        : "bg-canvas-secondary text-label-secondary hover:bg-accent-soft hover:text-label"
+                        ? "bg-[#172554] text-white dark:bg-indigo-600"
+                        : "bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-indigo-50"
                     }`}
                   >
                     {c.label}
@@ -220,46 +279,29 @@ const DebatePractice: React.FC = () => {
               </div>
             )}
 
-            <ul className="grid grid-cols-1 gap-(--s-4) md:grid-cols-2" data-testid="suggestion-list">
+            <ul
+              className="grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-3"
+              data-testid="suggestion-list"
+            >
               {visibleSuggestions.map((topic) => {
                 const topicId = topicIdOf(topic);
                 return (
-                  <li key={String(topicId ?? topic.title)} data-testid="suggested-topic" className={cardClass}>
-                    <div className="flex h-full flex-col justify-between gap-(--s-4)">
-                      <div className="min-w-0 space-y-(--s-3)">
-                        <div className="flex items-center justify-between gap-(--s-3)">
-                          <span className="text-(length:--text-caption) font-medium text-accent">
-                            {topicCategoryLabel(topic.category)}
-                          </span>
-                          <span className="inline-flex items-center gap-(--s-2) text-(length:--text-caption) text-label-secondary">
-                            <span aria-hidden="true" className={`h-2 w-2 rounded-full ${difficultyOf(topic.difficulty).dot}`} />
-                            {difficultyOf(topic.difficulty).label}
-                          </span>
-                        </div>
-                        <h3 className="text-(length:--text-headline) font-semibold leading-(--leading-snug)">{topic.title}</h3>
-                        {(topic.motion || topic.description) && (
-                          <p className="line-clamp-2 text-(length:--text-callout) leading-(--leading-body) text-label-secondary">
-                            {topic.motion || topic.description}
-                          </p>
-                        )}
-                      </div>
-                      <Link
-                        to={topicPath(topic)}
-                        state={{ topic }}
-                        data-testid="start-suggested-btn"
-                        className={`${textAction} self-start`}
-                      >
-                        <span>Luyện tập</span>
-                        <ChevronRight size={16} className="transition-transform duration-(--t-base) group-hover:translate-x-0.5 motion-reduce:transform-none" aria-hidden="true" />
-                      </Link>
-                    </div>
+                  <li key={String(topicId ?? topic.title)} data-testid="suggested-topic">
+                    <TopicCard
+                      topic={topic}
+                      to={topicPath(topic)}
+                      ctaLabel="Luyện tập"
+                      ctaTestId="start-suggested-btn"
+                    />
                   </li>
                 );
               })}
             </ul>
 
             {visibleSuggestions.length === 0 && (
-              <p className="py-(--s-4) text-center text-(length:--text-callout) text-label-secondary">Không còn chủ đề nào trong lĩnh vực này.</p>
+              <p className="py-4 text-center text-sm text-slate-500">
+                Không còn chủ đề nào trong lĩnh vực này.
+              </p>
             )}
 
             {suggestions.length > SUGGESTION_PREVIEW && (
@@ -275,21 +317,12 @@ const DebatePractice: React.FC = () => {
             )}
           </>
         )}
-
-        <p className="pt-(--s-1) text-center text-(length:--text-callout) text-label-secondary">
-          Muốn xem chi tiết từng chủ đề?{" "}
-          <Link to="/debater/topics" className="font-medium text-accent hover:underline focus-visible:outline-none focus-visible:underline">
-            Mở thư viện chủ đề
-          </Link>
-        </p>
       </section>
 
-      {/* ── History: the topics already practised with the AI ── */}
-      <section className="space-y-(--s-4)" aria-labelledby="practice-history-title">
+      {/* ── Section C: Recent Practice History ── */}
+      <section className="space-y-4" aria-labelledby="practice-history-title">
         <h2 id="practice-history-title" className={sectionTitle}>
-          <span className={sectionIcon}>
-            <History size={16} aria-hidden="true" />
-          </span>
+          <History size={18} className="text-indigo-600 dark:text-cyan-400" aria-hidden="true" />
           <span>Lịch sử luyện tập</span>
         </h2>
 
@@ -300,49 +333,75 @@ const DebatePractice: React.FC = () => {
           </div>
         ) : historyError ? (
           <div role="alert" className={errorBox}>
-            <AlertCircle size={18} className="mt-0.5 shrink-0 text-ap-danger" aria-hidden="true" />
-            <div className="flex-1 space-y-(--s-2)">
+            <AlertCircle size={18} className="mt-0.5 shrink-0" aria-hidden="true" />
+            <div className="flex-1 space-y-2">
               <p>{historyError}</p>
-              <button type="button" data-testid="history-retry-load" onClick={() => void loadHistory()} className={retryButton}>
+              <button
+                type="button"
+                data-testid="history-retry-load"
+                onClick={() => void loadHistory()}
+                className={retryButton}
+              >
                 <RefreshCw size={14} aria-hidden="true" /> Thử lại
               </button>
             </div>
           </div>
         ) : practiced.length === 0 ? (
           <div data-testid="practiced-empty" className={emptyBox}>
-            <p className="text-(length:--text-callout) font-semibold">Bạn chưa luyện chủ đề nào với AI</p>
-            <p className="text-(length:--text-callout) text-label-secondary">
+            <p className="text-sm font-semibold text-slate-800 dark:text-slate-200">
+              Bạn chưa luyện chủ đề nào với AI
+            </p>
+            <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400">
               Chọn một chủ đề gợi ý ở trên để bắt đầu. Chủ đề đã hoàn thành sẽ xuất hiện ở đây để bạn học lại.
             </p>
           </div>
         ) : (
           <>
-            <ul className="space-y-(--s-3)" data-testid="practiced-list">
+            <ul className="space-y-3" data-testid="practiced-list">
               {visibleHistory.map((item) => {
                 const source = findListedTopic(item, listed);
                 const canRetry = Boolean(source);
+                const thumb = resolveTopicIllustration(source ?? { title: item.title });
                 return (
-                  <li key={item.key} data-testid="practiced-topic" className={cardClass}>
-                    <div className="flex flex-col justify-between gap-(--s-3) sm:flex-row sm:items-center">
-                      <div className="min-w-0 space-y-(--s-2)">
-                        <h3 className="text-(length:--text-callout) font-semibold leading-(--leading-snug)">{item.title}</h3>
-                        <p className="flex flex-wrap items-center gap-x-(--s-4) gap-y-1 text-(length:--text-caption) text-label-secondary">
-                          <span>Đã luyện {item.count} lần</span>
-                          {formatDate(item.lastPracticedAt) && <span>Gần nhất: {formatDate(item.lastPracticedAt)}</span>}
-                          {item.lastSide && <span>Lần trước: {item.lastSide === "PRO" ? "Ủng hộ" : "Phản đối"}</span>}
-                        </p>
-                        {!canRetry && !topicsLoading && (
-                          <p className="text-(length:--text-caption) text-ap-warning">
-                            {topicsError
-                              ? "Chưa tải được danh sách chủ đề nên chưa thể học lại."
-                              : "Chủ đề này không còn trong danh sách nên chưa thể học lại."}
+                  <li
+                    key={item.key}
+                    data-testid="practiced-topic"
+                    className="rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 shadow-xs transition hover:shadow-md"
+                  >
+                    <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
+                      <div className="flex items-center gap-3.5 min-w-0">
+                        <img
+                          src={thumb}
+                          alt={item.title}
+                          loading="lazy"
+                          className="hidden sm:block h-14 w-24 shrink-0 rounded-xl object-cover"
+                        />
+                        <div className="min-w-0 space-y-1">
+                          <h3 className="text-sm sm:text-base font-semibold text-slate-900 dark:text-white truncate">
+                            {item.title}
+                          </h3>
+                          <p className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-500 dark:text-slate-400">
+                            <span>Đã luyện {item.count} lần</span>
+                            {formatDate(item.lastPracticedAt) && (
+                              <span>Gần nhất: {formatDate(item.lastPracticedAt)}</span>
+                            )}
+                            {item.lastSide && (
+                              <span>Lần trước: {item.lastSide === "PRO" ? "Ủng hộ" : "Phản đối"}</span>
+                            )}
                           </p>
-                        )}
+                          {!canRetry && !topicsLoading && (
+                            <p className="text-xs text-amber-600">
+                              {topicsError
+                                ? "Chưa tải được danh sách chủ đề nên chưa thể học lại."
+                                : "Chủ đề này không còn trong danh sách nên chưa thể học lại."}
+                            </p>
+                          )}
+                        </div>
                       </div>
-                      <div className="flex shrink-0 items-center gap-(--s-2)">
+                      <div className="flex shrink-0 items-center gap-2">
                         <Link
                           to={`/debater/debate/${item.lastSessionId}/result`}
-                          className="inline-flex min-h-11 items-center px-(--s-3) text-(length:--text-callout) font-medium text-accent hover:underline focus-visible:outline-none focus-visible:underline"
+                          className="inline-flex min-h-10 items-center px-3 text-xs sm:text-sm font-medium text-indigo-600 dark:text-cyan-400 hover:underline"
                         >
                           Xem kết quả
                         </Link>

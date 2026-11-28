@@ -134,7 +134,7 @@ const Sidebar: React.FC<SidebarProps> = ({
       {
         title: "TÀI CHÍNH & CÁ NHÂN",
         items: [
-          { label: "Nạp điểm tín chỉ", path: "/debater/payments", icon: CreditCard },
+          { label: "Gói lượt & Quyền", path: "/debater/payments", icon: CreditCard },
           { label: "Hồ sơ cá nhân", path: "/debater/profile", icon: UserIcon },
           { label: "Cài đặt & Tùy chọn", path: "/debater/settings", icon: Settings },
         ],

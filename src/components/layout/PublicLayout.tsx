@@ -1,129 +1,231 @@
-import React from "react";
+import React, { useEffect, useState } from "react";
 import { Outlet, Link, useLocation, useNavigate } from "react-router-dom";
 import Footer from "./Footer";
 import AppLogo from "../common/AppLogo";
 import { useAuth } from "../../hooks/useAuth";
 import { useTheme } from "../../hooks/useTheme";
-import { Moon, Sun } from "lucide-react";
+import { Menu, Moon, Sun, X } from "lucide-react";
 import UserAvatarDropdown from "./UserAvatarDropdown";
+
+const NAV_LINKS = [
+  { label: "Trang chủ", path: "/" },
+  { label: "Tranh biện là gì?", path: "/#tranh-bien-la-gi", hash: "tranh-bien-la-gi" },
+  { label: "Demo AI", path: "/#demo-tranh-bien", hash: "demo-tranh-bien" },
+  { label: "Khám phá ADPP", path: "/#kham-pha-adpp", hash: "kham-pha-adpp" },
+  { label: "Kho đề tài", path: "/debater/topics" },
+];
 
 const PublicLayout: React.FC = () => {
   const { isAuthenticated } = useAuth();
   const location = useLocation();
   const navigate = useNavigate();
   const { resolvedTheme, toggleTheme } = useTheme();
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [scrolled, setScrolled] = useState(false);
+  const [activeHash, setActiveHash] = useState<string>("");
 
-  const navLinks = [
-    { label: "Trang chủ", path: "/" },
-    { label: "Phương pháp", path: "/#methods", hash: "methods" },
-    { label: "Chủ đề nổi bật", path: "/#featured-topics", hash: "featured-topics" },
-    { label: "Kho đề tài", path: "/debater/topics" },
-    { label: "Bảng xếp hạng", path: "/#leaderboard", hash: "leaderboard" },
-  ];
+  useEffect(() => {
+    const onScroll = () => {
+      setScrolled(window.scrollY > 14);
+      if (window.scrollY < 240 && location.pathname === "/") {
+        setActiveHash("");
+      }
+    };
+    onScroll();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
+  }, [location.pathname]);
 
-  const handleNavClick = (e: React.MouseEvent, item: typeof navLinks[0]) => {
+  useEffect(() => {
+    if (location.pathname !== "/") {
+      setActiveHash("");
+      return;
+    }
+
+    const sectionIds = ["tranh-bien-la-gi", "demo-tranh-bien", "kham-pha-adpp"];
+    const elements = sectionIds
+      .map((id) => document.getElementById(id))
+      .filter((el): el is HTMLElement => Boolean(el));
+
+    if (elements.length === 0 || typeof IntersectionObserver === "undefined") {
+      return;
+    }
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        const visible = entries
+          .filter((e) => e.isIntersecting)
+          .sort((a, b) => b.intersectionRatio - a.intersectionRatio);
+        if (visible[0]?.target?.id) {
+          setActiveHash(visible[0].target.id);
+        }
+      },
+      { rootMargin: "-25% 0px -55% 0px", threshold: [0.1, 0.35] }
+    );
+
+    elements.forEach((el) => observer.observe(el));
+    return () => observer.disconnect();
+  }, [location.pathname]);
+
+  const handleNavClick = (e: React.MouseEvent, item: (typeof NAV_LINKS)[0]) => {
+    setMobileMenuOpen(false);
     if (item.hash) {
       if (location.pathname === "/") {
         e.preventDefault();
         const targetEl = document.getElementById(item.hash);
         if (targetEl) {
-          targetEl.scrollIntoView({ behavior: "smooth" });
-        } else {
-          window.scrollTo({ top: 600, behavior: "smooth" });
+          targetEl.scrollIntoView({ behavior: "smooth", block: "start" });
+          setActiveHash(item.hash);
         }
       } else {
         navigate(`/#${item.hash}`);
       }
+    } else if (item.path === "/" && location.pathname === "/") {
+      e.preventDefault();
+      window.scrollTo({ top: 0, behavior: "smooth" });
+      setActiveHash("");
     }
   };
 
   return (
-    <div className="min-h-screen flex flex-col font-sans selection:bg-[#0B5ED7] selection:text-white bg-[#F4F7FC] dark:bg-[#050A13] text-[#101828] dark:text-[#F8FAFC] transition-colors duration-200">
-      {/* Top Navigation Bar */}
-      <header className="h-20 bg-white/94 dark:bg-[rgba(6,11,20,0.95)] backdrop-blur-md border-b border-[#E5E7EB] dark:border-[rgba(148,163,184,0.15)] px-6 sm:px-12 sticky top-0 z-50 shadow-xs transition-colors duration-200">
-        <div className="max-w-[1440px] mx-auto h-full flex items-center justify-between">
-          {/* Left Brand Area */}
-          <Link to="/" className="flex items-center gap-3 group">
+    <div className="min-h-screen flex flex-col font-sans selection:bg-[#4F46E5] selection:text-white bg-[#F8FAFC] dark:bg-[#050A13] text-[#0F172A] dark:text-[#F8FAFC] transition-colors duration-200">
+      {/* Sticky Navigation Bar with Glass Effect on Scroll */}
+      <header
+        className={`h-16 sm:h-18 px-4 sm:px-8 lg:px-12 sticky top-0 z-50 transition-all duration-200 ${
+          scrolled
+            ? "bg-white/85 dark:bg-[rgba(6,11,20,0.85)] backdrop-blur-xl border-b border-slate-200/80 dark:border-slate-800/80 shadow-sm"
+            : "bg-white/70 dark:bg-[rgba(6,11,20,0.72)] backdrop-blur-md border-b border-slate-200/50 dark:border-slate-800/50"
+        }`}
+      >
+        <div className="max-w-7xl mx-auto h-full flex items-center justify-between gap-3">
+          {/* Brand */}
+          <Link to="/" className="flex items-center gap-2.5 sm:gap-3 group shrink-0">
             <AppLogo size={34} className="transition-transform duration-300 group-hover:scale-105" />
             <div className="flex flex-col">
-              <span className="tracking-tight font-extrabold text-lg text-[#101828] dark:text-[#F8FAFC] leading-tight group-hover:text-[#0B5ED7] dark:group-hover:text-[#60A5FA] transition-colors">
+              <span className="tracking-tight font-bold text-lg text-[#172554] dark:text-[#F8FAFC] leading-tight group-hover:text-[#4F46E5] dark:group-hover:text-[#22D3EE] transition-colors">
                 ADPP
               </span>
-              <span className="text-[10px] font-bold text-[#0B5ED7] dark:text-[#60A5FA] uppercase tracking-wider leading-none">
+              <span className="text-[10px] font-semibold text-[#4F46E5] dark:text-[#22D3EE] uppercase tracking-wider leading-none">
                 NỀN TẢNG TRANH BIỆN AI
               </span>
             </div>
           </Link>
 
-          {/* Center Navigation Links */}
+          {/* Desktop Links */}
           <nav className="hidden lg:flex items-center gap-6 text-sm font-semibold">
-            {navLinks.map((item) => {
-              const isDirectActive = location.pathname === item.path;
-              const isHashMatch = Boolean(item.hash && location.hash === `#${item.hash}`);
-              const isActive = isDirectActive || isHashMatch;
+            {NAV_LINKS.map((item) => {
+              const isHomeActive =
+                item.path === "/" && location.pathname === "/" && !activeHash;
+              const isHashActive = Boolean(
+                item.hash && location.pathname === "/" && activeHash === item.hash
+              );
+              const isRouteActive =
+                item.path !== "/" && !item.hash && location.pathname === item.path;
+              const isActive = isHomeActive || isHashActive || isRouteActive;
 
               return (
                 <Link
                   key={item.label}
                   to={item.path}
                   onClick={(e) => handleNavClick(e, item)}
-                  className={`relative py-2 transition-all duration-200 group flex items-center gap-1.5 cursor-pointer ${
+                  className={`relative py-2 transition-colors duration-200 flex items-center gap-1.5 cursor-pointer ${
                     isActive
-                      ? "text-[#0B5ED7] dark:text-[#60A5FA] font-bold"
-                      : "text-[#475467] dark:text-[#94A3B8] hover:text-[#0B5ED7] dark:hover:text-[#60A5FA]"
+                      ? "text-[#4F46E5] dark:text-[#22D3EE]"
+                      : "text-slate-600 dark:text-slate-300 hover:text-[#172554] dark:hover:text-white"
                   }`}
                 >
                   <span>{item.label}</span>
                   {isActive && (
-                    <span className="absolute bottom-0 left-0 right-0 h-0.5 bg-[#0B5ED7] dark:bg-[#60A5FA] rounded-full" />
+                    <span className="absolute bottom-0 left-0 right-0 h-0.5 bg-[#4F46E5] dark:bg-[#22D3EE] rounded-full" />
                   )}
                 </Link>
               );
             })}
           </nav>
 
-          {/* Right Action Buttons */}
-          <div className="flex items-center gap-3">
-            {/* Sun / Moon Theme Toggle Button */}
+          {/* Right Actions */}
+          <div className="flex items-center gap-2 sm:gap-3 shrink-0">
             <button
               type="button"
               onClick={toggleTheme}
-              className="w-10 h-10 rounded-full bg-white dark:bg-[#0D1422] hover:bg-slate-50 dark:hover:bg-[#131D30] border border-[#E5E7EB] dark:border-[rgba(148,163,184,0.18)] flex items-center justify-center text-slate-700 dark:text-amber-400 hover:text-slate-900 transition-all duration-200 shadow-xs cursor-pointer active:scale-95 group"
+              className="w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-white dark:bg-[#0D1422] hover:bg-slate-50 dark:hover:bg-[#131D30] border border-slate-200 dark:border-slate-700 flex items-center justify-center text-slate-700 dark:text-amber-400 transition-all duration-200 shadow-xs cursor-pointer active:scale-95"
               title={resolvedTheme === "dark" ? "Chuyển sang chế độ sáng" : "Chuyển sang chế độ tối"}
               aria-label={resolvedTheme === "dark" ? "Chuyển sang chế độ sáng" : "Chuyển sang chế độ tối"}
             >
               {resolvedTheme === "dark" ? (
-                <Sun size={18} className="text-amber-400 transition-transform duration-200 group-hover:rotate-45" />
+                <Sun size={17} className="text-amber-400" />
               ) : (
-                <Moon size={18} className="text-[#475467] transition-transform duration-200 group-hover:-rotate-12" />
+                <Moon size={17} className="text-slate-600" />
               )}
             </button>
 
             {isAuthenticated ? (
               <UserAvatarDropdown />
             ) : (
-              <div className="flex items-center gap-3">
+              <div className="hidden sm:flex items-center gap-2.5">
                 <Link
                   to="/login"
-                  className="px-5 py-2 text-sm font-semibold text-[#101828] dark:text-[#F8FAFC] hover:text-[#0B5ED7] dark:hover:text-[#60A5FA] bg-white dark:bg-[#0D1422] hover:bg-slate-50 dark:hover:bg-[#131D30] border border-[#E5E7EB] dark:border-[rgba(148,163,184,0.20)] rounded-full transition-all shadow-xs active:scale-98"
+                  className="px-4 py-2 text-sm font-semibold text-[#0F172A] dark:text-[#F8FAFC] hover:text-[#4F46E5] dark:hover:text-[#22D3EE] bg-white dark:bg-[#0D1422] hover:bg-slate-50 dark:hover:bg-[#131D30] border border-slate-200 dark:border-slate-700 rounded-full transition-all shadow-xs"
                 >
                   Đăng nhập
                 </Link>
 
                 <Link
                   to="/register"
-                  className="px-5 py-2 text-sm font-bold bg-[#0B5ED7] hover:bg-[#0A4FB4] dark:bg-[#3B82F6] dark:hover:bg-[#60A5FA] active:bg-[#083f91] text-white rounded-full transition-all shadow-md shadow-[#0B5ED7]/20 hover:scale-102 flex items-center gap-1.5 cursor-pointer"
+                  className="px-5 py-2 text-sm font-semibold bg-[#172554] hover:bg-[#4F46E5] dark:bg-[#4F46E5] dark:hover:bg-[#6366F1] text-white rounded-full transition-all shadow-md shadow-[#172554]/20 flex items-center gap-1.5"
                 >
-                  <span>Bắt đầu ngay</span>
-                  <span className="text-base font-bold leading-none">+</span>
+                  Bắt đầu ngay
+                </Link>
+              </div>
+            )}
+
+            <button
+              type="button"
+              onClick={() => setMobileMenuOpen((prev) => !prev)}
+              className="lg:hidden w-9 h-9 rounded-full border border-slate-200 dark:border-slate-700 flex items-center justify-center text-slate-700 dark:text-slate-200 cursor-pointer"
+              aria-label={mobileMenuOpen ? "Đóng menu điều hướng" : "Mở menu điều hướng"}
+              aria-expanded={mobileMenuOpen}
+            >
+              {mobileMenuOpen ? <X size={18} /> : <Menu size={18} />}
+            </button>
+          </div>
+        </div>
+
+        {/* Mobile Drawer */}
+        {mobileMenuOpen && (
+          <div className="lg:hidden absolute left-0 right-0 top-full bg-white/95 dark:bg-[#0C131F]/95 backdrop-blur-xl border-b border-slate-200 dark:border-slate-800 px-5 py-4 shadow-xl space-y-1.5">
+            {NAV_LINKS.map((item) => (
+              <Link
+                key={item.label}
+                to={item.path}
+                onClick={(e) => handleNavClick(e, item)}
+                className="block rounded-xl px-3.5 py-2.5 text-sm font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800"
+              >
+                {item.label}
+              </Link>
+            ))}
+            {!isAuthenticated && (
+              <div className="pt-3 mt-2 border-t border-slate-100 dark:border-slate-800 grid grid-cols-2 gap-2.5">
+                <Link
+                  to="/login"
+                  onClick={() => setMobileMenuOpen(false)}
+                  className="py-2.5 text-center rounded-full border border-slate-200 dark:border-slate-700 text-sm font-semibold"
+                >
+                  Đăng nhập
+                </Link>
+                <Link
+                  to="/register"
+                  onClick={() => setMobileMenuOpen(false)}
+                  className="py-2.5 text-center rounded-full bg-[#172554] dark:bg-[#4F46E5] text-white text-sm font-semibold"
+                >
+                  Bắt đầu ngay
                 </Link>
               </div>
             )}
           </div>
-        </div>
+        )}
       </header>
 
-      {/* Main Content */}
       <main className="flex-1">
         <Outlet />
       </main>
@@ -134,6 +236,3 @@ const PublicLayout: React.FC = () => {
 };
 
 export default PublicLayout;
-
-
-

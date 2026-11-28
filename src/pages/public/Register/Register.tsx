@@ -182,6 +182,7 @@ const Register: React.FC = () => {
 
   return (
     <AppleAuthShell
+      variant="register"
       title={step === "form" ? "Tạo tài khoản mới" : "Xác thực Email OTP"}
       subtitle={
         step === "form"

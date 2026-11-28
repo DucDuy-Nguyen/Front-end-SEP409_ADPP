@@ -30,6 +30,10 @@ import CompetitionAdminDetailModal from "../../../components/competition/Competi
 import CompetitionFormModal from "../../../components/competition/CompetitionFormModal";
 import Button from "../../../components/common/Button";
 import { formatDate } from "../../../utils/formatDate";
+import { IllustratedPageBanner, AdppMascot, EmptyState } from "../../../components/common";
+import competitionBg from "../../../assets/images/banners/competition-bg.webp";
+import debate2v2Bg from "../../../assets/images/banners/debate-2v2-bg.webp";
+import tournamentVictoryBg from "../../../assets/images/banners/tournament-victory-bg.webp";
 
 // ── Leaderboard empty state ──────────────────────────────────────────
 
@@ -296,34 +300,37 @@ const Competitions: React.FC = () => {
 
   return (
     <div className="mx-auto max-w-5xl space-y-(--s-7) pb-(--s-8) animate-fade-in motion-reduce:animate-none">
-      {/* Header: plain and large, one filled button */}
-      <section className="flex flex-col gap-(--s-5) pt-(--s-4) sm:flex-row sm:items-end sm:justify-between">
-        <div className="max-w-[640px] space-y-(--s-2)">
-          <h1 className="text-(length:--text-hero) font-bold leading-(--leading-tight) tracking-(--tracking-display)">
-            Giải đấu &amp; Xếp hạng
-          </h1>
-          <p className="text-(length:--text-body) leading-(--leading-body) text-label-secondary">
-            Tham gia các cuộc thi tranh biện cá nhân &amp; đồng đội, tích lũy điểm và thăng hạng.
-          </p>
-        </div>
-
-        {/* Bất kỳ Authenticated user nào cũng có thể tạo cuộc thi (Creator tự động thành Judge). */}
-        <button
-          type="button"
-          onClick={() => {
-            if (!user) {
-              navigate("/login");
-              return;
-            }
-            setShowCreateModal(true);
-          }}
-          className="inline-flex h-12 shrink-0 cursor-pointer items-center gap-(--s-2) self-start rounded-ap-pill bg-accent px-(--s-6) text-(length:--text-body) font-medium text-accent-contrast transition-[background-color,transform] duration-(--t-fast) ease-ap hover:bg-accent-hover active:scale-[0.97] motion-reduce:active:scale-100 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-accent/40 sm:self-auto"
-          title="Khởi tạo cuộc thi mới"
-        >
-          <Plus size={18} aria-hidden="true" />
-          <span>Tạo cuộc thi</span>
-        </button>
-      </section>
+      {/* Hero Banner with 3D Trophy & Bracket Background */}
+      <IllustratedPageBanner
+        theme="dark"
+        backgroundImage={competitionBg}
+        backgroundAlt="Minh họa 3D giải đấu và cúp vô địch tranh biện"
+        badge={
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-400/20 px-3 py-1 text-[11px] font-semibold text-amber-200 backdrop-blur">
+            Tham gia thi đấu miễn phí • Bảng điểm minh bạch
+          </span>
+        }
+        title="Giải đấu & Cuộc thi tranh biện"
+        description="Khẳng định bản lĩnh, thử thách tư duy và chinh phục những thành tích mới."
+        primaryAction={
+          <button
+            type="button"
+            onClick={() => {
+              if (!user) {
+                navigate("/login");
+                return;
+              }
+              setShowCreateModal(true);
+            }}
+            className="inline-flex h-11 cursor-pointer items-center gap-2 rounded-full bg-white px-5 text-xs sm:text-sm font-semibold text-[#172554] shadow-md transition hover:bg-amber-50"
+            title="Khởi tạo cuộc thi mới"
+          >
+            <Plus size={17} aria-hidden="true" />
+            <span>Tạo cuộc thi</span>
+          </button>
+        }
+        foregroundIllustration={<AdppMascot mood="celebrating" size="sm" />}
+      />
 
       {/* Notifications */}
       {errorMsg && (
@@ -429,20 +436,22 @@ const Competitions: React.FC = () => {
               </button>
             </div>
           ) : competitions.length === 0 ? (
-            <div className={emptyBox}>
-              <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-ap-lg bg-canvas-secondary text-label-tertiary">
-                <Trophy size={26} aria-hidden="true" />
-              </div>
-              <h3 className="text-(length:--text-headline) font-semibold">Chưa có giải đấu nào phù hợp</h3>
-              <p className="mx-auto max-w-sm text-(length:--text-callout) text-label-secondary">
-                Hiện tại chưa có cuộc thi nào được công khai hoặc phù hợp với bộ lọc tìm kiếm của bạn.
-              </p>
-            </div>
+            <EmptyState
+              variant="illustration"
+              title="Chưa có giải đấu nào phù hợp"
+              description="Hiện tại chưa có cuộc thi nào được công khai hoặc phù hợp với bộ lọc tìm kiếm của bạn."
+            />
           ) : (
             <div className="space-y-(--s-4)">
               {competitions.map((comp) => {
                 const isOpenReg = comp.status === "OpenRegistration";
                 const isOngoing = comp.status === "Ongoing";
+                const isCompleted = comp.status === "Completed";
+                const coverImg = isCompleted
+                  ? tournamentVictoryBg
+                  : String(comp.competitionType).toUpperCase() === "TEAM"
+                  ? debate2v2Bg
+                  : competitionBg;
 
                 return (
                   <article
@@ -456,13 +465,18 @@ const Competitions: React.FC = () => {
                         setSelectedCompetitionId(comp.competitionId);
                       }
                     }}
-                    className={`${surface} group flex cursor-pointer flex-col gap-(--s-4) p-(--s-6) transition-[transform,box-shadow] duration-(--t-base) ease-ap hover:-translate-y-0.5 hover:shadow-ap-md motion-reduce:transform-none focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-accent/30 sm:flex-row sm:items-center`}
+                    className={`${surface} group flex cursor-pointer flex-col overflow-hidden transition-[transform,box-shadow] duration-(--t-base) ease-ap hover:-translate-y-0.5 hover:shadow-ap-md motion-reduce:transform-none focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-accent/30 sm:flex-row sm:items-stretch`}
                   >
-                    <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-ap-lg bg-ap-warning/15 text-ap-warning">
-                      <Trophy size={26} aria-hidden="true" />
+                    <div className="relative h-32 w-full sm:h-auto sm:w-48 shrink-0 overflow-hidden bg-slate-900">
+                      <img
+                        src={coverImg}
+                        alt={comp.title}
+                        loading="lazy"
+                        className="h-full w-full object-cover object-right transition-transform duration-300 group-hover:scale-105"
+                      />
                     </div>
 
-                    <div className="min-w-0 flex-1 space-y-(--s-2)">
+                    <div className="min-w-0 flex-1 space-y-(--s-2) p-(--s-5) sm:p-(--s-6)">
                       <div className="flex flex-wrap items-center gap-(--s-2)">
                         <h3 className="text-(length:--text-headline) font-semibold leading-(--leading-snug)">{comp.title}</h3>
                         <CompetitionStatusBadge status={comp.status} />

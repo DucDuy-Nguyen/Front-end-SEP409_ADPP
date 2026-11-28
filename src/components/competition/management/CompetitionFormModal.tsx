@@ -2,10 +2,11 @@ import React, { useState, useEffect } from "react";
 import Modal from "../../common/Modal";
 import Button from "../../common/Button";
 import competitionApi from "../../../api/competitionApi";
-import paymentApi from "../../../api/paymentApi";
 import { useCredit } from "../../../hooks/useCredit";
 import { CompetitionDetail, CreateCompetitionDto, PatchCompetitionDto, CompetitionType } from "../../../types";
 import { toDateInputString, parseApiDate } from "../../../utils/formatDate";
+import createCompetitionBg from "../../../assets/images/banners/create-competition-bg.webp";
+import AdppMascot from "../../common/AdppMascot";
 
 interface Props {
   isOpen: boolean;
@@ -48,66 +49,25 @@ const CompetitionFormModal: React.FC<Props> = ({
   const [loading, setLoading] = useState(false);
   const [serverError, setServerError] = useState<string | null>(null);
 
-  const { balance: liveBalance, loading: creditLoading } = useCredit();
-  const [walletBalance, setWalletBalance] = useState<number | null>(liveBalance);
-  const [walletLoading, setWalletLoading] = useState(creditLoading);
+  const { organizerEntitlements, refreshEntitlements, loading: creditLoading } = useCredit();
+  const [entitlementLoading, setEntitlementLoading] = useState(creditLoading);
 
   useEffect(() => {
-    if (typeof liveBalance === "number") {
-      setWalletBalance(liveBalance);
-    }
-  }, [liveBalance]);
-
-  useEffect(() => {
-    setWalletLoading(creditLoading);
+    setEntitlementLoading(creditLoading);
   }, [creditLoading]);
 
   useEffect(() => {
-    if (isOpen && !isEditing && walletBalance === null) {
-      setWalletLoading(true);
-      paymentApi
-        .getMyWallet()
-        .then((res) => {
-          if (res.success && res.data) {
-            setWalletBalance(res.data.balance);
-          }
-        })
-        .catch(() => {
-          setWalletBalance(null);
-        })
-        .finally(() => {
-          setWalletLoading(false);
-        });
+    if (isOpen && !isEditing && organizerEntitlements === null) {
+      setEntitlementLoading(true);
+      void refreshEntitlements().finally(() => setEntitlementLoading(false));
     }
-  }, [isOpen, isEditing, walletBalance]);
+  }, [isOpen, isEditing, organizerEntitlements, refreshEntitlements]);
 
   const participantCount = Number(maxParticipants) || 16;
-  const [dynamicRequiredCredits, setDynamicRequiredCredits] = useState<number | null>(null);
-
-  useEffect(() => {
-    if (!isOpen || isEditing) return;
-    const timer = setTimeout(() => {
-      paymentApi
-        .getCompetitionPrice({
-          type: competitionType,
-          maxParticipants: participantCount,
-        })
-        .then((res) => {
-          if (res?.success && res.data?.requiredCredits) {
-            setDynamicRequiredCredits(res.data.requiredCredits);
-          }
-        })
-        .catch(() => {
-          setDynamicRequiredCredits(null);
-        });
-    }, 200);
-    return () => clearTimeout(timer);
-  }, [isOpen, isEditing, competitionType, participantCount]);
-
-  const estimatedCredits =
-    dynamicRequiredCredits ??
-    (participantCount <= 8 ? 500 : participantCount <= 16 ? 1200 : 2500);
-  const isBalanceInsufficient = walletBalance !== null && walletBalance < estimatedCredits;
+  const requiredScale: "SMALL" | "MEDIUM" | "LARGE" =
+    participantCount <= 8 ? "SMALL" : participantCount <= 16 ? "MEDIUM" : "LARGE";
+  const availableScaleRights = organizerEntitlements?.remainingByScale?.[requiredScale] ?? null;
+  const isEntitlementInsufficient = availableScaleRights !== null && availableScaleRights <= 0;
 
   useEffect(() => {
     if (competitionToEdit) {
@@ -257,8 +217,9 @@ const CompetitionFormModal: React.FC<Props> = ({
 
         const res = await competitionApi.createCompetition(createData);
         if (res.success) {
+          void refreshEntitlements();
           if (typeof window !== "undefined") {
-            window.dispatchEvent(new Event("wallet_updated"));
+            window.dispatchEvent(new Event("entitlements_updated"));
           }
           onSuccess(res.data);
           onClose();
@@ -272,21 +233,17 @@ const CompetitionFormModal: React.FC<Props> = ({
         code?: string;
         status?: number;
         statusCode?: number;
-        errors?: Record<string, string[]> | string | { requiredCredits?: number; currentCredits?: number; missingCredits?: number };
-        data?: { requiredCredits?: number; currentCredits?: number; missingCredits?: number };
+        errors?: Record<string, string[]> | string;
+        data?: { code?: string };
       };
 
       const httpStatus = e.status || e.statusCode;
-      const isInsufficient =
-        e.code === "INSUFFICIENT_CREDITS" ||
-        Boolean(e.data?.requiredCredits) ||
-        (typeof e.errors === "object" && e.errors !== null && "requiredCredits" in e.errors);
+      const errCode = e.code || e.data?.code;
+      const isInsufficient = errCode === "INSUFFICIENT_ORGANIZER_ENTITLEMENT";
 
       if (isInsufficient) {
-        const req = e.data?.requiredCredits ?? (e.errors as { requiredCredits?: number })?.requiredCredits;
-        const cur = e.data?.currentCredits ?? (e.errors as { currentCredits?: number })?.currentCredits ?? (walletBalance ?? 0);
         setServerError(
-          `Số dư Credit không đủ để tạo giải đấu (Cần ${req ? Number(req).toLocaleString() : estimatedCredits.toLocaleString()} Credit, hiện có ${Number(cur).toLocaleString()} Credit). Vui lòng nạp thêm Credit để tiếp tục.`
+          `Bạn chưa có đủ quyền Organizer quy mô ${requiredScale} để tạo giải đấu này. Vui lòng mua gói Organizer phù hợp.`
         );
       } else if (httpStatus === 401) {
         setServerError("Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại để tiếp tục.");
@@ -317,6 +274,31 @@ const CompetitionFormModal: React.FC<Props> = ({
       maxWidth="max-w-2xl"
     >
       <form onSubmit={handleSubmit} className="space-y-4 text-xs">
+        {!isEditing && (
+          <div className="relative overflow-hidden rounded-2xl border border-amber-200/80 dark:border-amber-800/50 bg-indigo-50/70 dark:bg-slate-800/80 p-4">
+            <img
+              src={createCompetitionBg}
+              alt=""
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-0 h-full w-full object-cover object-right opacity-85"
+            />
+            <div className="pointer-events-none absolute inset-0 bg-gradient-to-r from-white/95 via-white/85 to-white/15 dark:from-slate-900/95 dark:via-slate-900/85 dark:to-slate-900/20" />
+            <div className="relative z-10 flex items-center justify-between gap-4">
+              <div className="space-y-1 max-w-md">
+                <p className="text-sm font-semibold text-slate-900 dark:text-white">
+                  Tổ chức cuộc thi tranh biện của bạn
+                </p>
+                <p className="text-[11px] text-slate-600 dark:text-slate-300">
+                  Thiết lập giải đấu, quản lý thí sinh và xây dựng sân chơi tranh biện chuyên nghiệp.
+                </p>
+              </div>
+              <div className="hidden sm:block shrink-0">
+                <AdppMascot mood="celebrating" size="xs" />
+              </div>
+            </div>
+          </div>
+        )}
+
         {serverError && (
           <div className="p-3 bg-rose-50 border border-rose-200 text-rose-700 font-semibold rounded-xl text-xs">
             {serverError}
@@ -536,48 +518,48 @@ const CompetitionFormModal: React.FC<Props> = ({
         {!isEditing && (
           <div
             className={`p-3.5 rounded-xl border space-y-2 transition-all ${
-              isBalanceInsufficient
+              isEntitlementInsufficient
                 ? "bg-rose-50/80 border-rose-200 text-rose-900"
                 : "bg-amber-50/80 border-amber-200 text-amber-900"
             }`}
           >
             <div className="flex items-center justify-between text-xs font-bold flex-wrap gap-2">
               <span className="flex items-center gap-1.5">
-                <span>💰 Chi phí khởi tạo giải đấu:</span>
+                <span>🏆 Quyền tạo giải yêu cầu:</span>
                 <span className="text-xs font-extrabold px-2 py-0.5 rounded-lg border bg-amber-100 text-amber-800 border-amber-300">
-                  {estimatedCredits.toLocaleString()} Credit
+                  1 quyền {requiredScale}
                 </span>
               </span>
               <span className="flex items-center gap-1.5 text-xs font-bold">
-                <span className="text-slate-600">Số dư ví của bạn:</span>
+                <span className="text-slate-600">Quyền {requiredScale} hiện có:</span>
                 <span
                   className={`font-mono font-extrabold ${
-                    isBalanceInsufficient ? "text-rose-600" : "text-[#008A64]"
+                    isEntitlementInsufficient ? "text-rose-600" : "text-[#008A64]"
                   }`}
                 >
-                  {walletLoading
+                  {entitlementLoading
                     ? "Đang tải..."
-                    : walletBalance !== null
-                    ? `${walletBalance.toLocaleString()} Credit`
+                    : availableScaleRights !== null
+                    ? `${availableScaleRights} quyền`
                     : "--"}
                 </span>
               </span>
             </div>
 
             <p className="text-[11px] leading-relaxed opacity-90">
-              * Quy mô: {participantCount <= 8 ? "Nhỏ (≤ 8 cá nhân / 4 đội - 500 Credit)" : participantCount <= 16 ? "Vừa (≤ 16 cá nhân / 8 đội - 1.200 Credit)" : "Lớn (≤ 32 cá nhân / 16 đội - 2.500 Credit)"}. Credit sẽ được trừ một lần từ ví của người tạo khi tạo giải thành công. Thí sinh tham gia thi đấu hoàn toàn miễn phí (0 Credit).
+              * Quy mô: {requiredScale === "SMALL" ? "SMALL (tối đa 8 cá nhân hoặc 4 đội)" : requiredScale === "MEDIUM" ? "MEDIUM (tối đa 16 cá nhân hoặc 8 đội)" : "LARGE (tối đa 32 cá nhân hoặc 16 đội)"}. Hệ thống trừ 1 quyền Organizer tương ứng khi tạo giải thành công. Thí sinh tham gia thi đấu miễn phí.
             </p>
 
-            {isBalanceInsufficient && (
+            {isEntitlementInsufficient && (
               <div className="flex items-center justify-between pt-1 border-t border-rose-200/80 text-xs flex-wrap gap-2">
                 <span className="font-semibold text-rose-700">
-                  ⚠️ Số dư hiện tại không đủ (thiếu {(estimatedCredits - (walletBalance ?? 0)).toLocaleString()} Credit).
+                  ⚠️ Bạn chưa có quyền Organizer quy mô {requiredScale}.
                 </span>
                 <a
-                  href="/debater/payments"
+                  href="/debater/payments?tab=organizer"
                   className="px-2.5 py-1 bg-rose-600 hover:bg-rose-700 text-white rounded-lg font-bold text-[11px] transition-colors"
                 >
-                  Nạp thêm Credit →
+                  Mua gói Organizer →
                 </a>
               </div>
             )}

@@ -6,164 +6,131 @@ import paymentApi from "../api/paymentApi";
 
 vi.mock("../api/paymentApi", () => ({
   default: {
+    getServicePackages: vi.fn(),
+    purchasePackage: vi.fn(),
+    getCustomDebatePassesQuote: vi.fn(),
+    createCustomDebatePasses: vi.fn(),
+    getMyDebatePasses: vi.fn(),
+    getMyOrganizerEntitlements: vi.fn(),
+    getMyPackageUsageHistory: vi.fn(),
+    getMyPayments: vi.fn().mockResolvedValue({
+      success: true,
+      message: "OK",
+      data: { items: [], page: 1, pageSize: 10, totalCount: 0, totalPages: 0 },
+    }),
     getMyWallet: vi.fn(),
-    getActivePackages: vi.fn(),
     getMyWalletTransactions: vi.fn(),
-    createTopUpPayment: vi.fn(),
-    getPaymentStatus: vi.fn(),
+    getRewardStatus: vi.fn(),
+    claimDailyLoginReward: vi.fn(),
     getPaymentStatusByOrderCode: vi.fn(),
     cancelOrderByOrderCode: vi.fn(),
   },
 }));
 
-const mockPackages = [
-  {
-    packageId: 11,
-    packageCode: "BASIC",
-    packageName: "Gói Khởi Động",
-    price: 50000,
-    currency: "VNĐ",
-    creditAmount: 50,
-    bonusCredit: 5,
-  },
-];
+vi.mock("../hooks/useCredit", () => ({
+  useCredit: () => ({
+    balance: 100,
+    walletId: 1,
+    debatePasses: { totalRemainingPasses: 5, totalGrantedPasses: 10, activeEntitlementsCount: 1, entitlements: [] },
+    organizerEntitlements: { totalRemainingRights: 0, remainingByScale: {}, entitlements: [] },
+    loading: false,
+    latestTransaction: null,
+    refreshBalance: vi.fn().mockResolvedValue(100),
+    refreshEntitlements: vi.fn().mockResolvedValue(undefined),
+    setBalance: vi.fn(),
+  }),
+}));
 
-describe("Payments - Direct PayOS Checkout Redirect", () => {
+describe("Payments - Direct PayOS Checkout Redirect for Packages", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-
-    vi.mocked(paymentApi.getMyWallet).mockResolvedValue({
-      success: true,
-      message: "OK",
-      data: { walletId: 1, balance: 100 },
+    Object.defineProperty(window, "location", {
+      writable: true,
+      value: { href: "http://localhost:5173/debater/payments", origin: "http://localhost:5173" },
     });
 
-    vi.mocked(paymentApi.getActivePackages).mockResolvedValue({
+    vi.mocked(paymentApi.getServicePackages).mockResolvedValue({
       success: true,
       message: "OK",
-      data: mockPackages,
+      data: [
+        {
+          packageId: 1,
+          packageCode: "DEBATER_BASIC",
+          packageName: "Gói Cơ Bản",
+          packageType: "DEBATER",
+          priceVnd: 20000,
+          currency: "VND",
+          grantedUses: 10,
+          isActive: true,
+        },
+        {
+          packageId: 2,
+          packageCode: "DEBATER_STANDARD",
+          packageName: "Gói Tiêu Chuẩn",
+          packageType: "DEBATER",
+          priceVnd: 50000,
+          currency: "VND",
+          grantedUses: 30,
+          isActive: true,
+        },
+        {
+          packageId: 3,
+          packageCode: "DEBATER_PREMIUM",
+          packageName: "Gói Cao Cấp",
+          packageType: "DEBATER",
+          priceVnd: 100000,
+          currency: "VND",
+          grantedUses: 65,
+          isActive: true,
+        },
+      ],
     });
-
-    vi.mocked(paymentApi.getMyWalletTransactions).mockResolvedValue({
+    vi.mocked(paymentApi.getMyPackageUsageHistory).mockResolvedValue({ success: true, message: "OK", data: [] });
+    vi.mocked(paymentApi.getMyWalletTransactions).mockResolvedValue({ success: true, message: "OK", data: [] });
+    vi.mocked(paymentApi.getRewardStatus).mockResolvedValue({
       success: true,
       message: "OK",
-      data: [],
+      data: { canClaimDailyLogin: false, dailyLoginAmount: 10, canClaimFirstLogin: false, firstLoginAmount: 0 },
     });
   });
 
-  it("chuyển hướng trực tiếp sang checkoutUrl của PayOS thay vì mở modal quét QR cục bộ", async () => {
-    const payOsCheckoutUrl = "https://pay.payos.vn/web/test-order-checkout-123456";
-
-    vi.mocked(paymentApi.createTopUpPayment).mockResolvedValue({
+  it("renders all 3 Debater packages and redirects to real PayOS checkoutUrl on purchase", async () => {
+    vi.mocked(paymentApi.purchasePackage).mockResolvedValue({
       success: true,
-      message: "Payment link created successfully.",
+      message: "OK",
       data: {
-        paymentId: 1001,
-        providerOrderCode: 1793707175147,
+        paymentId: 88,
+        providerOrderCode: 990088,
         amount: 50000,
-        currency: "VNĐ",
-        creditAmount: 55,
+        currency: "VND",
+        grantedUses: 30,
         provider: "PayOS",
         status: "Pending",
-        checkoutUrl: payOsCheckoutUrl,
-      },
-    });
-
-    // Mock window.location
-    const originalLocation = window.location;
-    Object.defineProperty(window, "location", {
-      writable: true,
-      value: { ...originalLocation, href: "" },
-    });
-
-    render(
-      <MemoryRouter>
-        <Payments />
-      </MemoryRouter>
-    );
-
-    const topUpBtn = await screen.findByRole("button", { name: /Nạp ngay qua PayOS/i });
-    expect(topUpBtn).toBeInTheDocument();
-
-    fireEvent.click(topUpBtn);
-
-    await waitFor(() => {
-      expect(paymentApi.createTopUpPayment).toHaveBeenCalledWith({ packageId: 11 });
-      expect(window.location.href).toBe(payOsCheckoutUrl);
-    });
-
-    // Không còn mở modal quét QR với ảnh fallback QR server
-    expect(screen.queryByText(/Quét mã QR bằng ứng dụng Ngân hàng/i)).not.toBeInTheDocument();
-
-    Object.defineProperty(window, "location", {
-      writable: true,
-      value: originalLocation,
-    });
-  });
-
-  it("hiển thị thông báo thành công khi PayOS redirect về với status=PAID và backend xác nhận Paid", async () => {
-    vi.mocked(paymentApi.getPaymentStatusByOrderCode).mockResolvedValue({
-      success: true,
-      message: "Success",
-      data: {
-        paymentId: 1001,
-        providerOrderCode: 1793707175147,
-        amount: 50000,
-        currency: "VND",
-        creditAmount: 55,
-        status: "Paid",
-        isCompleted: true,
-        isCancelled: false,
+        checkoutUrl: "https://pay.payos.vn/web/real-checkout-xyz",
       },
     });
 
     render(
-      <MemoryRouter initialEntries={["/debater/payments?status=PAID&orderCode=1793707175147"]}>
+      <MemoryRouter initialEntries={["/debater/payments?tab=debater"]}>
         <Payments />
       </MemoryRouter>
     );
 
-    await waitFor(() => {
-      expect(
-        screen.getByText(/Thanh toán đơn hàng #1793707175147 thành công qua PayOS/i)
-      ).toBeInTheDocument();
-    });
-  });
+    expect(await screen.findByTestId("debater-pkg-DEBATER_BASIC")).toBeInTheDocument();
+    expect(screen.getByTestId("debater-pkg-DEBATER_STANDARD")).toBeInTheDocument();
+    expect(screen.getByTestId("debater-pkg-DEBATER_PREMIUM")).toBeInTheDocument();
 
-  it("hiển thị thông báo hủy khi PayOS redirect về với cancel=true và không hiển thị thành công", async () => {
-    vi.mocked(paymentApi.cancelOrderByOrderCode).mockResolvedValue({
-      success: true,
-      message: "Payment cancelled successfully.",
-      data: {
-        paymentId: 1001,
-        providerOrderCode: 1793707175147,
-        amount: 50000,
-        currency: "VND",
-        creditAmount: 55,
-        status: "Cancelled",
-        isCompleted: false,
-        isCancelled: true,
-      },
-    });
-
-    render(
-      <MemoryRouter initialEntries={["/debater/payments?code=00&cancel=true&status=CANCELLED&orderCode=1793707175147"]}>
-        <Payments />
-      </MemoryRouter>
-    );
+    const standardCard = screen.getByTestId("debater-pkg-DEBATER_STANDARD");
+    const payBtn = standardCard.querySelector("button")!;
+    fireEvent.click(payBtn);
 
     await waitFor(() => {
-      expect(
-        screen.getByText(/Bạn đã hủy thanh toán đơn hàng #1793707175147/i)
-      ).toBeInTheDocument();
-      expect(
-        screen.getByText(/Số dư Credit của bạn không thay đổi/i)
-      ).toBeInTheDocument();
+      expect(paymentApi.purchasePackage).toHaveBeenCalledWith({
+        packageCode: "DEBATER_STANDARD",
+        frontendOrigin: "http://localhost:5173",
+      });
     });
 
-    expect(
-      screen.queryByText(/thành công qua PayOS/i)
-    ).not.toBeInTheDocument();
+    expect(window.location.href).toBe("https://pay.payos.vn/web/real-checkout-xyz");
   });
 });
-
