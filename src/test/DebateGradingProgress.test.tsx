@@ -33,7 +33,7 @@ vi.mock("../api", () => ({
   },
   debateApi: {
     getSessionDetails: vi.fn(),
-    getTranscript: vi.fn(),
+    getTranscript: vi.fn().mockResolvedValue({ success: true, data: { arguments: [] } }),
     submitArgument: vi.fn(),
     getEvaluation: (...args: unknown[]) => mockGetEvaluation(...args),
   },

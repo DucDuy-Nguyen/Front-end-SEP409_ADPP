@@ -4,9 +4,12 @@ import { CreditContext, CreditContextType } from "../context/CreditContext";
 const defaultCreditContext: CreditContextType = {
   balance: null,
   walletId: null,
+  debatePasses: null,
+  organizerEntitlements: null,
   loading: false,
   latestTransaction: null,
   refreshBalance: async () => null,
+  refreshEntitlements: async () => {},
   setBalance: () => {},
 };
 

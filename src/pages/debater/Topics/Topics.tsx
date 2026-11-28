@@ -1,29 +1,44 @@
 import React, { useState, useMemo, useEffect } from "react";
-import { Link } from "react-router-dom";
-import { Search, ChevronRight, BookOpen, GraduationCap, Cpu, Users, X, type LucideIcon } from "lucide-react";
+import {
+  BookOpen,
+  Cpu,
+  LayoutGrid,
+  List,
+  Search,
+  Sparkles,
+  Users,
+  X,
+  type LucideIcon,
+} from "lucide-react";
 import Pagination from "../../../components/common/Pagination";
+import TopicCard from "../../../components/topic/TopicCard";
+import { AdppMascot, EmptyState } from "../../../components/common";
 import { Topic } from "../../../types";
 import { difficultyOf } from "../../../utils/topicDifficulty";
 import { useDebounce } from "../../../hooks/useDebounce";
 import topicApi from "../../../api/topicApi";
-import { TOPIC_CATEGORIES, normalizeTopicCategory, topicCategoryLabel } from "../../../constants/topicCategories";
+import { TOPIC_CATEGORIES, normalizeTopicCategory } from "../../../constants/topicCategories";
+import criticalThinking3D from "../../../assets/images/critical-thinking-3d.webp";
 
 const CATEGORY_ICONS: Record<string, LucideIcon> = {
-  education: GraduationCap,
+  education: BookOpen,
   technology: Cpu,
   society: Users,
 };
+
+const DIFFICULTIES = ["Tất cả", "Dễ", "Trung bình", "Khó"] as const;
 
 const Topics: React.FC = () => {
   const [topics, setTopics] = useState<Topic[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
   const [searchTerm, setSearchTerm] = useState("");
   const [selectedCategory, setSelectedCategory] = useState("Tất cả");
+  const [selectedDifficulty, setSelectedDifficulty] = useState<(typeof DIFFICULTIES)[number]>("Tất cả");
+  const [viewMode, setViewMode] = useState<"grid" | "list">("grid");
   const [currentPage, setCurrentPage] = useState(1);
   const pageSize = 9;
 
   const debouncedSearch = useDebounce(searchTerm, 300);
-
   const categories = ["Tất cả", ...TOPIC_CATEGORIES.map((c) => c.label)];
 
   const fetchTopics = async () => {
@@ -61,11 +76,14 @@ const Topics: React.FC = () => {
         selectedCategory === "Tất cả" ||
         normalizeTopicCategory(topic.category) === normalizeTopicCategory(selectedCategory);
 
-      return matchSearch && matchCategory;
-    });
-  }, [topics, debouncedSearch, selectedCategory]);
+      const matchDifficulty =
+        selectedDifficulty === "Tất cả" ||
+        difficultyOf(topic.difficulty).label === selectedDifficulty;
 
-  // How many topics each category has (for the chips), ignoring the search
+      return matchSearch && matchCategory && matchDifficulty;
+    });
+  }, [topics, debouncedSearch, selectedCategory, selectedDifficulty]);
+
   const categoryCounts = useMemo(() => {
     const counts: Record<string, number> = { "Tất cả": topics.length };
     for (const c of TOPIC_CATEGORIES) {
@@ -74,10 +92,13 @@ const Topics: React.FC = () => {
     return counts;
   }, [topics]);
 
-  const hasFilter = searchTerm.trim() !== "" || selectedCategory !== "Tất cả";
+  const hasFilter =
+    searchTerm.trim() !== "" || selectedCategory !== "Tất cả" || selectedDifficulty !== "Tất cả";
+
   const clearFilters = () => {
     setSearchTerm("");
     setSelectedCategory("Tất cả");
+    setSelectedDifficulty("Tất cả");
     setCurrentPage(1);
   };
 
@@ -88,61 +109,129 @@ const Topics: React.FC = () => {
   }, [filteredTopics, currentPage, pageSize]);
 
   return (
-    <div className="mx-auto max-w-6xl space-y-(--s-6) pb-(--s-8) animate-fade-in motion-reduce:animate-none">
-      {/* Header */}
-      <div className="flex flex-col gap-(--s-2) pt-(--s-4) sm:flex-row sm:items-end sm:justify-between">
-        <div>
-          <h1 className="text-(length:--text-hero) font-bold leading-(--leading-tight) tracking-(--tracking-display)">
-            Danh mục chủ đề
-          </h1>
-          <p className="mt-(--s-2) max-w-[560px] text-(length:--text-body) leading-(--leading-body) text-label-secondary">
-            Khám phá và lựa chọn các chủ đề phong phú để bắt đầu luyện tập phản biện.
-          </p>
-        </div>
-        {!loading && (
-          <p className="text-(length:--text-callout) text-label-secondary" aria-live="polite">
-            {filteredTopics.length} chủ đề
-          </p>
-        )}
-      </div>
+    <div className="mx-auto max-w-6xl space-y-6 pb-10 animate-fade-in motion-reduce:animate-none">
+      {/* Compact Illustrated Banner (~180-210px on desktop) */}
+      <section className="relative overflow-hidden rounded-3xl border border-indigo-200/80 dark:border-indigo-800/50 bg-gradient-to-r from-indigo-50 via-sky-50/90 to-cyan-50/80 dark:from-indigo-950/60 dark:via-slate-900 dark:to-cyan-950/40 px-6 py-6 sm:px-8">
+        <div className="relative z-10 grid grid-cols-1 items-center gap-6 md:grid-cols-12">
+          <div className="space-y-2 md:col-span-8">
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-white/90 dark:bg-slate-900/90 px-3 py-1 text-[11px] font-semibold text-indigo-700 dark:text-cyan-300 shadow-xs">
+              <Sparkles className="h-3.5 w-3.5" />
+              Thư viện chủ đề ADPP
+            </span>
+            <h1 className="text-2xl sm:text-3xl lg:text-[32px] font-semibold leading-tight tracking-tight text-slate-900 dark:text-white">
+              Khám phá chủ đề tranh biện
+            </h1>
+            <p className="max-w-xl text-sm sm:text-base text-slate-600 dark:text-slate-300">
+              Lựa chọn kiến nghị theo lĩnh vực yêu thích và bắt đầu luyện tập phản biện ngay.
+            </p>
+            {!loading && (
+              <div className="pt-1 flex flex-wrap items-center gap-3 text-xs font-semibold text-indigo-700 dark:text-cyan-300">
+                <span className="rounded-full bg-white/85 dark:bg-slate-900/80 px-3 py-1 shadow-xs" aria-live="polite">
+                  {filteredTopics.length} chủ đề
+                </span>
+              </div>
+            )}
+          </div>
 
-      {/* Search & category filter */}
-      <div className="space-y-(--s-4)">
-        <div role="search" className="relative">
-          <Search
-            size={18}
-            className="pointer-events-none absolute left-(--s-4) top-1/2 -translate-y-1/2 text-label-tertiary"
-            aria-hidden="true"
-          />
-          <input
-            type="search"
-            aria-label="Tìm kiếm chủ đề"
-            placeholder="Tìm kiếm chủ đề, kiến nghị..."
-            value={searchTerm}
-            onChange={(e) => {
-              setSearchTerm(e.target.value);
-              setCurrentPage(1);
-            }}
-            className="h-12 w-full rounded-ap-pill border border-transparent bg-canvas-secondary pl-12 pr-12 text-(length:--text-body) text-label placeholder:text-label-tertiary outline-none transition-[box-shadow,border-color] duration-(--t-fast) ease-ap focus-visible:border-accent focus-visible:ring-4 focus-visible:ring-accent/25 [&::-webkit-search-cancel-button]:hidden"
-          />
-          {searchTerm && (
-            <button
-              type="button"
-              aria-label="Xoá từ khoá"
-              onClick={() => {
-                setSearchTerm("");
+          <div className="hidden md:flex md:col-span-4 items-center justify-end gap-3">
+            <AdppMascot mood="welcome" size="sm" />
+            <img
+              src={criticalThinking3D}
+              alt="Minh họa 3D thư viện chủ đề tranh biện"
+              className="h-36 w-auto object-contain drop-shadow-[0_14px_20px_rgba(79,70,229,0.18)]"
+            />
+          </div>
+        </div>
+      </section>
+
+      {/* Search & Filters */}
+      <div className="space-y-4">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+          <div role="search" className="relative flex-1">
+            <Search
+              size={18}
+              className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-slate-400"
+              aria-hidden="true"
+            />
+            <input
+              type="search"
+              aria-label="Tìm kiếm chủ đề"
+              placeholder="Tìm kiếm chủ đề, kiến nghị..."
+              value={searchTerm}
+              onChange={(e) => {
+                setSearchTerm(e.target.value);
                 setCurrentPage(1);
               }}
-              className="absolute right-1 top-1/2 flex h-11 w-11 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full text-label-tertiary transition-colors hover:text-label focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-accent/30"
+              className="h-11 w-full rounded-full border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 pl-11 pr-11 text-sm text-slate-900 dark:text-white placeholder:text-slate-400 outline-none transition focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 [&::-webkit-search-cancel-button]:hidden"
+            />
+            {searchTerm && (
+              <button
+                type="button"
+                aria-label="Xoá từ khoá"
+                onClick={() => {
+                  setSearchTerm("");
+                  setCurrentPage(1);
+                }}
+                className="absolute right-2 top-1/2 flex h-8 w-8 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full text-slate-400 hover:text-slate-700 dark:hover:text-white"
+              >
+                <X size={16} aria-hidden="true" />
+              </button>
+            )}
+          </div>
+
+          {/* Difficulty Filter + Grid/List Toggle */}
+          <div className="flex items-center gap-2">
+            <select
+              aria-label="Lọc theo độ khó"
+              value={selectedDifficulty}
+              onChange={(e) => {
+                setSelectedDifficulty(e.target.value as (typeof DIFFICULTIES)[number]);
+                setCurrentPage(1);
+              }}
+              className="h-11 rounded-full border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-4 text-xs sm:text-sm font-medium text-slate-700 dark:text-slate-200 outline-none focus:border-indigo-500"
             >
-              <X size={16} aria-hidden="true" />
-            </button>
-          )}
+              {DIFFICULTIES.map((diff) => (
+                <option key={diff} value={diff}>
+                  {diff === "Tất cả" ? "Mọi độ khó" : `Độ khó: ${diff}`}
+                </option>
+              ))}
+            </select>
+
+            <div className="hidden sm:inline-flex rounded-full border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-1">
+              <button
+                type="button"
+                onClick={() => setViewMode("grid")}
+                aria-label="Hiển thị dạng lưới"
+                className={`flex h-8 w-8 items-center justify-center rounded-full transition ${
+                  viewMode === "grid"
+                    ? "bg-[#172554] text-white dark:bg-indigo-600"
+                    : "text-slate-500 hover:text-slate-800 dark:text-slate-400"
+                }`}
+              >
+                <LayoutGrid size={15} />
+              </button>
+              <button
+                type="button"
+                onClick={() => setViewMode("list")}
+                aria-label="Hiển thị dạng danh sách"
+                className={`flex h-8 w-8 items-center justify-center rounded-full transition ${
+                  viewMode === "list"
+                    ? "bg-[#172554] text-white dark:bg-indigo-600"
+                    : "text-slate-500 hover:text-slate-800 dark:text-slate-400"
+                }`}
+              >
+                <List size={15} />
+              </button>
+            </div>
+          </div>
         </div>
 
-        <div className="flex gap-(--s-2) overflow-x-auto pb-1 sidebar-scroll" role="group" aria-label="Lọc theo danh mục">
+        {/* Category Filter Chips with Icons */}
+        <div className="flex gap-2 overflow-x-auto pb-1 sidebar-scroll" role="group" aria-label="Lọc theo danh mục">
           {categories.map((cat) => {
             const isActive = selectedCategory === cat;
+            const catCode = normalizeTopicCategory(cat) ?? "";
+            const CatIcon = CATEGORY_ICONS[catCode];
             return (
               <button
                 key={cat}
@@ -152,15 +241,16 @@ const Topics: React.FC = () => {
                   setSelectedCategory(cat);
                   setCurrentPage(1);
                 }}
-                className={`inline-flex min-h-10 shrink-0 cursor-pointer items-center gap-(--s-2) rounded-ap-pill px-(--s-4) text-(length:--text-callout) font-medium transition-[background-color,color,transform] duration-(--t-fast) ease-ap active:scale-[0.97] motion-reduce:active:scale-100 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-accent/30 ${
+                className={`inline-flex min-h-10 shrink-0 cursor-pointer items-center gap-2 rounded-full px-4 text-xs sm:text-sm font-medium transition-all active:scale-[0.97] ${
                   isActive
-                    ? "bg-accent text-accent-contrast"
-                    : "bg-canvas-secondary text-label-secondary hover:bg-accent-soft hover:text-label"
+                    ? "bg-[#172554] text-white shadow-sm dark:bg-indigo-600"
+                    : "border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 hover:border-indigo-300 hover:text-slate-900"
                 }`}
               >
+                {CatIcon && <CatIcon size={14} aria-hidden="true" />}
                 <span>{cat}</span>
                 {!loading && (
-                  <span className={`text-(length:--text-caption) ${isActive ? "opacity-80" : "text-label-tertiary"}`}>
+                  <span className={`text-xs ${isActive ? "opacity-80" : "text-slate-400"}`}>
                     {categoryCounts[cat] ?? 0}
                   </span>
                 )}
@@ -170,83 +260,63 @@ const Topics: React.FC = () => {
         </div>
       </div>
 
-      {/* Loading state: cards that are about to appear */}
+      {/* Loading Skeleton with 16:9 Cover Area */}
       {loading ? (
-        <div role="status" aria-label="Đang tải danh sách chủ đề tranh biện từ máy chủ..." className="grid grid-cols-1 gap-(--s-5) md:grid-cols-2 lg:grid-cols-3">
+        <div
+          role="status"
+          aria-label="Đang tải danh sách chủ đề tranh biện từ máy chủ..."
+          className="grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-3"
+        >
           {Array.from({ length: 6 }, (_, i) => (
-            <div key={i} className="space-y-(--s-4) rounded-ap-xl bg-elevated p-(--s-6) shadow-ap-sm">
-              <div className="flex items-center justify-between">
-                <div className="h-6 w-20 animate-pulse rounded-full bg-canvas-secondary motion-reduce:animate-none" />
-                <div className="h-6 w-14 animate-pulse rounded-full bg-canvas-secondary motion-reduce:animate-none" />
-              </div>
-              <div className="space-y-(--s-2)">
-                <div className="h-5 w-4/5 animate-pulse rounded bg-canvas-secondary motion-reduce:animate-none" />
-                <div className="h-4 w-full animate-pulse rounded bg-canvas-secondary motion-reduce:animate-none" />
-                <div className="h-4 w-2/3 animate-pulse rounded bg-canvas-secondary motion-reduce:animate-none" />
+            <div
+              key={i}
+              className="overflow-hidden rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-xs"
+            >
+              <div className="aspect-video w-full animate-pulse bg-slate-200/80 dark:bg-slate-800" />
+              <div className="space-y-3 p-5">
+                <div className="h-5 w-4/5 animate-pulse rounded bg-slate-200 dark:bg-slate-800" />
+                <div className="h-4 w-full animate-pulse rounded bg-slate-100 dark:bg-slate-800/70" />
+                <div className="h-4 w-2/3 animate-pulse rounded bg-slate-100 dark:bg-slate-800/70" />
               </div>
             </div>
           ))}
           <span className="sr-only">Đang tải danh sách chủ đề tranh biện từ máy chủ...</span>
         </div>
       ) : paginatedTopics.length === 0 ? (
-        <div className="space-y-(--s-3) rounded-ap-xl bg-elevated p-(--s-8) text-center shadow-ap-sm">
-          <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-ap-lg bg-accent-soft text-accent">
-            <BookOpen size={26} aria-hidden="true" />
-          </div>
-          <p className="text-(length:--text-headline) font-semibold">Chưa có chủ đề tranh biện nào phù hợp.</p>
-          <p className="text-(length:--text-callout) text-label-secondary">
-            Hãy thử tìm kiếm với từ khóa khác hoặc chuyển sang danh mục "Tất cả".
-          </p>
-          {hasFilter && (
-            <button
-              type="button"
-              onClick={clearFilters}
-              className="mt-(--s-2) inline-flex h-11 cursor-pointer items-center rounded-ap-pill bg-accent px-(--s-5) text-(length:--text-callout) font-medium text-accent-contrast transition-colors hover:bg-accent-hover focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-accent/40"
-            >
-              Xoá bộ lọc
-            </button>
-          )}
-        </div>
+        <EmptyState
+          variant="mascot"
+          title="Chưa có chủ đề tranh biện nào phù hợp."
+          description="Hãy thử tìm kiếm với từ khóa khác hoặc chuyển sang danh mục Tất cả."
+          action={
+            hasFilter ? (
+              <button
+                type="button"
+                onClick={clearFilters}
+                className="inline-flex h-10 cursor-pointer items-center rounded-full bg-[#172554] px-5 text-xs sm:text-sm font-semibold text-white hover:bg-indigo-700"
+              >
+                Xoá bộ lọc
+              </button>
+            ) : undefined
+          }
+        />
       ) : (
-        <div className="grid grid-cols-1 gap-(--s-5) md:grid-cols-2 lg:grid-cols-3">
+        <div
+          className={
+            viewMode === "list"
+              ? "grid grid-cols-1 gap-4"
+              : "grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-3"
+          }
+        >
           {paginatedTopics.map((topic) => {
             const topicId = topic.topicId ?? topic.id;
-            const Icon = CATEGORY_ICONS[normalizeTopicCategory(topic.category) ?? ""] ?? BookOpen;
             return (
-              <Link
+              <TopicCard
                 key={String(topicId)}
+                topic={topic}
                 to={`/debater/topics/${topicId}`}
-                state={{ topic }}
-                className="group flex flex-col justify-between gap-(--s-5) rounded-ap-xl bg-elevated p-(--s-6) shadow-ap-sm transition-[transform,box-shadow] duration-(--t-base) ease-ap hover:-translate-y-0.5 hover:shadow-ap-md motion-reduce:transform-none focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-accent/30"
-              >
-                <div className="space-y-(--s-4)">
-                  <div className="flex items-center justify-between gap-(--s-3)">
-                    <span className="inline-flex items-center gap-(--s-2) text-(length:--text-caption) font-medium text-accent">
-                      <Icon size={15} aria-hidden="true" />
-                      {topicCategoryLabel(topic.category)}
-                    </span>
-                    <span className="inline-flex items-center gap-(--s-2) text-(length:--text-caption) text-label-secondary">
-                      <span aria-hidden="true" className={`h-2 w-2 rounded-full ${difficultyOf(topic.difficulty).dot}`} />
-                      {difficultyOf(topic.difficulty).label}
-                    </span>
-                  </div>
-
-                  <h3 className="line-clamp-2 text-(length:--text-headline) font-semibold leading-(--leading-snug)">
-                    {topic.title}
-                  </h3>
-
-                  {topic.description && (
-                    <p className="line-clamp-3 text-(length:--text-callout) leading-(--leading-body) text-label-secondary">
-                      {topic.description}
-                    </p>
-                  )}
-                </div>
-
-                <span className="inline-flex items-center gap-1 text-(length:--text-callout) font-medium text-accent">
-                  <span>Chi tiết</span>
-                  <ChevronRight size={16} className="transition-transform duration-(--t-base) group-hover:translate-x-0.5 motion-reduce:transform-none" aria-hidden="true" />
-                </span>
-              </Link>
+                ctaLabel="Chi tiết"
+                layout={viewMode}
+              />
             );
           })}
         </div>
@@ -254,8 +324,13 @@ const Topics: React.FC = () => {
 
       {/* Pagination */}
       {!loading && totalPages > 1 && (
-        <div className="flex justify-center pt-(--s-4)">
-          <Pagination appearance="apple" currentPage={currentPage} totalPages={totalPages} onPageChange={setCurrentPage} />
+        <div className="flex justify-center pt-4">
+          <Pagination
+            appearance="apple"
+            currentPage={currentPage}
+            totalPages={totalPages}
+            onPageChange={setCurrentPage}
+          />
         </div>
       )}
     </div>

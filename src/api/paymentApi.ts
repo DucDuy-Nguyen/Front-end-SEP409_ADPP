@@ -1,44 +1,95 @@
 import axiosClient from "./axiosClient";
 import {
   ApiResponse,
-  DebaterCreditPackage,
+  ServicePackageType,
+  ServicePackageResponse,
+  PackagePurchaseRequest,
+  CustomDebatePassesQuoteResponse,
+  CustomDebatePassesRequest,
+  DebatePassesSummaryResponse,
+  OrganizerEntitlementsSummaryResponse,
+  PackageUsageHistoryItemDto,
   WalletInfo,
   WalletTransactionItem,
-  CreateTopUpPaymentRequest,
   PaymentLinkResponse,
   PaymentStatusResponse,
+  PagedPaymentHistoryResponse,
+  PaymentHistoryFilterParams,
   RewardStatusResponse,
   RewardClaimResponse,
-  CreditPricesResponse,
-  CompetitionPriceResponse,
-  CustomTopUpQuoteResponse,
-  CustomTopUpPaymentRequest,
   ArgumentHintRequest,
   ArgumentHintResponse,
 } from "../types";
 
 const paymentApi = {
-  // Real Backend .NET 8 Credit Packages & Wallets
   /**
-   * GET /api/credits/prices
-   * Lấy cấu hình bảng giá credit động toàn hệ thống (AI practice, Hint, Giải đấu, nạp tự do)
+   * GET /api/service-packages?type=DEBATER|ORGANIZER
+   * Lấy danh sách các gói dịch vụ đang mở bán từ Backend
    */
-  getPrices: (): Promise<ApiResponse<CreditPricesResponse>> =>
-    axiosClient.get("/credits/prices"),
+  getServicePackages: (
+    type?: ServicePackageType
+  ): Promise<ApiResponse<ServicePackageResponse[]>> =>
+    axiosClient.get("/service-packages", {
+      params: type ? { type } : undefined,
+    }),
 
   /**
-   * GET /api/credits/competition-price
-   * Báo giá credit cho việc tạo giải đấu dựa trên quy mô và phân loại
+   * POST /api/payments/package-purchase
+   * Thanh toán mua gói Debater hoặc Organizer qua PayOS
    */
-  getCompetitionPrice: (params: {
-    type?: string;
-    maxParticipants?: number;
-  }): Promise<ApiResponse<CompetitionPriceResponse>> =>
-    axiosClient.get("/credits/competition-price", { params }),
+  purchasePackage: (
+    data: PackagePurchaseRequest
+  ): Promise<ApiResponse<PaymentLinkResponse>> =>
+    axiosClient.post("/payments/package-purchase", data),
+
+  /**
+   * GET /api/payments/custom-debate-passes/quote?amountVnd=...
+   * Lấy báo giá chính thức khi mua lượt AI Debate tự do theo số tiền VNĐ (2.500đ = 1 lượt)
+   */
+  getCustomDebatePassesQuote: (
+    amountVnd: number
+  ): Promise<ApiResponse<CustomDebatePassesQuoteResponse>> =>
+    axiosClient.get("/payments/custom-debate-passes/quote", {
+      params: { amountVnd },
+    }),
+
+  /**
+   * POST /api/payments/custom-debate-passes
+   * Tạo thanh toán PayOS mua lượt AI Debate tự do
+   */
+  createCustomDebatePasses: (
+    data: CustomDebatePassesRequest
+  ): Promise<ApiResponse<PaymentLinkResponse>> =>
+    axiosClient.post("/payments/custom-debate-passes", data),
+
+  /**
+   * GET /api/me/debate-passes
+   * Lấy tổng lượt AI Debate còn lại và danh sách gói đã mua
+   */
+  getMyDebatePasses: (): Promise<ApiResponse<DebatePassesSummaryResponse>> =>
+    axiosClient.get("/me/debate-passes"),
+
+  /**
+   * GET /api/me/organizer-entitlements
+   * Lấy số quyền tạo giải đấu theo quy mô SMALL / MEDIUM / LARGE
+   */
+  getMyOrganizerEntitlements: (): Promise<
+    ApiResponse<OrganizerEntitlementsSummaryResponse>
+  > => axiosClient.get("/me/organizer-entitlements"),
+
+  /**
+   * GET /api/me/package-usage-history?page=1&pageSize=20
+   * Lấy lịch sử sử dụng lượt AI Debate và quyền tạo giải đấu
+   */
+  getMyPackageUsageHistory: (params?: {
+    page?: number;
+    pageSize?: number;
+  }): Promise<ApiResponse<PackageUsageHistoryItemDto[]>> =>
+    axiosClient.get("/me/package-usage-history", { params }),
 
   /**
    * POST /api/credits/hint/argument
-   * Trừ 5 Credit và yêu cầu AI sinh gợi ý lập luận/chiến thuật phản biện cho lượt nói
+   * Trừ 5 Điểm thưởng (Reward Points) và yêu cầu AI sinh gợi ý lập luận
    */
   requestArgumentHint: (
     data: ArgumentHintRequest
@@ -46,51 +97,26 @@ const paymentApi = {
     axiosClient.post("/credits/hint/argument", data),
 
   /**
-   * GET /api/payments/custom-topup/quote?creditAmount=...
-   * Lấy báo giá nạp credit số lượng tự chọn (12 VNĐ/credit)
+   * GET /api/payments/me
+   * Lấy lịch sử thanh toán PayOS của người dùng hiện tại (có lọc & phân trang)
    */
-  getCustomTopUpQuote: (
-    creditAmount: number
-  ): Promise<ApiResponse<CustomTopUpQuoteResponse>> =>
-    axiosClient.get("/payments/custom-topup/quote", {
-      params: { creditAmount },
-    }),
-
-  /**
-   * POST /api/payments/custom-topup
-   * Tạo yêu cầu nạp điểm tín chỉ tự do theo số lượng mong muốn
-   */
-  createCustomTopUp: (
-    data: CustomTopUpPaymentRequest
-  ): Promise<ApiResponse<PaymentLinkResponse>> =>
-    axiosClient.post("/payments/custom-topup", data),
-
-  /**
-   * GET /api/credit-packages
-   * Lấy danh sách các gói nạp credit đang mở bán cho học viên
-   */
-  getActivePackages: (): Promise<ApiResponse<DebaterCreditPackage[]>> =>
-    axiosClient.get("/credit-packages"),
-
-  /**
-   * POST /api/payments/top-up
-   * Tạo yêu cầu nạp điểm tín chỉ, sinh link PayOS và mã QR quét chuyển khoản
-   */
-  createTopUpPayment: (
-    data: CreateTopUpPaymentRequest
-  ): Promise<ApiResponse<PaymentLinkResponse>> =>
-    axiosClient.post("/payments/top-up", data),
+  getMyPayments: (
+    params?: PaymentHistoryFilterParams
+  ): Promise<ApiResponse<PagedPaymentHistoryResponse>> =>
+    axiosClient.get("/payments/me", { params }),
 
   /**
    * GET /api/payments/{paymentId}
    * Kiểm tra trạng thái giao dịch nạp tiền theo paymentId
    */
-  getPaymentStatus: (paymentId: number | string): Promise<ApiResponse<PaymentStatusResponse>> =>
+  getPaymentStatus: (
+    paymentId: number | string
+  ): Promise<ApiResponse<PaymentStatusResponse>> =>
     axiosClient.get(`/payments/${paymentId}`),
 
   /**
    * GET /api/payments/order/{orderCode}/status
-   * Kiểm tra và đồng bộ trạng thái giao dịch nạp tiền qua PayOS theo orderCode
+   * Kiểm tra và đồng bộ trạng thái giao dịch PayOS theo orderCode
    */
   getPaymentStatusByOrderCode: (
     orderCode: number | string
@@ -99,7 +125,7 @@ const paymentApi = {
 
   /**
    * POST /api/payments/order/{orderCode}/cancel
-   * Hủy giao dịch nạp tiền qua PayOS theo orderCode
+   * Hủy giao dịch PayOS theo orderCode
    */
   cancelOrderByOrderCode: (
     orderCode: number | string
@@ -108,14 +134,14 @@ const paymentApi = {
 
   /**
    * GET /api/wallets/me
-   * Lấy số dư ví hiện tại của người dùng
+   * Lấy số dư Điểm thưởng (Reward Points) hiện tại
    */
   getMyWallet: (): Promise<ApiResponse<WalletInfo>> =>
     axiosClient.get("/wallets/me"),
 
   /**
    * GET /api/wallets/me/transactions
-   * Lấy lịch sử biến động số dư và giao dịch nạp tiền của người dùng
+   * Lấy lịch sử biến động Điểm thưởng và giao dịch cũ (nếu có)
    */
   getMyWalletTransactions: (params?: {
     page?: number;
@@ -132,7 +158,7 @@ const paymentApi = {
 
   /**
    * POST /api/rewards/daily-login
-   * Nhận thưởng điểm tín chỉ đăng nhập hàng ngày
+   * Nhận Điểm thưởng đăng nhập hàng ngày
    */
   claimDailyLoginReward: (): Promise<ApiResponse<RewardClaimResponse>> =>
     axiosClient.post("/rewards/daily-login"),

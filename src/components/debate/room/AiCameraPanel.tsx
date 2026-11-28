@@ -230,6 +230,15 @@ const AiCameraPanel: React.FC<AiCameraPanelProps> = ({
               </span>
             )}
           </p>
+          {!isAnalyzingMultimodal && (
+            <button
+              type="button"
+              onClick={onToggleRecording}
+              className="w-full py-2 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold transition-colors cursor-pointer"
+            >
+              Dừng & Gửi
+            </button>
+          )}
         </div>
       )}
     </aside>

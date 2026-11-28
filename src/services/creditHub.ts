@@ -23,14 +23,24 @@ export interface CreditTransactionCreatedEvent {
   createdAt: string;
 }
 
+export interface EntitlementUpdatedEvent {
+  userId?: number;
+  entitlementType?: string;
+  totalRemainingPasses?: number;
+  totalRemainingRights?: number;
+  occurredAt?: string;
+}
+
 type BalanceListener = (event: CreditBalanceUpdatedEvent) => void;
 type TransactionListener = (event: CreditTransactionCreatedEvent) => void;
+type EntitlementListener = (event: EntitlementUpdatedEvent) => void;
 type ReconnectListener = () => void;
 
 class CreditHubService {
   private connection: signalR.HubConnection | null = null;
   private balanceListeners = new Set<BalanceListener>();
   private transactionListeners = new Set<TransactionListener>();
+  private entitlementListeners = new Set<EntitlementListener>();
   private reconnectListeners = new Set<ReconnectListener>();
   private startPromise: Promise<void> | null = null;
   private opQueue: Promise<void> = Promise.resolve();
@@ -68,7 +78,7 @@ class CreditHubService {
 
     this.connection = conn;
 
-    const dispatchBalance = (data: CreditBalanceUpdatedEvent) => {
+    conn.on("CreditBalanceUpdated", (data: CreditBalanceUpdatedEvent) => {
       this.balanceListeners.forEach((listener) => {
         try {
           listener(data);
@@ -76,11 +86,9 @@ class CreditHubService {
           console.error("Error in CreditBalanceUpdated listener:", e);
         }
       });
-    };
+    });
 
-    conn.on("CreditBalanceUpdated", dispatchBalance);
-
-    const dispatchTransaction = (data: CreditTransactionCreatedEvent) => {
+    conn.on("CreditTransactionCreated", (data: CreditTransactionCreatedEvent) => {
       this.transactionListeners.forEach((listener) => {
         try {
           listener(data);
@@ -88,9 +96,17 @@ class CreditHubService {
           console.error("Error in CreditTransactionCreated listener:", e);
         }
       });
-    };
+    });
 
-    conn.on("CreditTransactionCreated", dispatchTransaction);
+    conn.on("EntitlementUpdated", (data: EntitlementUpdatedEvent) => {
+      this.entitlementListeners.forEach((listener) => {
+        try {
+          listener(data);
+        } catch (e) {
+          console.error("Error in EntitlementUpdated listener:", e);
+        }
+      });
+    });
 
     conn.onreconnected(() => {
       this.reconnectListeners.forEach((listener) => {
@@ -154,6 +170,13 @@ class CreditHubService {
     };
   }
 
+  public onEntitlementUpdated(listener: EntitlementListener): () => void {
+    this.entitlementListeners.add(listener);
+    return () => {
+      this.entitlementListeners.delete(listener);
+    };
+  }
+
   public onReconnect(listener: ReconnectListener): () => void {
     this.reconnectListeners.add(listener);
     return () => {
@@ -163,4 +186,3 @@ class CreditHubService {
 }
 
 export const creditHub = new CreditHubService();
-export default creditHub;

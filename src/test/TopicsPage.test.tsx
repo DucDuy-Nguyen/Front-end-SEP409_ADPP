@@ -39,18 +39,18 @@ describe("Topics page", () => {
     });
   });
 
-  it("shows the title and the description in plain text, with no box around them", async () => {
+  it("shows the illustrated banner title and description", async () => {
     renderPage();
-    const title = await screen.findByRole("heading", { level: 1, name: "Danh mục chủ đề" });
-    expect(title.closest("header")).toBeNull(); // a <header> gets the dark panel of the app bar from the global CSS
-    expect(screen.getByText(/Khám phá và lựa chọn các chủ đề/)).toBeInTheDocument();
+    const title = await screen.findByRole("heading", { level: 1, name: "Khám phá chủ đề tranh biện" });
+    expect(title.closest("header")).toBeNull();
+    expect(screen.getByText(/Lựa chọn kiến nghị theo lĩnh vực yêu thích/)).toBeInTheDocument();
   });
 
-  it("a card links to the topic page with its category and difficulty, without borders", async () => {
+  it("a card links to the topic page with its cover image, category, and difficulty", async () => {
     renderPage();
     const link = (await screen.findByText("Chủ đề 1")).closest("a") as HTMLAnchorElement;
     expect(link).toHaveAttribute("href", "/debater/topics/1");
-    expect(link.className).not.toMatch(/\bborder\b/);
+    expect(within(link).getByRole("img", { name: "Chủ đề 1" })).toBeInTheDocument();
     expect(within(link).getByText("Dễ")).toBeInTheDocument();
     expect(within(link).getByText("Chi tiết")).toBeInTheDocument();
 

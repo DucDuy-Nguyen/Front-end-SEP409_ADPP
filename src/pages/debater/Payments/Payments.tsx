@@ -1,862 +1,777 @@
-import React, { useEffect, useState, useCallback } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import {
-  Coins,
-  CreditCard,
-  Gift,
-  CheckCircle2,
-  Clock,
   AlertCircle,
   AlertTriangle,
-  Info,
+  Bot,
+  CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
+  Clock,
+  Coins,
+  CreditCard,
   ExternalLink,
+  Eye,
+  Gift,
+  History,
+  Info,
+  Lightbulb,
+  Receipt,
   RefreshCw,
-  Wallet,
-  ArrowUpRight,
-  ArrowDownLeft,
+  RotateCcw,
+  Search,
   ShieldCheck,
+  Sparkles,
+  Trophy,
   X,
 } from "lucide-react";
 import paymentApi from "../../../api/paymentApi";
 import { useCredit } from "../../../hooks/useCredit";
 import {
-  DebaterCreditPackage,
-  WalletInfo,
-  WalletTransactionItem,
+  CustomDebatePassesQuoteResponse,
+  PackageUsageHistoryItemDto,
+  PaymentHistoryItemDto,
   RewardStatusResponse,
-  CustomTopUpQuoteResponse,
+  ServicePackageResponse,
+  WalletTransactionItem,
 } from "../../../types";
+import { AppPageHeader, AdppMascot } from "../../../components/common";
+import AccountResourceOverview from "../../../components/payment/AccountResourceOverview";
+import PaymentDetailModal from "../../../components/payment/PaymentDetailModal";
+import {
+  formatPackageUsageItem,
+  formatPaymentPurposeLabel,
+  formatPaymentStatus,
+  formatVnd,
+  formatWalletTransaction,
+} from "../../../utils/transactionFormatter";
 
-export interface CreditValidationResult {
+export type PaymentsTab =
+  | "debater"
+  | "custom"
+  | "organizer"
+  | "payment-history"
+  | "usage-history"
+  | "rewards"
+  | "history";
+
+export interface AmountValidationResult {
   isValid: boolean;
   value: number | null;
   error: string;
 }
 
+export const MIN_CUSTOM_AMOUNT_VND = 10_000;
+export const MAX_CUSTOM_AMOUNT_VND = 1_000_000;
+export const PASS_UNIT_PRICE_VND = 2_500;
+
 /**
- * Validates and parses a user-entered credit string.
- * Supports:
- * - Direct integers: "100", "500", "100000"
- * - Vietnamese thousands separator with dot: "100.000", "1.000.000.000"
- * - Western thousands separator with comma: "100,000", "1,000,000,000"
- * Detects and reports:
- * - Decimals: "100.5", "100,5"
- * - Negative numbers: "-100"
- * - Non-numeric characters
- * - Values outside [minCredits, maxCredits]
+ * Validates custom AI Debate passes top-up amount in VND:
+ * - Integer VND amount
+ * - Min: 10.000đ (4 lượt)
+ * - Max: 1.000.000đ (400 lượt)
+ * - Step: divisible by 2.500đ
  */
-export const parseCreditString = (
-  raw: string,
-  minCredits = 100,
-  maxCredits = 100000
-): CreditValidationResult => {
+export const parseCustomAmountVnd = (raw: string): AmountValidationResult => {
   const trimmed = raw.trim();
-  if (trimmed === "") {
-    return {
-      isValid: false,
-      value: null,
-      error: "Vui lòng nhập số lượng Credit cần nạp.",
-    };
+  if (!trimmed) {
+    return { isValid: false, value: null, error: "Vui lòng nhập số tiền VNĐ cần mua." };
   }
-
-  // Check negative numbers
   if (trimmed.startsWith("-")) {
-    return {
-      isValid: false,
-      value: null,
-      error: "Số lượng Credit phải là số nguyên dương.",
-    };
+    return { isValid: false, value: null, error: "Số tiền phải là số dương." };
+  }
+  if (!/^\d[\d.,]*$/.test(trimmed)) {
+    return { isValid: false, value: null, error: "Vui lòng chỉ nhập số nguyên hợp lệ." };
   }
 
-  // Check for any invalid characters (other than digits, dots, commas)
-  if (!/^[\d.,]+$/.test(trimmed)) {
-    return {
-      isValid: false,
-      value: null,
-      error: "Vui lòng chỉ nhập số nguyên hợp lệ.",
-    };
-  }
-
-  // Check for thousand separators vs decimals
   let cleanStr = trimmed;
   if (trimmed.includes(".") || trimmed.includes(",")) {
-    const isVietnameseGrouping = /^\d{1,3}(\.\d{3})+$/.test(trimmed);
-    const isWesternGrouping = /^\d{1,3}(,\d{3})+$/.test(trimmed);
-
-    if (isVietnameseGrouping) {
-      cleanStr = trimmed.replace(/\./g, "");
-    } else if (isWesternGrouping) {
-      cleanStr = trimmed.replace(/,/g, "");
-    } else {
+    const isViGroup = /^\d{1,3}(\.\d{3})+$/.test(trimmed);
+    const isEnGroup = /^\d{1,3}(,\d{3})+$/.test(trimmed);
+    if (isViGroup) cleanStr = trimmed.replace(/\./g, "");
+    else if (isEnGroup) cleanStr = trimmed.replace(/,/g, "");
+    else {
       return {
         isValid: false,
         value: null,
-        error: "Số lượng Credit phải là số nguyên, không chứa số thập phân.",
+        error: "Vui lòng nhập số tiền nguyên chẵn (ví dụ: 25000).",
       };
     }
   }
 
-  // Safe length check to avoid overflow beyond Number.MAX_SAFE_INTEGER
-  if (cleanStr.length > 15) {
-    return {
-      isValid: false,
-      value: Number.MAX_SAFE_INTEGER,
-      error: `Không được nhập quá ${maxCredits.toLocaleString("vi-VN")} Credit.`,
-    };
+  const parsed = Number(cleanStr);
+  if (!Number.isSafeInteger(parsed)) {
+    return { isValid: false, value: null, error: "Số tiền vượt quá giới hạn cho phép." };
   }
-
-  const val = parseInt(cleanStr, 10);
-  if (!Number.isFinite(val) || Number.isNaN(val)) {
+  if (parsed < MIN_CUSTOM_AMOUNT_VND) {
     return {
       isValid: false,
       value: null,
-      error: "Vui lòng chỉ nhập số nguyên hợp lệ.",
+      error: `Số tiền tối thiểu là ${MIN_CUSTOM_AMOUNT_VND.toLocaleString("vi-VN")}đ.`,
     };
   }
-
-  if (val < minCredits) {
+  if (parsed > MAX_CUSTOM_AMOUNT_VND) {
     return {
       isValid: false,
-      value: val,
-      error: `Số lượng nạp tối thiểu là ${minCredits.toLocaleString("vi-VN")} Credit.`,
+      value: null,
+      error: `Số tiền tối đa là ${MAX_CUSTOM_AMOUNT_VND.toLocaleString("vi-VN")}đ.`,
     };
   }
-
-  if (val > maxCredits) {
+  if (parsed % PASS_UNIT_PRICE_VND !== 0) {
     return {
       isValid: false,
-      value: val,
-      error: `Không được nhập quá ${maxCredits.toLocaleString("vi-VN")} Credit.`,
+      value: null,
+      error: `Số tiền phải chia hết cho ${PASS_UNIT_PRICE_VND.toLocaleString("vi-VN")}đ (2.500đ = 1 lượt).`,
     };
   }
-
-  return {
-    isValid: true,
-    value: val,
-    error: "",
-  };
+  return { isValid: true, value: parsed, error: "" };
 };
 
-const QUICK_AMOUNTS = [100, 500, 1000, 3000];
+const SCALE_DESCRIPTIONS: Record<string, string> = {
+  SMALL: "Tối đa 8 cá nhân hoặc 4 đội",
+  MEDIUM: "Tối đa 16 cá nhân hoặc 8 đội",
+  LARGE: "Tối đa 32 cá nhân hoặc 16 đội",
+};
+
+const QUICK_AMOUNTS_VND = [10_000, 25_000, 50_000, 100_000];
+
+const normalizeTab = (raw: string | null): Exclude<PaymentsTab, "history"> => {
+  if (raw === "history") return "usage-history";
+  if (
+    raw === "debater" ||
+    raw === "custom" ||
+    raw === "organizer" ||
+    raw === "payment-history" ||
+    raw === "usage-history" ||
+    raw === "rewards"
+  ) {
+    return raw;
+  }
+  return "debater";
+};
 
 const Payments: React.FC = () => {
   const [searchParams, setSearchParams] = useSearchParams();
-  const { balance: liveBalance, latestTransaction } = useCredit();
+  const {
+    balance,
+    refreshBalance,
+    refreshEntitlements,
+  } = useCredit();
 
-  // Data states
-  const [wallet, setWallet] = useState<WalletInfo | null>(null);
-
-  // Sync wallet balance when live SignalR event arrives
-  useEffect(() => {
-    if (typeof liveBalance === "number") {
-      setWallet((curr) => (curr ? { ...curr, balance: liveBalance } : { walletId: 0, balance: liveBalance }));
-    }
-  }, [liveBalance]);
-
-  // Sync transaction history when new transaction event arrives
-  useEffect(() => {
-    if (latestTransaction) {
-      paymentApi
-        .getMyWalletTransactions({ page: 1, pageSize: 20 })
-        .then((res) => {
-          if (res && res.success && res.data) {
-            setTransactions(res.data);
-          }
-        })
-        .catch(() => {});
-    }
-  }, [latestTransaction]);
-  const [packages, setPackages] = useState<DebaterCreditPackage[]>([]);
-  const [transactions, setTransactions] = useState<WalletTransactionItem[]>([]);
-  const [rewardStatus, setRewardStatus] = useState<RewardStatusResponse | null>(null);
-  const [claimingReward, setClaimingReward] = useState<boolean>(false);
-  const [loading, setLoading] = useState<boolean>(true);
-  const [redirectingPackageId, setRedirectingPackageId] = useState<number | null>(null);
-
-  // Credit limits from GET /api/credits/prices (fallback: min 100, max 100.000, unitPrice 12)
-  const [minCredits, setMinCredits] = useState<number>(100);
-  const [maxCredits, setMaxCredits] = useState<number>(100000);
-  const [unitPriceVnd, setUnitPriceVnd] = useState<number>(12);
-
-  // Custom Top-Up States
-  const [customCreditsInput, setCustomCreditsInput] = useState<string>("500");
-  const [validationResult, setValidationResult] = useState<CreditValidationResult>(() =>
-    parseCreditString("500", 100, 100000)
+  const [activeTab, setActiveTab] = useState<Exclude<PaymentsTab, "history">>(() =>
+    normalizeTab(searchParams.get("tab"))
   );
-  const [customQuote, setCustomQuote] = useState<CustomTopUpQuoteResponse | null>(null);
-  const [customQuoteLoading, setCustomQuoteLoading] = useState<boolean>(false);
-  const [isCustomPaying, setIsCustomPaying] = useState<boolean>(false);
 
-  // Ref to cancel / ignore out-of-order debounced quote responses
-  const latestQuoteReqIdRef = React.useRef<number>(0);
+  // Packages from Backend
+  const [debaterPackages, setDebaterPackages] = useState<ServicePackageResponse[]>([]);
+  const [organizerPackages, setOrganizerPackages] = useState<ServicePackageResponse[]>([]);
+  const [packagesLoading, setPackagesLoading] = useState(true);
+  const [packagesError, setPackagesError] = useState("");
 
-  // Messages
-  const [errorMsg, setErrorMsg] = useState<string>("");
-  const [successMsg, setSuccessMsg] = useState<string>("");
-  const [cancelMsg, setCancelMsg] = useState<string>("");
-  const [infoMsg, setInfoMsg] = useState<string>("");
+  // Custom Debate Passes state
+  const [customAmountInput, setCustomAmountInput] = useState("25000");
+  const [amountValidation, setAmountValidation] = useState<AmountValidationResult>(() =>
+    parseCustomAmountVnd("25000")
+  );
+  const [customQuote, setCustomQuote] = useState<CustomDebatePassesQuoteResponse | null>(null);
+  const [quoteLoading, setQuoteLoading] = useState(false);
+  const latestQuoteReqRef = useRef(0);
+
+  // Payment History (PayOS orders)
+  const [paymentHistory, setPaymentHistory] = useState<PaymentHistoryItemDto[]>([]);
+  const [paymentHistoryTotal, setPaymentHistoryTotal] = useState(0);
+  const [paymentHistoryTotalPages, setPaymentHistoryTotalPages] = useState(0);
+  const [paymentHistoryPage, setPaymentHistoryPage] = useState(1);
+  const [paymentSearch, setPaymentSearch] = useState("");
+  const [paymentStatusFilter, setPaymentStatusFilter] = useState("");
+  const [paymentPurposeFilter, setPaymentPurposeFilter] = useState("");
+  const [paymentHistoryLoading, setPaymentHistoryLoading] = useState(false);
+  const [paymentHistoryError, setPaymentHistoryError] = useState("");
+  const [selectedPayment, setSelectedPayment] = useState<PaymentHistoryItemDto | null>(null);
+
+  // Usage History & Rewards
+  const [usageHistory, setUsageHistory] = useState<PackageUsageHistoryItemDto[]>([]);
+  const [usageHistoryError, setUsageHistoryError] = useState("");
+  const [walletTransactions, setWalletTransactions] = useState<WalletTransactionItem[]>([]);
+  const [walletTxError, setWalletTxError] = useState("");
+  const [rewardStatus, setRewardStatus] = useState<RewardStatusResponse | null>(null);
+  const [claimingReward, setClaimingReward] = useState(false);
+
+  // PayOS Payment states
+  const [buyingCode, setBuyingCode] = useState<string | null>(null);
+  const [customSubmitting, setCustomSubmitting] = useState(false);
+  const [paymentError, setPaymentError] = useState("");
+  const [paymentSuccessMsg, setPaymentSuccessMsg] = useState("");
+  const [paymentPendingMsg, setPaymentPendingMsg] = useState("");
+  const [pendingOrderCode, setPendingOrderCode] = useState<string | null>(null);
+  const [paymentCancelMsg, setPaymentCancelMsg] = useState("");
+  const [checkingOrderCode, setCheckingOrderCode] = useState<string | null>(null);
+  const pendingPollTimerRef = useRef<number | null>(null);
 
   const clearPaymentAlerts = useCallback(() => {
-    setErrorMsg("");
-    setSuccessMsg("");
-    setCancelMsg("");
-    setInfoMsg("");
-  }, []);
-
-  // Active Tab: Gói nạp vs Lịch sử giao dịch
-  const [activeTab, setActiveTab] = useState<"PACKAGES" | "HISTORY">("PACKAGES");
-
-  // Fetch Wallet & Active Packages & System Credit Prices
-  const fetchData = useCallback(async () => {
-    setLoading(true);
-    setErrorMsg("");
-    try {
-      const [walletRes, packagesRes, txnsRes, rewardRes, pricesRes] = await Promise.all([
-        paymentApi.getMyWallet().catch(() => null),
-        paymentApi.getActivePackages().catch(() => null),
-        paymentApi.getMyWalletTransactions({ page: 1, pageSize: 20 }).catch(() => null),
-        typeof paymentApi.getRewardStatus === "function"
-          ? paymentApi.getRewardStatus().catch(() => null)
-          : Promise.resolve(null),
-        typeof paymentApi.getPrices === "function"
-          ? paymentApi.getPrices().catch(() => null)
-          : Promise.resolve(null),
-      ]);
-
-      if (walletRes && walletRes.success && walletRes.data) {
-        setWallet(walletRes.data);
-      }
-
-      if (packagesRes && packagesRes.success && packagesRes.data) {
-        setPackages(packagesRes.data);
-      }
-
-      if (txnsRes && txnsRes.success && txnsRes.data) {
-        setTransactions(txnsRes.data);
-      }
-
-      if (rewardRes && rewardRes.success && rewardRes.data) {
-        setRewardStatus(rewardRes.data);
-      }
-
-      if (pricesRes && pricesRes.success && pricesRes.data) {
-        const nextMin = pricesRes.data.customTopUpMinCredits || 100;
-        const nextMax = pricesRes.data.customTopUpMaxCredits || 100000;
-        const nextUnit = pricesRes.data.customTopUpUnitPriceVnd || 12;
-
-        setMinCredits(nextMin);
-        setMaxCredits(nextMax);
-        setUnitPriceVnd(nextUnit);
-
-        // Revalidate custom input against server-provided min/max limits
-        setCustomCreditsInput((curr) => {
-          setValidationResult(parseCreditString(curr, nextMin, nextMax));
-          return curr;
-        });
-      }
-    } catch (err: unknown) {
-      const errObj = err as { message?: string };
-      setErrorMsg(errObj?.message || "Lỗi khi tải thông tin ví và gói nạp.");
-    } finally {
-      setLoading(false);
+    setPaymentError("");
+    setPaymentSuccessMsg("");
+    setPaymentPendingMsg("");
+    setPendingOrderCode(null);
+    setPaymentCancelMsg("");
+    if (pendingPollTimerRef.current !== null) {
+      window.clearTimeout(pendingPollTimerRef.current);
+      pendingPollTimerRef.current = null;
     }
   }, []);
 
-  const handleClaimDailyReward = async () => {
+  const loadPaymentHistory = useCallback(
+    async (pageOverride?: number) => {
+      const targetPage = pageOverride ?? paymentHistoryPage;
+      setPaymentHistoryLoading(true);
+      setPaymentHistoryError("");
+      try {
+        const res = await paymentApi.getMyPayments({
+          page: targetPage,
+          pageSize: 10,
+          search: paymentSearch.trim() || undefined,
+          status: paymentStatusFilter || undefined,
+          purpose: paymentPurposeFilter || undefined,
+        });
+        if (res?.success && res.data) {
+          setPaymentHistory(Array.isArray(res.data.items) ? res.data.items : []);
+          setPaymentHistoryTotal(res.data.totalCount ?? 0);
+          setPaymentHistoryTotalPages(res.data.totalPages ?? 0);
+        } else {
+          setPaymentHistoryError(res?.message || "Không thể tải lịch sử thanh toán.");
+        }
+      } catch {
+        setPaymentHistoryError("Không thể kết nối máy chủ để tải lịch sử thanh toán.");
+      } finally {
+        setPaymentHistoryLoading(false);
+      }
+    },
+    [paymentHistoryPage, paymentSearch, paymentStatusFilter, paymentPurposeFilter]
+  );
+
+  const loadAllData = useCallback(async () => {
+    setPackagesLoading(true);
+    setPackagesError("");
+    setUsageHistoryError("");
+    setWalletTxError("");
+    try {
+      const [debaterRes, organizerRes, usageRes, txRes, rewardRes] = await Promise.all([
+        paymentApi.getServicePackages("DEBATER").catch(() => null),
+        paymentApi.getServicePackages("ORGANIZER").catch(() => null),
+        paymentApi.getMyPackageUsageHistory({ page: 1, pageSize: 20 }).catch(() => null),
+        paymentApi.getMyWalletTransactions({ page: 1, pageSize: 20 }).catch(() => null),
+        paymentApi.getRewardStatus().catch(() => null),
+      ]);
+
+      if (debaterRes?.success && Array.isArray(debaterRes.data)) {
+        setDebaterPackages(debaterRes.data);
+      } else {
+        setPackagesError("Không thể tải danh sách gói từ máy chủ.");
+      }
+
+      if (organizerRes?.success && Array.isArray(organizerRes.data)) {
+        setOrganizerPackages(organizerRes.data);
+      }
+
+      if (usageRes?.success && Array.isArray(usageRes.data)) {
+        setUsageHistory(usageRes.data);
+      } else if (
+        usageRes?.success &&
+        usageRes.data &&
+        Array.isArray((usageRes.data as unknown as { items?: PackageUsageHistoryItemDto[] }).items)
+      ) {
+        setUsageHistory(
+          (usageRes.data as unknown as { items: PackageUsageHistoryItemDto[] }).items
+        );
+      } else if (usageRes === null || !usageRes.success) {
+        setUsageHistoryError("Không thể tải lịch sử sử dụng lượt & quyền giải đấu.");
+      }
+
+      if (txRes?.success && Array.isArray(txRes.data)) {
+        setWalletTransactions(txRes.data);
+      } else if (
+        txRes?.success &&
+        txRes.data &&
+        Array.isArray((txRes.data as unknown as { items?: WalletTransactionItem[] }).items)
+      ) {
+        setWalletTransactions((txRes.data as unknown as { items: WalletTransactionItem[] }).items);
+      } else if (txRes === null || !txRes.success) {
+        setWalletTxError("Không thể tải lịch sử điểm thưởng.");
+      }
+
+      if (rewardRes?.success && rewardRes.data) {
+        setRewardStatus(rewardRes.data);
+      }
+    } finally {
+      setPackagesLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadAllData();
+  }, [loadAllData]);
+
+  useEffect(() => {
+    if (activeTab === "payment-history") {
+      void loadPaymentHistory();
+    }
+  }, [activeTab, loadPaymentHistory]);
+
+  useEffect(() => {
+    return () => {
+      if (pendingPollTimerRef.current !== null) {
+        window.clearTimeout(pendingPollTimerRef.current);
+      }
+    };
+  }, []);
+
+  // Quote custom debate passes from Backend whenever on custom tab & amount is valid
+  useEffect(() => {
+    if (activeTab !== "custom" || !amountValidation.isValid || amountValidation.value === null) {
+      setCustomQuote(null);
+      setQuoteLoading(false);
+      return;
+    }
+
+    const amount = amountValidation.value;
+    const reqId = ++latestQuoteReqRef.current;
+    setQuoteLoading(true);
+
+    const timer = window.setTimeout(() => {
+      Promise.resolve(paymentApi.getCustomDebatePassesQuote(amount))
+        .then((res) => {
+          if (latestQuoteReqRef.current !== reqId) return;
+          if (res?.success && res.data) {
+            setCustomQuote(res.data);
+          } else {
+            setCustomQuote(null);
+          }
+        })
+        .catch(() => {
+          if (latestQuoteReqRef.current !== reqId) return;
+          setCustomQuote(null);
+        })
+        .finally(() => {
+          if (latestQuoteReqRef.current === reqId) {
+            setQuoteLoading(false);
+          }
+        });
+    }, 250);
+
+    return () => window.clearTimeout(timer);
+  }, [activeTab, amountValidation]);
+
+  // Handle PayOS Redirect / Cancel callback with bounded polling for Pending
+  const handleCheckOrderStatus = useCallback(
+    async (orderCode: string, isCancelledFromUrl = false, attempt = 0) => {
+      setCheckingOrderCode(orderCode);
+      if (attempt === 0) {
+        clearPaymentAlerts();
+      }
+      try {
+        const res = isCancelledFromUrl
+          ? await paymentApi.cancelOrderByOrderCode(orderCode).catch(() =>
+              paymentApi.getPaymentStatusByOrderCode(orderCode)
+            )
+          : await paymentApi.getPaymentStatusByOrderCode(orderCode);
+
+        if (!res?.success || !res.data) {
+          setPaymentError("Không thể kiểm tra trạng thái thanh toán từ máy chủ.");
+          return;
+        }
+
+        const st = res.data;
+        const normalized = String(st.status || "").toLowerCase();
+
+        if (st.isCompleted || normalized === "paid" || normalized === "success") {
+          setPendingOrderCode(null);
+          setPaymentPendingMsg("");
+          setPaymentSuccessMsg(
+            `Thanh toán thành công${st.packageName ? ` (${st.packageName})` : ""}! Quyền sử dụng đã được cập nhật.`
+          );
+          await Promise.all([
+            refreshEntitlements(),
+            refreshBalance(),
+            loadAllData(),
+            loadPaymentHistory(1),
+          ]);
+          return;
+        }
+
+        if (st.isCancelled || isCancelledFromUrl || normalized === "cancelled") {
+          setPendingOrderCode(null);
+          setPaymentPendingMsg("");
+          setPaymentCancelMsg("Giao dịch PayOS đã bị hủy. Không có khoản phí nào được trừ.");
+          void loadPaymentHistory(1);
+          return;
+        }
+
+        if (normalized === "failed" || normalized === "expired") {
+          setPendingOrderCode(null);
+          setPaymentPendingMsg("");
+          setPaymentError("Giao dịch thanh toán thất bại hoặc đã hết hạn.");
+          void loadPaymentHistory(1);
+          return;
+        }
+
+        setPendingOrderCode(orderCode);
+        setPaymentPendingMsg(
+          "Giao dịch đang ở trạng thái chờ xác nhận từ PayOS. Vui lòng kiểm tra lại sau giây lát."
+        );
+        if (attempt < 5) {
+          pendingPollTimerRef.current = window.setTimeout(() => {
+            void handleCheckOrderStatus(orderCode, false, attempt + 1);
+          }, 3000);
+        }
+      } catch {
+        setPaymentError("Lỗi kết nối khi xác minh trạng thái thanh toán.");
+      } finally {
+        setCheckingOrderCode(null);
+      }
+    },
+    [clearPaymentAlerts, loadAllData, loadPaymentHistory, refreshBalance, refreshEntitlements]
+  );
+
+  useEffect(() => {
+    const orderCode = searchParams.get("orderCode");
+    const cancelParam = searchParams.get("cancel");
+    const statusParam = searchParams.get("status");
+    const payosRoute = searchParams.get("payos_route");
+
+    if (orderCode) {
+      const isCancel =
+        cancelParam === "true" ||
+        statusParam === "CANCELLED" ||
+        payosRoute === "cancel";
+      void handleCheckOrderStatus(orderCode, isCancel);
+      const next = new URLSearchParams(searchParams);
+      next.delete("orderCode");
+      next.delete("cancel");
+      next.delete("status");
+      next.delete("payos_route");
+      next.delete("code");
+      next.delete("id");
+      setSearchParams(next, { replace: true });
+    } else if (cancelParam === "true" || payosRoute === "cancel") {
+      clearPaymentAlerts();
+      setPaymentCancelMsg("Bạn đã hủy thao tác thanh toán trên PayOS.");
+    }
+  }, [searchParams, setSearchParams, handleCheckOrderStatus, clearPaymentAlerts]);
+
+  const handleTabChange = (tab: PaymentsTab) => {
+    const normalized = normalizeTab(tab);
+    setActiveTab(normalized);
+    const next = new URLSearchParams(searchParams);
+    next.set("tab", normalized);
+    setSearchParams(next, { replace: true });
+  };
+
+  const handlePurchasePackage = async (pkg: ServicePackageResponse) => {
+    clearPaymentAlerts();
+    setBuyingCode(pkg.packageCode);
+    try {
+      const res = await paymentApi.purchasePackage({
+        packageCode: pkg.packageCode,
+        frontendOrigin: window.location.origin,
+      });
+      const checkoutUrl = res?.data?.checkoutUrl || res?.data?.paymentUrl;
+      if (res?.success && checkoutUrl) {
+        window.location.href = checkoutUrl;
+        return;
+      }
+      setPaymentError(res?.message || "Không thể tạo liên kết thanh toán PayOS.");
+    } catch (err: unknown) {
+      const e = err as { message?: string };
+      setPaymentError(e?.message || "Không thể khởi tạo thanh toán PayOS.");
+    } finally {
+      setBuyingCode(null);
+    }
+  };
+
+  const handleCustomPassesSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    clearPaymentAlerts();
+    if (!amountValidation.isValid || amountValidation.value === null) return;
+
+    setCustomSubmitting(true);
+    try {
+      const res = await paymentApi.createCustomDebatePasses({
+        amountVnd: amountValidation.value,
+        frontendOrigin: window.location.origin,
+      });
+      const checkoutUrl = res?.data?.checkoutUrl || res?.data?.paymentUrl;
+      if (res?.success && checkoutUrl) {
+        window.location.href = checkoutUrl;
+        return;
+      }
+      setPaymentError(res?.message || "Không thể tạo thanh toán mua lượt tự do.");
+    } catch (err: unknown) {
+      const e = err as { message?: string };
+      setPaymentError(e?.message || "Không thể khởi tạo thanh toán PayOS.");
+    } finally {
+      setCustomSubmitting(false);
+    }
+  };
+
+  const handleCustomAmountChange = (raw: string) => {
+    clearPaymentAlerts();
+    setCustomAmountInput(raw);
+    setAmountValidation(parseCustomAmountVnd(raw));
+  };
+
+  const handleClaimReward = async () => {
     setClaimingReward(true);
-    setErrorMsg("");
-    setSuccessMsg("");
     try {
       const res = await paymentApi.claimDailyLoginReward();
-      if (res && res.success && res.data) {
-        setSuccessMsg(
-          `Điểm danh thành công! Bạn đã nhận +${res.data.creditAmount} Credit (Số dư mới: ${res.data.newBalance} Credit).`
-        );
-        await fetchData();
-      } else {
-        setErrorMsg(res?.message || "Bạn đã nhận thưởng hôm nay hoặc không thể nhận thưởng lúc này.");
+      if (res?.success) {
+        await refreshBalance();
+        const statusRes = await paymentApi.getRewardStatus().catch(() => null);
+        if (statusRes?.success && statusRes.data) setRewardStatus(statusRes.data);
+        setPaymentSuccessMsg("Đã nhận Điểm thưởng đăng nhập hàng ngày!");
       }
-    } catch (err: unknown) {
-      const errObj = err as { message?: string };
-      setErrorMsg(errObj?.message || "Không thể nhận thưởng điểm danh hàng ngày.");
+    } catch {
+      setPaymentError("Không thể nhận điểm thưởng lúc này.");
     } finally {
       setClaimingReward(false);
     }
   };
 
-  useEffect(() => {
-    fetchData();
-  }, [fetchData]);
-
-  // Handle PayOS redirect return params (?status=PAID / ?cancel=true / ?code=00 / ?orderCode=... / ?paymentId=123)
-  useEffect(() => {
-    const status = searchParams.get("status");
-    const cancel = searchParams.get("cancel");
-    const code = searchParams.get("code");
-    const orderCode = searchParams.get("orderCode");
-    const paymentId = searchParams.get("paymentId");
-    const payosRoute = searchParams.get("payos_route");
-
-    const hasAnyPaymentParam = Boolean(status || cancel || code || orderCode || paymentId || payosRoute);
-    if (!hasAnyPaymentParam) {
-      return;
-    }
-
-    const isCancelRequest =
-      cancel === "true" ||
-      status === "CANCELLED" ||
-      status === "CANCELED" ||
-      payosRoute === "cancel";
-
-    // 1. User cancelled or PayOS reports cancellation
-    if (isCancelRequest) {
-      setCancelMsg(
-        `Bạn đã hủy thanh toán đơn hàng ${orderCode ? `#${orderCode}` : ""}. Số dư Credit của bạn không thay đổi.`
-      );
-      setErrorMsg("");
-      setSuccessMsg("");
-      setInfoMsg("");
-
-      // Notify backend to mark order as Cancelled if orderCode is present
-      if (orderCode) {
-        paymentApi.cancelOrderByOrderCode(orderCode).catch(() => {
-          // Non-blocking sync with backend
-        });
-      } else if (paymentId) {
-        paymentApi.getPaymentStatus(paymentId).catch(() => {});
-      }
-
-      setSearchParams({}, { replace: true });
-      return;
-    }
-
-    // 2. Potential success or processing: NEVER trust code="00" blindly without checking status
-    const isPaidCandidate = status === "PAID" || (code === "00" && !cancel);
-
-    if (isPaidCandidate) {
-      if (orderCode) {
-        setInfoMsg(`Giao dịch đơn hàng #${orderCode} đang được xác minh với PayOS. Vui lòng đợi trong giây lát...`);
-        setErrorMsg("");
-        setSuccessMsg("");
-        setCancelMsg("");
-
-        paymentApi
-          .getPaymentStatusByOrderCode(orderCode)
-          .then((res) => {
-            if (res?.success && (res.data?.isCompleted || res.data?.status === "Paid")) {
-              const credited = res.data?.creditAmount
-                ? `+${res.data.creditAmount.toLocaleString("vi-VN")} Credit`
-                : "Điểm tín chỉ";
-              setSuccessMsg(
-                `Thanh toán đơn hàng #${orderCode} thành công qua PayOS! ${credited} đã được cộng vào ví của bạn.`
-              );
-              setInfoMsg("");
-              fetchData();
-            } else if (res?.data?.status === "Cancelled" || res?.data?.status === "Expired") {
-              setCancelMsg(
-                `Giao dịch đơn hàng #${orderCode} đã bị ${res.data.status === "Cancelled" ? "hủy" : "hết hạn"}. Số dư Credit không thay đổi.`
-              );
-              setInfoMsg("");
-            } else {
-              setInfoMsg(
-                `Giao dịch #${orderCode} đang được xử lý. Hệ thống sẽ tự động cập nhật khi thanh toán hoàn tất.`
-              );
-            }
-          })
-          .catch(() => {
-            setErrorMsg(`Không thể xác minh giao dịch đơn hàng #${orderCode}. Vui lòng kiểm tra lại lịch sử giao dịch.`);
-            setInfoMsg("");
-          })
-          .finally(() => {
-            setSearchParams({}, { replace: true });
-          });
-        return;
-      }
-
-      if (paymentId) {
-        setInfoMsg(`Đang xác minh giao dịch #${paymentId}...`);
-        paymentApi
-          .getPaymentStatus(paymentId)
-          .then((res) => {
-            if (res?.success && (res.data?.isCompleted || res.data?.status === "Paid")) {
-              const credited = res.data?.creditAmount
-                ? `+${res.data.creditAmount.toLocaleString("vi-VN")} Credit`
-                : "Điểm tín chỉ";
-              setSuccessMsg(
-                `Thanh toán giao dịch #${paymentId} thành công qua PayOS! ${credited} đã được cộng vào ví của bạn.`
-              );
-              setInfoMsg("");
-              fetchData();
-            } else if (res?.data?.status === "Cancelled" || res?.data?.status === "Expired") {
-              setCancelMsg(`Giao dịch #${paymentId} đã bị ${res.data.status === "Cancelled" ? "hủy" : "hết hạn"}.`);
-              setInfoMsg("");
-            } else {
-              setInfoMsg(`Giao dịch #${paymentId} đang được xử lý. Hệ thống sẽ cập nhật khi thanh toán hoàn tất.`);
-            }
-          })
-          .catch(() => {
-            setErrorMsg(`Không thể xác minh giao dịch #${paymentId}. Vui lòng kiểm tra lại.`);
-            setInfoMsg("");
-          })
-          .finally(() => {
-            setSearchParams({}, { replace: true });
-          });
-        return;
-      }
-    }
-
-    // 3. Fallback for other errors / statuses
-    if (code && code !== "00") {
-      setErrorMsg(`Giao dịch không thành công (Mã lỗi: ${code}).`);
-    }
-    setSearchParams({}, { replace: true });
-  }, [searchParams, setSearchParams, fetchData]);
-
-  // Debounced quote fetch for custom top-up
-  useEffect(() => {
-    if (!validationResult.isValid || validationResult.value === null) {
-      setCustomQuote(null);
-      setCustomQuoteLoading(false);
-      return;
-    }
-
-    const credits = validationResult.value;
-    setCustomQuoteLoading(true);
-    const reqId = Date.now();
-    latestQuoteReqIdRef.current = reqId;
-
-    const timer = setTimeout(() => {
-      if (typeof paymentApi.getCustomTopUpQuote === "function") {
-        paymentApi
-          .getCustomTopUpQuote(credits)
-          .then((res) => {
-            if (latestQuoteReqIdRef.current !== reqId) return;
-            if (res?.success && res.data) {
-              setCustomQuote(res.data);
-            } else {
-              setCustomQuote({
-                creditAmount: credits,
-                unitPriceVnd: unitPriceVnd,
-                totalAmountVnd: credits * unitPriceVnd,
-                currency: "VND",
-                minCredits,
-                maxCredits,
-              });
-            }
-          })
-          .catch(() => {
-            if (latestQuoteReqIdRef.current !== reqId) return;
-            // Fallback client calculation at unit price
-            setCustomQuote({
-              creditAmount: credits,
-              unitPriceVnd: unitPriceVnd,
-              totalAmountVnd: credits * unitPriceVnd,
-              currency: "VND",
-              minCredits,
-              maxCredits,
-            });
-          })
-          .finally(() => {
-            if (latestQuoteReqIdRef.current === reqId) {
-              setCustomQuoteLoading(false);
-            }
-          });
-      } else {
-        setCustomQuote({
-          creditAmount: credits,
-          unitPriceVnd: unitPriceVnd,
-          totalAmountVnd: credits * unitPriceVnd,
-          currency: "VND",
-          minCredits,
-          maxCredits,
-        });
-        setCustomQuoteLoading(false);
-      }
-    }, 300);
-
-    return () => clearTimeout(timer);
-  }, [validationResult, minCredits, maxCredits, unitPriceVnd]);
-
-  // Handle Input Change for Custom Credits
-  const handleInputChange = (raw: string) => {
-    clearPaymentAlerts();
-    setCustomCreditsInput(raw);
-    const res = parseCreditString(raw, minCredits, maxCredits);
-    setValidationResult(res);
-    if (!res.isValid || res.value === null) {
-      setCustomQuote(null);
-    }
-  };
-
-  // Quick select / add buttons (+100, +500, +1.000, +3.000)
-  const handleQuickAdd = (amt: number) => {
-    clearPaymentAlerts();
-    const clean = customCreditsInput.replace(/[.,]/g, "").trim();
-    let currentVal = 0;
-    if (/^\d+$/.test(clean)) {
-      const parsedInt = parseInt(clean, 10);
-      if (Number.isFinite(parsedInt) && !Number.isNaN(parsedInt)) {
-        currentVal = parsedInt;
-      }
-    }
-    const nextVal = currentVal + amt;
-    const nextStr = String(nextVal);
-    setCustomCreditsInput(nextStr);
-    const res = parseCreditString(nextStr, minCredits, maxCredits);
-    setValidationResult(res);
-    if (!res.isValid || res.value === null) {
-      setCustomQuote(null);
-    }
-  };
-
-  // Handle Custom Top-Up Payment
-  const handleCustomTopUp = async () => {
-    clearPaymentAlerts();
-    if (
-      !validationResult.isValid ||
-      validationResult.value === null ||
-      validationResult.value < minCredits ||
-      validationResult.value > maxCredits ||
-      Boolean(validationResult.error) ||
-      isCustomPaying
-    ) {
-      setErrorMsg(validationResult.error || "Số lượng Credit không hợp lệ.");
-      return;
-    }
-
-    const credits = validationResult.value;
-    setIsCustomPaying(true);
-
-    try {
-      const res = await paymentApi.createCustomTopUp({
-        creditAmount: credits,
-        frontendOrigin: typeof window !== "undefined" ? window.location.origin : undefined,
-      });
-
-      if (res && res.success && res.data?.checkoutUrl) {
-        window.location.href = res.data.checkoutUrl;
-      } else {
-        setErrorMsg(res?.message || "Không thể tạo liên kết thanh toán PayOS cho nạp tự do.");
-        setIsCustomPaying(false);
-      }
-    } catch (err: unknown) {
-      const errObj = err as { message?: string };
-      setErrorMsg(errObj?.message || "Lỗi khi khởi tạo liên kết thanh toán nạp điểm tự chọn.");
-      setIsCustomPaying(false);
-    }
-  };
-
-  // Handle Enter key on input to prevent submitting with invalid values
-  const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
-    if (e.key === "Enter") {
-      e.preventDefault();
-      if (
-        !validationResult.isValid ||
-        validationResult.value === null ||
-        Boolean(validationResult.error) ||
-        isCustomPaying
-      ) {
-        return;
-      }
-      void handleCustomTopUp();
-    }
-  };
-
-  // Handle Select Package to Top Up: POST /api/payments/top-up -> trực tiếp chuyển hướng sang PayOS
-  const handleSelectPackage = async (pkg: DebaterCreditPackage) => {
-    clearPaymentAlerts();
-    setRedirectingPackageId(pkg.packageId);
-
-    try {
-      const res = await paymentApi.createTopUpPayment({ packageId: pkg.packageId });
-      if (res && res.success && res.data?.checkoutUrl) {
-        // Chuyển hướng trực tiếp tới trang thanh toán chính thức của PayOS
-        window.location.href = res.data.checkoutUrl;
-      } else {
-        setErrorMsg(res?.message || "Không thể tạo liên kết thanh toán PayOS.");
-        setRedirectingPackageId(null);
-      }
-    } catch (err: unknown) {
-      const errObj = err as { message?: string };
-      setErrorMsg(errObj?.message || "Lỗi khi khởi tạo liên kết thanh toán PayOS.");
-      setRedirectingPackageId(null);
-    }
-  };
-
   return (
-    <div className="space-y-6 max-w-6xl mx-auto pb-12 animate-fade-in">
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-black text-slate-900 dark:text-slate-100 tracking-tight flex items-center gap-2.5">
-            <Coins className="text-amber-500" size={26} />
-            <span>Ví điểm tín chỉ & Nạp Credit</span>
-          </h1>
-          <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-            Nạp điểm tín chỉ để tham gia luyện tập đối kháng với AI, thi đấu giải đấu và nhận phản hồi chấm điểm chuyên sâu.
-          </p>
-        </div>
+    <div className="mx-auto max-w-6xl space-y-6 pb-10">
+      <AppPageHeader
+        eyebrow="Gói dịch vụ & Quyền sử dụng"
+        title="Mua gói lượt & Quyền tổ chức"
+        subtitle="Thanh toán trực tiếp bằng VNĐ qua PayOS. Tách biệt hoàn toàn Lượt AI Debate, Quyền Organizer và Điểm thưởng."
+        actions={
+          <button
+            type="button"
+            onClick={() => {
+              void loadAllData();
+              void loadPaymentHistory();
+              void refreshEntitlements();
+              void refreshBalance();
+            }}
+            className="inline-flex h-10 items-center gap-2 rounded-full border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-4 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition"
+          >
+            <RefreshCw className="h-3.5 w-3.5" />
+            Làm mới
+          </button>
+        }
+      />
 
-        <button
-          type="button"
-          onClick={fetchData}
-          disabled={loading}
-          className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-50 dark:bg-[#1A2E26] hover:bg-slate-100 dark:hover:bg-[#233F34] text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-[rgba(148,163,184,0.18)] text-xs font-bold transition-all shadow-xs cursor-pointer active:scale-95 disabled:opacity-50 self-start sm:self-auto"
+      {/* Payment Status Banners */}
+      {paymentSuccessMsg && (
+        <div
+          role="status"
+          className="flex items-center justify-between gap-3 rounded-2xl border border-emerald-200 bg-emerald-50 dark:border-emerald-800/60 dark:bg-emerald-950/40 px-4 py-3 text-sm font-medium text-emerald-800 dark:text-emerald-200"
         >
-          <RefreshCw size={13} className={loading ? "animate-spin text-[#008A64]" : ""} />
-          <span>Làm mới số dư</span>
-        </button>
-      </div>
-
-      {/* Alerts */}
-      {infoMsg && (
-        <div className="p-3.5 rounded-2xl bg-blue-50 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-900/40 text-blue-800 dark:text-blue-300 text-xs font-medium flex items-center justify-between gap-2 shadow-xs">
-          <div className="flex items-center gap-2">
-            <Info size={16} className="text-blue-500 shrink-0 animate-pulse" />
-            <span>{infoMsg}</span>
+          <div className="flex items-center gap-2.5">
+            <CheckCircle2 className="h-5 w-5 shrink-0 text-emerald-600" />
+            <span>{paymentSuccessMsg}</span>
           </div>
-          <button type="button" onClick={() => setInfoMsg("")} className="text-blue-400 hover:text-blue-600">
-            <X size={14} />
+          <button type="button" onClick={() => setPaymentSuccessMsg("")} aria-label="Đóng thông báo">
+            <X className="h-4 w-4" />
           </button>
         </div>
       )}
 
-      {cancelMsg && (
-        <div className="p-3.5 rounded-2xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-900/40 text-amber-800 dark:text-amber-300 text-xs font-medium flex items-center justify-between gap-2 shadow-xs">
-          <div className="flex items-center gap-2">
-            <AlertTriangle size={16} className="text-amber-500 shrink-0" />
-            <span>{cancelMsg}</span>
+      {paymentCancelMsg && (
+        <div
+          role="alert"
+          className="flex items-center justify-between gap-3 rounded-2xl border border-amber-200 bg-amber-50 dark:border-amber-800/60 dark:bg-amber-950/40 px-4 py-3 text-sm font-medium text-amber-900 dark:text-amber-200"
+        >
+          <div className="flex items-center gap-2.5">
+            <AlertTriangle className="h-5 w-5 shrink-0 text-amber-600" />
+            <span>{paymentCancelMsg}</span>
           </div>
-          <button type="button" onClick={() => setCancelMsg("")} className="text-amber-400 hover:text-amber-600">
-            <X size={14} />
+          <button type="button" onClick={() => setPaymentCancelMsg("")} aria-label="Đóng thông báo">
+            <X className="h-4 w-4" />
           </button>
         </div>
       )}
 
-      {errorMsg && (
-        <div className="p-3.5 rounded-2xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900/40 text-rose-700 dark:text-rose-300 text-xs font-medium flex items-center justify-between gap-2 shadow-xs">
+      {paymentPendingMsg && (
+        <div
+          role="status"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-sky-200 bg-sky-50 dark:border-sky-800/60 dark:bg-sky-950/40 px-4 py-3 text-sm font-medium text-sky-900 dark:text-sky-200"
+        >
+          <div className="flex items-center gap-2.5">
+            <Clock className="h-5 w-5 shrink-0 text-sky-600" />
+            <span>{paymentPendingMsg}</span>
+          </div>
           <div className="flex items-center gap-2">
-            <AlertCircle size={16} className="text-rose-500 shrink-0" />
-            <span>{errorMsg}</span>
-          </div>
-          <button type="button" onClick={() => setErrorMsg("")} className="text-rose-400 hover:text-rose-600">
-            <X size={14} />
-          </button>
-        </div>
-      )}
-
-      {successMsg && (
-        <div className="p-3.5 rounded-2xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-900/40 text-emerald-800 dark:text-emerald-300 text-xs font-medium flex items-center justify-between gap-2 shadow-xs">
-          <div className="flex items-center gap-2">
-            <CheckCircle2 size={16} className="text-[#008A64] shrink-0" />
-            <span>{successMsg}</span>
-          </div>
-          <button type="button" onClick={() => setSuccessMsg("")} className="text-emerald-500 hover:text-emerald-700">
-            <X size={14} />
-          </button>
-        </div>
-      )}
-
-      {/* Wallet Balance Card Banner */}
-      <div className="bg-gradient-to-br from-[#008A64] via-[#007454] to-[#014D38] rounded-3xl p-6 sm:p-7 text-white shadow-xl shadow-[#008A64]/15 relative overflow-hidden">
-        <div className="absolute -right-8 -bottom-8 w-44 h-44 bg-white/10 rounded-full blur-2xl pointer-events-none" />
-        <div className="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-6">
-          <div className="space-y-2">
-            <div className="flex items-center gap-2">
-              <span className="p-2 rounded-xl bg-white/15 backdrop-blur-xs text-amber-300">
-                <Wallet size={20} />
-              </span>
-              <span className="text-xs uppercase tracking-wider font-bold text-emerald-100">
-                Ví tín chỉ học viên
-              </span>
-            </div>
-
-            <div className="flex items-baseline gap-2">
-              <span className="text-4xl sm:text-5xl font-black tracking-tight font-mono">
-                {wallet ? wallet.balance.toLocaleString("vi-VN") : "--"}
-              </span>
-              <span className="text-base font-bold text-emerald-200">Credit khả dụng</span>
-            </div>
-
-            <p className="text-xs text-emerald-100/80 max-w-lg leading-relaxed">
-              Điểm tín chỉ dùng để chi trả cho các buổi luyện tập tranh biện cùng AI Coach, chấm điểm tự động và tham gia các giải đấu có thưởng.
-            </p>
-          </div>
-
-          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
-            {rewardStatus && (
+            {pendingOrderCode && (
               <button
                 type="button"
-                onClick={handleClaimDailyReward}
-                disabled={!rewardStatus.canClaimDailyLogin || claimingReward}
-                className={`p-3.5 rounded-2xl border text-xs font-bold flex items-center gap-2 transition-all ${
-                  rewardStatus.canClaimDailyLogin
-                    ? "bg-amber-400 hover:bg-amber-300 text-slate-900 border-amber-200 cursor-pointer shadow-md"
-                    : "bg-white/10 text-emerald-100 border-white/15 opacity-80 cursor-not-allowed"
-                }`}
+                onClick={() => void handleCheckOrderStatus(pendingOrderCode, false, 0)}
+                className="inline-flex items-center gap-1 rounded-full bg-sky-600 px-3 py-1 text-xs font-semibold text-white hover:bg-sky-700"
               >
-                <Gift size={16} />
-                <span>
-                  {claimingReward
-                    ? "Đang nhận thưởng..."
-                    : rewardStatus.canClaimDailyLogin
-                    ? `Nhận thưởng hôm nay (+${rewardStatus.dailyLoginAmount} Credit)`
-                    : "Đã nhận thưởng hàng ngày"}
-                </span>
+                <RefreshCw className="h-3 w-3" />
+                Kiểm tra lại trạng thái
               </button>
             )}
-            <div className="p-3.5 rounded-2xl bg-white/10 backdrop-blur-xs border border-white/15 text-xs text-emerald-50 space-y-1">
-              <div className="flex items-center justify-between gap-3">
-                <span className="text-emerald-200">Cổng thanh toán:</span>
-                <span className="font-bold flex items-center gap-1">
-                  <ShieldCheck size={13} className="text-emerald-300" /> PayOS / VietQR
-                </span>
-              </div>
-              <div className="flex items-center justify-between gap-3">
-                <span className="text-emerald-200">Xử lý tự động:</span>
-                <span className="font-bold text-amber-300">Cộng điểm tức thì</span>
-              </div>
-            </div>
+            <button type="button" onClick={() => setPaymentPendingMsg("")} aria-label="Đóng thông báo">
+              <X className="h-4 w-4" />
+            </button>
           </div>
         </div>
-      </div>
+      )}
 
-      {/* Tabs Selection: Packages vs History */}
-      <div className="flex items-center gap-2 border-b border-slate-200 dark:border-[rgba(148,163,184,0.18)] pb-1">
-        <button
-          type="button"
-          onClick={() => setActiveTab("PACKAGES")}
-          className={`flex items-center gap-2 px-4 py-2.5 rounded-xl font-bold text-xs transition-all cursor-pointer ${
-            activeTab === "PACKAGES"
-              ? "bg-[#008A64] text-white shadow-xs"
-              : "text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-[#12231C]"
-          }`}
+      {paymentError && (
+        <div
+          role="alert"
+          className="flex items-center justify-between gap-3 rounded-2xl border border-rose-200 bg-rose-50 dark:border-rose-800/60 dark:bg-rose-950/40 px-4 py-3 text-sm font-medium text-rose-800 dark:text-rose-200"
         >
-          <Coins size={14} />
-          <span>Danh sách gói nạp ({packages.length})</span>
-        </button>
+          <div className="flex items-center gap-2.5">
+            <AlertCircle className="h-5 w-5 shrink-0 text-rose-600" />
+            <span>{paymentError}</span>
+          </div>
+          <button type="button" onClick={() => setPaymentError("")} aria-label="Đóng thông báo">
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+      )}
 
-        <button
-          type="button"
-          onClick={() => setActiveTab("HISTORY")}
-          className={`flex items-center gap-2 px-4 py-2.5 rounded-xl font-bold text-xs transition-all cursor-pointer ${
-            activeTab === "HISTORY"
-              ? "bg-[#008A64] text-white shadow-xs"
-              : "text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-[#12231C]"
-          }`}
-        >
-          <Clock size={14} />
-          <span>Lịch sử biến động ví ({transactions.length})</span>
-        </button>
-      </div>
+      {checkingOrderCode && (
+        <div className="flex items-center gap-2 rounded-2xl border border-indigo-200 bg-indigo-50 px-4 py-3 text-xs font-semibold text-indigo-700 dark:border-indigo-800 dark:bg-indigo-950/40 dark:text-indigo-300">
+          <RefreshCw className="h-4 w-4 animate-spin" />
+          <span>Đang đồng bộ trạng thái đơn hàng #{checkingOrderCode} từ PayOS...</span>
+        </div>
+      )}
 
-      {/* Tab 1: Packages List */}
-      {activeTab === "PACKAGES" && (
-        <div className="space-y-4">
-          <div className="flex items-center justify-between">
-            <h2 className="text-xs font-bold text-slate-400 uppercase tracking-wider">
-              Chọn gói nạp điểm phù hợp với bạn
-            </h2>
-            <span className="text-xs text-[#008A64] font-bold">
-              Thanh toán an toàn qua quét mã VietQR ngân hàng
+      {/* Unified 4-Card Account Resource Overview */}
+      <AccountResourceOverview variant="payments" onOpenPaymentTab={handleTabChange} />
+
+      {/* Daily Login Reward Quick Banner */}
+      {rewardStatus?.canClaimDailyLogin && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-emerald-200/80 bg-emerald-50/75 px-4 py-3 dark:border-emerald-800/50 dark:bg-emerald-950/30">
+          <div className="flex items-center gap-2.5 text-xs sm:text-sm font-medium text-emerald-900 dark:text-emerald-200">
+            <Gift className="h-5 w-5 text-emerald-600 dark:text-emerald-400" />
+            <span>
+              Bạn có thể nhận <strong>+{rewardStatus.dailyLoginAmount} điểm thưởng</strong> điểm danh hôm nay (dùng cho AI Hint).
             </span>
           </div>
+          <button
+            type="button"
+            disabled={claimingReward}
+            onClick={handleClaimReward}
+            className="inline-flex items-center gap-1.5 rounded-full bg-emerald-600 px-4 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700 disabled:opacity-60"
+          >
+            <Gift className="h-3.5 w-3.5" />
+            {claimingReward ? "Đang nhận..." : `Nhận +${rewardStatus.dailyLoginAmount} điểm`}
+          </button>
+        </div>
+      )}
 
-          {loading ? (
-            <div className="p-12 text-center text-xs text-slate-400 bg-white dark:bg-[#12231C] rounded-3xl border border-slate-200/80 dark:border-[rgba(148,163,184,0.18)]">
-              <RefreshCw size={24} className="animate-spin text-[#008A64] mx-auto mb-2" />
-              <span>Đang tải danh sách gói nạp khả dụng...</span>
+      {/* Tabs */}
+      <div
+        role="tablist"
+        aria-label="Danh mục gói dịch vụ và lịch sử"
+        className="flex flex-wrap gap-2 border-b border-slate-200/80 pb-3 dark:border-slate-800"
+      >
+        {(
+          [
+            { id: "debater", label: "Gói Debater", Icon: Sparkles },
+            { id: "custom", label: "Mua lượt tự do", Icon: CreditCard },
+            { id: "organizer", label: "Gói Organizer", Icon: Trophy },
+            { id: "payment-history", label: "Lịch sử thanh toán", Icon: Receipt },
+            { id: "usage-history", label: "Lịch sử sử dụng", Icon: History },
+            { id: "rewards", label: "Điểm thưởng", Icon: Coins },
+          ] as const
+        ).map(({ id, label, Icon }) => {
+          const active = activeTab === id;
+          return (
+            <button
+              key={id}
+              type="button"
+              role="tab"
+              aria-selected={active}
+              onClick={() => handleTabChange(id)}
+              className={`inline-flex items-center gap-2 rounded-full px-4 py-2 text-xs sm:text-sm font-semibold transition-all ${
+                active
+                  ? "bg-[#172554] text-white shadow-sm dark:bg-indigo-600"
+                  : "bg-white text-slate-600 border border-slate-200 hover:border-indigo-300 dark:bg-slate-900 dark:text-slate-300 dark:border-slate-700"
+              }`}
+            >
+              <Icon className="h-4 w-4" />
+              <span>{label}</span>
+            </button>
+          );
+        })}
+      </div>
+
+      {/* TAB 1: DEBATER PACKAGES */}
+      {activeTab === "debater" && (
+        <div className="space-y-4">
+          {packagesLoading ? (
+            <div className="grid grid-cols-1 gap-5 md:grid-cols-3">
+              {[1, 2, 3].map((n) => (
+                <div
+                  key={n}
+                  className="h-56 animate-pulse rounded-3xl border border-slate-200 bg-white p-6 dark:border-slate-800 dark:bg-slate-900"
+                />
+              ))}
             </div>
-          ) : packages.length === 0 ? (
-            <div className="p-12 text-center text-slate-400 text-xs bg-white dark:bg-[#12231C] rounded-3xl border border-slate-200/80 dark:border-[rgba(148,163,184,0.18)]">
-              Hiện tại chưa có gói nạp nào được mở bán. Vui lòng quay lại sau!
+          ) : packagesError && debaterPackages.length === 0 ? (
+            <div className="rounded-2xl border border-rose-200 bg-rose-50 p-5 text-sm text-rose-700">
+              {packagesError}
             </div>
           ) : (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
-              {packages.map((pkg) => {
-                const totalCredits = pkg.creditAmount + (pkg.bonusCredit || 0);
-
+            <div className="grid grid-cols-1 gap-5 md:grid-cols-3">
+              {debaterPackages.map((pkg) => {
+                const perPass =
+                  pkg.grantedUses > 0 ? Math.round(pkg.priceVnd / pkg.grantedUses) : pkg.priceVnd;
+                const isPopular = pkg.packageCode.includes("STANDARD");
                 return (
                   <div
-                    key={pkg.packageId}
-                    className="bg-white dark:bg-[#12231C] rounded-3xl border border-slate-200/80 dark:border-[rgba(148,163,184,0.18)] p-6 shadow-xs flex flex-col justify-between transition-all hover:border-[#008A64] hover:shadow-lg hover:shadow-[#008A64]/5 group relative"
+                    key={pkg.packageCode}
+                    data-testid={`debater-pkg-${pkg.packageCode}`}
+                    className={`flex flex-col justify-between rounded-3xl border p-6 transition-all hover:shadow-lg ${
+                      isPopular
+                        ? "border-indigo-400 bg-indigo-50/50 shadow-md dark:border-indigo-600 dark:bg-indigo-950/30"
+                        : "border-slate-200/90 bg-white dark:border-slate-800 dark:bg-slate-900"
+                    }`}
                   >
-                    <div className="space-y-4">
-                      {/* Top Bar */}
-                      <div className="flex items-center justify-between">
-                        <span className="font-mono text-xs font-black px-2.5 py-1 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300">
-                          #{pkg.packageCode}
+                    <div>
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="rounded-full bg-indigo-100 px-3 py-0.5 text-[11px] font-bold text-indigo-700 dark:bg-indigo-950 dark:text-indigo-300">
+                          {pkg.packageCode}
                         </span>
-
-                        {pkg.bonusCredit > 0 && (
-                          <span className="inline-flex items-center gap-1 text-[11px] font-bold text-rose-600 bg-rose-50 dark:bg-rose-950/60 dark:text-rose-300 px-2.5 py-0.5 rounded-full border border-rose-200 dark:border-rose-800/40">
-                            <Gift size={11} /> Tặng +{pkg.bonusCredit}
+                        {isPopular && (
+                          <span className="rounded-full bg-[#172554] px-2.5 py-0.5 text-[10px] font-semibold text-white">
+                            Phổ biến
                           </span>
                         )}
                       </div>
-
-                      {/* Package Name & Price */}
-                      <div>
-                        <h3 className="text-lg font-black text-slate-900 dark:text-slate-100 tracking-tight">
-                          {pkg.packageName}
-                        </h3>
-                        <div className="mt-2 flex items-baseline gap-1.5">
-                          <span className="text-3xl font-black text-[#008A64]">
-                            {pkg.price.toLocaleString("vi-VN")}
-                          </span>
-                          <span className="text-xs font-bold text-slate-400">
-                            {pkg.currency || "VNĐ"}
-                          </span>
-                        </div>
-                      </div>
-
-                      {/* Credit Breakdown */}
-                      <div className="p-3.5 rounded-2xl bg-slate-50 dark:bg-[#0B1713] space-y-2 border border-slate-100 dark:border-slate-800/80 text-xs">
-                        <div className="flex items-center justify-between text-slate-600 dark:text-slate-300">
-                          <span className="flex items-center gap-1.5">
-                            <Coins size={14} className="text-amber-500" />
-                            Credit cơ bản:
-                          </span>
-                          <span className="font-bold">{pkg.creditAmount.toLocaleString()} Credit</span>
-                        </div>
-
-                        {pkg.bonusCredit > 0 && (
-                          <div className="flex items-center justify-between text-slate-600 dark:text-slate-300">
-                            <span className="flex items-center gap-1.5">
-                              <Gift size={14} className="text-rose-500" />
-                              Khuyến mãi thêm:
-                            </span>
-                            <span className="font-bold text-emerald-600 dark:text-emerald-400">
-                              +{pkg.bonusCredit.toLocaleString()} Credit
-                            </span>
-                          </div>
-                        )}
-
-                        <div className="pt-2 border-t border-slate-200/60 dark:border-slate-800 flex items-center justify-between font-bold">
-                          <span className="text-slate-800 dark:text-slate-200">Tổng nhận về ví:</span>
-                          <span className="text-sm font-black text-[#008A64]">
-                            {totalCredits.toLocaleString()} Credit
-                          </span>
-                        </div>
-                      </div>
+                      <h3 className="mt-3 text-lg font-semibold text-slate-900 dark:text-white">
+                        {pkg.packageName}
+                      </h3>
+                      <p className="mt-2 text-3xl font-bold tabular-nums text-[#172554] dark:text-cyan-300">
+                        {pkg.priceVnd.toLocaleString("vi-VN")}đ
+                      </p>
+                      <p className="mt-1 text-sm font-semibold text-indigo-600 dark:text-indigo-300">
+                        {pkg.grantedUses} lượt AI Debate
+                      </p>
+                      <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+                        Trung bình ~{perPass.toLocaleString("vi-VN")}đ / lượt
+                      </p>
                     </div>
 
-                    {/* Action Button */}
                     <button
                       type="button"
-                      onClick={() => handleSelectPackage(pkg)}
-                      disabled={redirectingPackageId !== null}
-                      className="mt-5 w-full py-2.5 rounded-xl bg-[#008A64] hover:bg-[#007454] disabled:opacity-60 text-white font-bold text-xs transition-all shadow-xs flex items-center justify-center gap-1.5 cursor-pointer active:scale-95 group-hover:shadow-md group-hover:shadow-[#008A64]/20"
+                      disabled={buyingCode !== null}
+                      onClick={() => void handlePurchasePackage(pkg)}
+                      className="mt-6 inline-flex w-full items-center justify-center gap-2 rounded-full bg-[#172554] px-5 py-3 text-xs sm:text-sm font-semibold text-white shadow-sm transition hover:bg-indigo-700 disabled:opacity-60"
                     >
-                      {redirectingPackageId === pkg.packageId ? (
+                      {buyingCode === pkg.packageCode ? (
                         <>
-                          <RefreshCw size={14} className="animate-spin" />
-                          <span>Đang chuyển sang PayOS...</span>
+                          <RefreshCw className="h-4 w-4 animate-spin" />
+                          <span>Đang chuyển PayOS...</span>
                         </>
                       ) : (
                         <>
-                          <CreditCard size={14} />
-                          <span>Nạp ngay qua PayOS</span>
+                          <span>Thanh toán PayOS</span>
+                          <ExternalLink className="h-4 w-4" />
                         </>
                       )}
                     </button>
@@ -865,295 +780,657 @@ const Payments: React.FC = () => {
               })}
             </div>
           )}
+        </div>
+      )}
 
-          {/* Custom Credit Purchase Section */}
-          <div className="mt-8 bg-gradient-to-br from-white to-slate-50 dark:from-[#12231C] dark:to-[#0B1713] rounded-3xl border border-slate-200/80 dark:border-[rgba(148,163,184,0.18)] p-6 sm:p-7 shadow-xs space-y-6">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <div>
-                <h3 className="text-base font-black text-slate-900 dark:text-slate-100 flex items-center gap-2">
-                  <Coins className="text-amber-500" size={18} />
-                  <span>Nạp số lượng Credit tự do ({unitPriceVnd} VNĐ / Credit)</span>
-                </h3>
-                <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-                  Nhập số điểm bạn muốn nạp (tối thiểu {minCredits.toLocaleString("vi-VN")}, tối đa {maxCredits.toLocaleString("vi-VN")} Credit) hoặc chọn nhanh bên dưới.
-                </p>
-              </div>
-              <span className="text-[11px] font-bold px-3 py-1 rounded-full bg-emerald-50 dark:bg-emerald-950/60 text-[#008A64] border border-emerald-200 dark:border-emerald-800/40 self-start sm:self-auto">
-                Đơn giá ưu đãi: {unitPriceVnd}đ / Credit
-              </span>
+      {/* TAB 2: CUSTOM DEBATE PASSES */}
+      {activeTab === "custom" && (
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+          <form
+            onSubmit={handleCustomPassesSubmit}
+            className="rounded-3xl border border-slate-200/90 bg-white p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900 lg:col-span-7 space-y-5"
+          >
+            <div>
+              <h3 className="text-lg font-semibold text-slate-900 dark:text-white">
+                Mua lượt AI Debate tự do theo VNĐ
+              </h3>
+              <p className="mt-1 text-xs sm:text-sm text-slate-600 dark:text-slate-400">
+                Đơn giá 2.500đ = 1 lượt. Tối thiểu 10.000đ, tối đa 1.000.000đ, chia hết cho 2.500đ.
+              </p>
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-6 items-start">
-              {/* Input & Quick Select Pills */}
-              <div className="space-y-4">
-                <div className="space-y-2">
-                  <div className="flex items-center justify-between">
-                    <label htmlFor="custom-credits-input" className="text-xs font-bold text-slate-700 dark:text-slate-300">
-                      Số lượng Credit cần nạp:
-                    </label>
-                    <span className="text-[11px] text-slate-400">
-                      (Từ {minCredits.toLocaleString("vi-VN")} đến {maxCredits.toLocaleString("vi-VN")} Credit)
-                    </span>
-                  </div>
-                  <div className="relative">
-                    <input
-                      id="custom-credits-input"
-                      type="text"
-                      inputMode="numeric"
-                      value={customCreditsInput}
-                      onChange={(e) => handleInputChange(e.target.value)}
-                      onKeyDown={handleKeyDown}
-                      placeholder={`Nhập số credit (ví dụ: ${minCredits})`}
-                      className={`w-full px-4 py-3 rounded-2xl bg-white dark:bg-[#0B1713] font-mono font-bold text-base transition-all ${
-                        validationResult.error
-                          ? "border-2 border-rose-500 text-rose-600 dark:text-rose-400 focus:outline-hidden focus:ring-2 focus:ring-rose-500/20"
-                          : "border border-slate-200 dark:border-slate-800 text-slate-900 dark:text-slate-100 focus:ring-2 focus:ring-[#008A64] focus:outline-hidden"
-                      }`}
-                    />
-                    <span className="absolute right-4 top-1/2 -translate-y-1/2 text-xs font-bold text-slate-400">
-                      Credit
-                    </span>
-                  </div>
+            <div>
+              <label
+                htmlFor="custom-amount-vnd"
+                className="mb-1.5 block text-xs font-semibold text-slate-700 dark:text-slate-300"
+              >
+                Số tiền thanh toán (VNĐ)
+              </label>
+              <input
+                id="custom-amount-vnd"
+                type="text"
+                inputMode="numeric"
+                value={customAmountInput}
+                onChange={(e) => handleCustomAmountChange(e.target.value)}
+                placeholder="Ví dụ: 25000"
+                className="w-full rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-base font-semibold tabular-nums text-slate-900 outline-none focus:border-indigo-500 focus:bg-white focus:ring-2 focus:ring-indigo-500/20 dark:border-slate-700 dark:bg-slate-800 dark:text-white"
+              />
+              {!amountValidation.isValid && amountValidation.error && (
+                <p role="alert" className="mt-2 text-xs font-medium text-rose-600 dark:text-rose-400">
+                  {amountValidation.error}
+                </p>
+              )}
+            </div>
 
-                  {/* Realtime Validation Error Message */}
-                  {validationResult.error && (
-                    <div
-                      role="alert"
-                      className="flex items-center gap-1.5 text-xs font-semibold text-rose-500 dark:text-rose-400 pt-0.5 animate-fade-in"
-                    >
-                      <AlertCircle size={14} className="shrink-0" />
-                      <span>{validationResult.error}</span>
-                    </div>
-                  )}
-                </div>
-
-                {/* Quick Select Buttons */}
-                <div className="space-y-1.5">
-                  <span className="text-[11px] font-semibold text-slate-400">Thêm nhanh số lượng:</span>
-                  <div className="flex flex-wrap gap-2">
-                    {QUICK_AMOUNTS.map((amt) => {
-                      return (
-                        <button
-                          key={amt}
-                          type="button"
-                          onClick={() => handleQuickAdd(amt)}
-                          className="px-3 py-1.5 rounded-xl border text-xs font-bold transition-all cursor-pointer bg-white dark:bg-[#0B1713] border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 hover:border-[#008A64] hover:text-[#008A64] active:scale-95"
-                        >
-                          +{amt.toLocaleString("vi-VN")} Credit
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-              </div>
-
-              {/* Price Breakdown & Checkout */}
-              <div className="p-5 rounded-2xl bg-white dark:bg-[#0B1713] border border-slate-200/80 dark:border-slate-800 space-y-4">
-                <div className="space-y-2 text-xs">
-                  <div className="flex items-center justify-between text-slate-600 dark:text-slate-400">
-                    <span>Số lượng quy đổi:</span>
-                    <span className="font-bold text-slate-900 dark:text-slate-100 font-mono">
-                      {validationResult.isValid && validationResult.value !== null
-                        ? `${validationResult.value.toLocaleString("vi-VN")} Credit`
-                        : "—"}
-                    </span>
-                  </div>
-                  <div className="flex items-center justify-between text-slate-600 dark:text-slate-400">
-                    <span>Đơn giá niêm yết:</span>
-                    <span className="font-bold text-slate-900 dark:text-slate-100 font-mono">
-                      {unitPriceVnd} VNĐ / Credit
-                    </span>
-                  </div>
-                  <div className="pt-2 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between">
-                    <span className="font-bold text-slate-800 dark:text-slate-200">Tổng thanh toán:</span>
-                    <div className="text-right">
-                      {validationResult.isValid && validationResult.value !== null ? (
-                        <>
-                          <span className="text-xl font-black text-[#008A64] font-mono">
-                            {customQuoteLoading ? (
-                              <RefreshCw size={16} className="inline animate-spin mr-1" />
-                            ) : (
-                              (
-                                customQuote?.totalAmountVnd ??
-                                validationResult.value * unitPriceVnd
-                              ).toLocaleString("vi-VN")
-                            )}
-                          </span>
-                          <span className="text-xs font-bold text-slate-400 ml-1">VNĐ</span>
-                        </>
-                      ) : (
-                        <span className="text-xl font-bold text-slate-400 font-mono">—</span>
-                      )}
-                    </div>
-                  </div>
-                </div>
-
+            <div className="flex flex-wrap gap-2">
+              {QUICK_AMOUNTS_VND.map((amt) => (
                 <button
+                  key={amt}
                   type="button"
-                  onClick={handleCustomTopUp}
-                  disabled={
-                    !validationResult.isValid ||
-                    Boolean(validationResult.error) ||
-                    isCustomPaying
-                  }
-                  className="w-full py-3 rounded-xl bg-[#008A64] hover:bg-[#007454] disabled:opacity-50 disabled:cursor-not-allowed text-white font-bold text-xs transition-all shadow-md shadow-[#008A64]/15 flex items-center justify-center gap-2 cursor-pointer active:scale-95"
+                  onClick={() => handleCustomAmountChange(String(amt))}
+                  className="rounded-full border border-slate-200 bg-slate-50 px-3.5 py-1.5 text-xs font-semibold text-slate-700 hover:border-indigo-400 hover:bg-indigo-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
                 >
-                  {isCustomPaying ? (
-                    <>
-                      <RefreshCw size={14} className="animate-spin" />
-                      <span>Đang chuyển sang PayOS...</span>
-                    </>
-                  ) : validationResult.isValid && validationResult.value !== null ? (
-                    <>
-                      <CreditCard size={15} />
-                      <span>
-                        Thanh toán PayOS qua VietQR (
-                        {(
-                          customQuote?.totalAmountVnd ??
-                          validationResult.value * unitPriceVnd
-                        ).toLocaleString("vi-VN")}
-                        đ)
-                      </span>
-                    </>
-                  ) : (
-                    <>
-                      <CreditCard size={15} />
-                      <span>Thanh toán PayOS qua VietQR (—)</span>
-                    </>
-                  )}
+                  {amt.toLocaleString("vi-VN")}đ ({amt / PASS_UNIT_PRICE_VND} lượt)
                 </button>
+              ))}
+            </div>
+
+            <button
+              type="submit"
+              disabled={!amountValidation.isValid || quoteLoading || customSubmitting}
+              className="inline-flex w-full items-center justify-center gap-2 rounded-full bg-[#172554] px-6 py-3.5 text-sm font-semibold text-white shadow-md transition hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              {customSubmitting ? (
+                <>
+                  <RefreshCw className="h-4 w-4 animate-spin" />
+                  <span>Đang tạo đơn PayOS...</span>
+                </>
+              ) : (
+                <>
+                  <span>Thanh toán PayOS</span>
+                  <ExternalLink className="h-4 w-4" />
+                </>
+              )}
+            </button>
+          </form>
+
+          {/* Official Backend Quote Summary */}
+          <div className="rounded-3xl border border-indigo-200/80 bg-indigo-50/60 p-6 dark:border-indigo-800/50 dark:bg-indigo-950/30 lg:col-span-5 flex flex-col justify-between">
+            <div className="space-y-4">
+              <div className="flex items-center justify-between">
+                <h4 className="text-sm font-semibold text-slate-900 dark:text-white">
+                  Báo giá chính thức từ hệ thống
+                </h4>
+                <AdppMascot mood="evaluation" size="xs" />
               </div>
+
+              {quoteLoading ? (
+                <div className="flex items-center gap-2 py-4 text-xs text-indigo-700 dark:text-indigo-300">
+                  <RefreshCw className="h-4 w-4 animate-spin" />
+                  <span>Đang lấy báo giá từ Backend...</span>
+                </div>
+              ) : customQuote && amountValidation.isValid ? (
+                <div className="space-y-3 rounded-2xl bg-white p-4 shadow-xs dark:bg-slate-900">
+                  <div className="flex justify-between text-xs">
+                    <span className="text-slate-500">Số tiền nhập</span>
+                    <span className="font-semibold tabular-nums text-slate-900 dark:text-white">
+                      {customQuote.amountVnd.toLocaleString("vi-VN")}đ
+                    </span>
+                  </div>
+                  <div className="flex justify-between text-xs">
+                    <span className="text-slate-500">Đơn giá mỗi lượt</span>
+                    <span className="font-semibold tabular-nums text-slate-900 dark:text-white">
+                      {customQuote.unitPriceVnd.toLocaleString("vi-VN")}đ
+                    </span>
+                  </div>
+                  <div className="flex justify-between border-t border-slate-100 pt-2.5 text-sm dark:border-slate-800">
+                    <span className="font-semibold text-slate-700 dark:text-slate-200">
+                      Số lượt nhận
+                    </span>
+                    <span className="font-bold tabular-nums text-indigo-600 dark:text-cyan-400">
+                      {customQuote.grantedPasses} lượt AI Debate
+                    </span>
+                  </div>
+                </div>
+              ) : (
+                <div className="rounded-2xl bg-white/80 p-4 text-xs text-slate-500 dark:bg-slate-900/80 dark:text-slate-400">
+                  Nhập số tiền hợp lệ để xem báo giá chính thức từ Backend.
+                </div>
+              )}
+            </div>
+
+            <div className="mt-4 flex items-start gap-2 text-[11px] text-slate-600 dark:text-slate-400">
+              <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
+              <span>
+                Lượt chỉ được cấp vào tài khoản sau khi PayOS xác nhận thanh toán thành công.
+              </span>
             </div>
           </div>
         </div>
       )}
 
-      {/* Tab 2: Wallet Transactions History */}
-      {activeTab === "HISTORY" && (
-        <div className="bg-white dark:bg-[#12231C] rounded-2xl border border-slate-200/80 dark:border-[rgba(148,163,184,0.18)] shadow-xs overflow-hidden">
-          {transactions.length === 0 ? (
-            <div className="p-12 text-center text-xs text-slate-400">
-              Bạn chưa có biến động số dư nào trong ví điểm tín chỉ.
+      {/* TAB 3: ORGANIZER PACKAGES */}
+      {activeTab === "organizer" && (
+        <div className="space-y-4">
+          <div className="flex items-start gap-2.5 rounded-2xl border border-amber-200/80 bg-amber-50/70 px-4 py-3 text-xs text-amber-900 dark:border-amber-800/50 dark:bg-amber-950/30 dark:text-amber-200">
+            <Info className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
+            <span>
+              Gói Organizer cấp quyền khởi tạo giải đấu theo quy mô. Không dùng chung hoặc trộn lẫn với lượt AI Debate. Tham gia thi đấu trong giải luôn miễn phí.
+            </span>
+          </div>
+
+          <div className="grid grid-cols-1 gap-5 md:grid-cols-3">
+            {organizerPackages.map((pkg) => {
+              const scale = (pkg.competitionScale || "").toUpperCase();
+              const scaleDesc =
+                SCALE_DESCRIPTIONS[scale] || "Quy mô theo cấu hình gói từ hệ thống";
+              return (
+                <div
+                  key={pkg.packageCode}
+                  data-testid={`organizer-pkg-${pkg.packageCode}`}
+                  className="flex flex-col justify-between rounded-3xl border border-amber-200/80 bg-white p-6 shadow-xs transition hover:shadow-lg dark:border-slate-800 dark:bg-slate-900"
+                >
+                  <div>
+                    <div className="flex items-center justify-between">
+                      <span className="rounded-full bg-amber-100 px-3 py-0.5 text-[11px] font-bold text-amber-800 dark:bg-amber-950 dark:text-amber-300">
+                        {scale || pkg.packageCode}
+                      </span>
+                      <Trophy className="h-4 w-4 text-amber-500" />
+                    </div>
+                    <h3 className="mt-3 text-lg font-semibold text-slate-900 dark:text-white">
+                      {pkg.packageName}
+                    </h3>
+                    <p className="mt-2 text-3xl font-bold tabular-nums text-[#172554] dark:text-amber-300">
+                      {pkg.priceVnd.toLocaleString("vi-VN")}đ
+                    </p>
+                    <p className="mt-1 text-sm font-semibold text-amber-700 dark:text-amber-300">
+                      {pkg.grantedUses} quyền tạo giải ({scale})
+                    </p>
+                    <p className="mt-1.5 text-xs text-slate-600 dark:text-slate-400">
+                      {scaleDesc}
+                    </p>
+                  </div>
+
+                  <button
+                    type="button"
+                    disabled={buyingCode !== null}
+                    onClick={() => void handlePurchasePackage(pkg)}
+                    className="mt-6 inline-flex w-full items-center justify-center gap-2 rounded-full bg-amber-600 px-5 py-3 text-xs sm:text-sm font-semibold text-white shadow-sm transition hover:bg-amber-700 disabled:opacity-60"
+                  >
+                    {buyingCode === pkg.packageCode ? (
+                      <>
+                        <RefreshCw className="h-4 w-4 animate-spin" />
+                        <span>Đang chuyển PayOS...</span>
+                      </>
+                    ) : (
+                      <>
+                        <span>Mua gói Organizer</span>
+                        <ExternalLink className="h-4 w-4" />
+                      </>
+                    )}
+                  </button>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      {/* TAB 4: PAYMENT HISTORY (PayOS orders) */}
+      {activeTab === "payment-history" && (
+        <div className="space-y-4 rounded-3xl border border-slate-200/90 bg-white p-6 shadow-xs dark:border-slate-800 dark:bg-slate-900">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h3 className="text-base sm:text-lg font-semibold text-slate-900 dark:text-white">
+                Lịch sử thanh toán PayOS
+              </h3>
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                Theo dõi các đơn hàng mua gói Debater, lượt tự do và gói Organizer bằng VNĐ.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => void loadPaymentHistory()}
+              className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 px-3.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
+            >
+              <RefreshCw className={`h-3.5 w-3.5 ${paymentHistoryLoading ? "animate-spin" : ""}`} />
+              <span>Tải lại</span>
+            </button>
+          </div>
+
+          {/* Filter Bar */}
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+            <div className="relative">
+              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+              <input
+                type="text"
+                value={paymentSearch}
+                onChange={(e) => {
+                  setPaymentSearch(e.target.value);
+                  setPaymentHistoryPage(1);
+                }}
+                placeholder="Tìm mã đơn hàng hoặc tên gói..."
+                className="w-full rounded-2xl border border-slate-200 bg-slate-50 py-2 pl-9 pr-3 text-xs text-slate-900 outline-none focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-800 dark:text-white"
+              />
+            </div>
+
+            <select
+              aria-label="Lọc trạng thái thanh toán"
+              value={paymentStatusFilter}
+              onChange={(e) => {
+                setPaymentStatusFilter(e.target.value);
+                setPaymentHistoryPage(1);
+              }}
+              className="rounded-2xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-medium text-slate-800 outline-none focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-800 dark:text-white"
+            >
+              <option value="">Tất cả trạng thái</option>
+              <option value="Paid">Thành công</option>
+              <option value="Pending">Chờ thanh toán</option>
+              <option value="Cancelled">Đã hủy</option>
+              <option value="Failed">Thất bại</option>
+              <option value="Expired">Hết hạn</option>
+            </select>
+
+            <select
+              aria-label="Lọc loại sản phẩm"
+              value={paymentPurposeFilter}
+              onChange={(e) => {
+                setPaymentPurposeFilter(e.target.value);
+                setPaymentHistoryPage(1);
+              }}
+              className="rounded-2xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-medium text-slate-800 outline-none focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-800 dark:text-white"
+            >
+              <option value="">Tất cả sản phẩm</option>
+              <option value="DEBATER_PACKAGE">Gói Debater</option>
+              <option value="CUSTOM_DEBATE_PASSES">Mua lượt tự do</option>
+              <option value="ORGANIZER_PACKAGE">Gói Organizer</option>
+            </select>
+          </div>
+
+          {paymentHistoryLoading ? (
+            <div className="space-y-3 py-2">
+              {[1, 2, 3].map((n) => (
+                <div key={n} className="h-14 animate-pulse rounded-2xl bg-slate-100 dark:bg-slate-800" />
+              ))}
+            </div>
+          ) : paymentHistoryError ? (
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-rose-200 bg-rose-50 p-4 text-xs text-rose-700 dark:border-rose-800/60 dark:bg-rose-950/30 dark:text-rose-300">
+              <span>{paymentHistoryError}</span>
+              <button
+                type="button"
+                onClick={() => void loadPaymentHistory()}
+                className="rounded-full bg-rose-600 px-3 py-1 font-semibold text-white hover:bg-rose-700"
+              >
+                Thử lại
+              </button>
+            </div>
+          ) : paymentHistory.length === 0 ? (
+            <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-slate-200 py-10 text-center dark:border-slate-800">
+              <AdppMascot mood="welcome" size="sm" />
+              <p className="mt-3 text-sm font-semibold text-slate-800 dark:text-slate-200">
+                Bạn chưa có giao dịch thanh toán nào.
+              </p>
+              <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+                Khám phá các gói luyện tập AI Debate hoặc gói Organizer để bắt đầu.
+              </p>
+              <button
+                type="button"
+                onClick={() => handleTabChange("debater")}
+                className="mt-4 rounded-full bg-[#172554] px-4 py-2 text-xs font-semibold text-white hover:bg-indigo-700 dark:bg-indigo-600"
+              >
+                Xem các gói Debater
+              </button>
             </div>
           ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs">
-                <thead className="bg-slate-50 dark:bg-[#0B1713] text-slate-500 dark:text-slate-400 uppercase text-[10px] font-bold tracking-wider">
-                  <tr>
-                    <th className="px-5 py-3.5">Mã GD</th>
-                    <th className="px-5 py-3.5">Loại giao dịch</th>
-                    <th className="px-5 py-3.5">Số lượng</th>
-                    <th className="px-5 py-3.5">Số dư sau</th>
-                    <th className="px-5 py-3.5">Thời gian</th>
-                    <th className="px-5 py-3.5">Nội dung</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100 dark:divide-[rgba(148,163,184,0.12)]">
-                  {transactions.map((tx) => {
-                    const isDebit =
-                      tx.transactionType?.toLowerCase() === "debit" ||
-                      tx.transactionType?.toLowerCase() === "deduct" ||
-                      (!tx.transactionType && tx.sourceType === "AiUsage");
-                    const isCredit = !isDebit;
+            <>
+              {/* Desktop Table */}
+              <div className="hidden overflow-x-auto md:block">
+                <table className="w-full text-left text-xs">
+                  <thead>
+                    <tr className="border-b border-slate-100 text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:border-slate-800">
+                      <th className="py-3 pr-3">Mã giao dịch</th>
+                      <th className="py-3 pr-3">Sản phẩm đã mua</th>
+                      <th className="py-3 pr-3">Số tiền</th>
+                      <th className="py-3 pr-3">Ngày tạo / Thanh toán</th>
+                      <th className="py-3 pr-3">Trạng thái</th>
+                      <th className="py-3 text-right">Chi tiết</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                    {paymentHistory.map((item) => {
+                      const statusInfo = formatPaymentStatus(item.status);
+                      return (
+                        <tr
+                          key={item.paymentId}
+                          className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40"
+                        >
+                          <td className="py-3 pr-3 font-mono font-semibold text-slate-900 dark:text-white">
+                            #{item.providerOrderCode}
+                          </td>
+                          <td className="py-3 pr-3">
+                            <p className="font-semibold text-slate-900 dark:text-white">
+                              {formatPaymentPurposeLabel(item)}
+                            </p>
+                            {item.purchasedUses ? (
+                              <p className="text-[11px] text-slate-500">
+                                {item.entitlementType === "ORGANIZER_RIGHT"
+                                  ? `${item.purchasedUses} quyền (${item.competitionScale || "SMALL"})`
+                                  : `${item.purchasedUses} lượt AI Debate`}
+                              </p>
+                            ) : null}
+                          </td>
+                          <td className="py-3 pr-3 font-bold tabular-nums text-[#172554] dark:text-cyan-300">
+                            {formatVnd(item.amount)}
+                          </td>
+                          <td className="py-3 pr-3 text-slate-600 dark:text-slate-300">
+                            <p>{new Date(item.createdAt).toLocaleString("vi-VN")}</p>
+                            {item.paidAt && (
+                              <p className="text-[11px] text-emerald-600 dark:text-emerald-400">
+                                TT: {new Date(item.paidAt).toLocaleString("vi-VN")}
+                              </p>
+                            )}
+                          </td>
+                          <td className="py-3 pr-3">
+                            <span
+                              className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${statusInfo.badgeClass}`}
+                            >
+                              {statusInfo.label}
+                            </span>
+                          </td>
+                          <td className="py-3 text-right">
+                            <button
+                              type="button"
+                              onClick={() => setSelectedPayment(item)}
+                              className="inline-flex items-center gap-1 rounded-full border border-slate-200 px-3 py-1 text-[11px] font-semibold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
+                            >
+                              <Eye className="h-3.5 w-3.5" />
+                              <span>Chi tiết</span>
+                            </button>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
 
-                    let typeLabel = tx.transactionType;
-                    if (tx.transactionType === "TopUp" || (isCredit && tx.sourceType === "PayOS")) {
-                      typeLabel = "Nạp Credit";
-                    } else if (tx.sourceType === "Refund") {
-                      typeLabel = "Hoàn Credit";
-                    } else if (tx.sourceType === "Reward") {
-                      typeLabel = "Thưởng Credit";
-                    } else if (isDebit) {
-                      typeLabel = "Trừ Credit";
-                    } else if (isCredit) {
-                      typeLabel = "Cộng Credit";
-                    }
+              {/* Mobile Transaction Cards */}
+              <div className="space-y-3 md:hidden">
+                {paymentHistory.map((item) => {
+                  const statusInfo = formatPaymentStatus(item.status);
+                  return (
+                    <div
+                      key={item.paymentId}
+                      className="rounded-2xl border border-slate-200/80 p-4 dark:border-slate-800"
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <div>
+                          <p className="font-mono text-[11px] font-semibold text-slate-500">
+                            #{item.providerOrderCode}
+                          </p>
+                          <p className="text-xs font-bold text-slate-900 dark:text-white">
+                            {formatPaymentPurposeLabel(item)}
+                          </p>
+                        </div>
+                        <span
+                          className={`inline-flex rounded-full border px-2.5 py-0.5 text-[10px] font-semibold ${statusInfo.badgeClass}`}
+                        >
+                          {statusInfo.label}
+                        </span>
+                      </div>
+                      <div className="mt-2 flex items-center justify-between text-xs">
+                        <span className="font-bold tabular-nums text-[#172554] dark:text-cyan-300">
+                          {formatVnd(item.amount)}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => setSelectedPayment(item)}
+                          className="font-semibold text-indigo-600 dark:text-cyan-400"
+                        >
+                          Xem chi tiết
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
 
-                    const formatDescription = (desc?: string, source?: string) => {
-                      if (!desc) return "Giao dịch Credit";
-                      if (desc.includes("AI_PRACTICE_MATCH") || desc.includes("Start AI Practice debate session")) {
-                        return desc.includes("AI_PRACTICE_NO_RAG")
-                          ? "Phí tranh biện AI (No RAG)"
-                          : "Phí tranh biện AI (Có RAG)";
+              {/* Pagination */}
+              {paymentHistoryTotalPages > 1 && (
+                <div className="flex items-center justify-between border-t border-slate-100 pt-3 text-xs dark:border-slate-800">
+                  <span className="text-slate-500">
+                    Trang {paymentHistoryPage} / {paymentHistoryTotalPages} ({paymentHistoryTotal} giao dịch)
+                  </span>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      disabled={paymentHistoryPage <= 1}
+                      onClick={() => setPaymentHistoryPage((p) => Math.max(1, p - 1))}
+                      className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-slate-200 disabled:opacity-40 dark:border-slate-700"
+                      aria-label="Trang trước"
+                    >
+                      <ChevronLeft className="h-4 w-4" />
+                    </button>
+                    <button
+                      type="button"
+                      disabled={paymentHistoryPage >= paymentHistoryTotalPages}
+                      onClick={() =>
+                        setPaymentHistoryPage((p) => Math.min(paymentHistoryTotalPages, p + 1))
                       }
-                      if (desc.includes("AI_HINT") || desc.includes("AI Hint")) {
-                        return "Gợi ý chiến thuật AI";
-                      }
-                      if (desc.includes("Refund") || desc.includes("Hoàn") || source === "Refund") {
-                        return "Hoàn trả Credit";
-                      }
-                      if (desc.includes("TopUp") || desc.includes("Nạp") || source === "PayOS") {
-                        return desc;
-                      }
-                      if (desc.includes("Competition") || desc.includes("giải đấu")) {
-                        return "Phí tạo giải đấu";
-                      }
-                      return desc;
-                    };
-
-                    return (
-                      <tr key={tx.walletTransactionId} className="hover:bg-slate-50/60 dark:hover:bg-[#1A2E26]/40 transition-colors">
-                        <td className="px-5 py-3.5 font-mono text-slate-400">
-                          #{tx.walletTransactionId}
-                        </td>
-                        <td className="px-5 py-3.5">
-                          <span
-                            className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md font-bold text-[11px] ${
-                              isCredit
-                                ? "bg-emerald-50 dark:bg-emerald-950/60 text-[#008A64] dark:text-emerald-300"
-                                : "bg-rose-50 dark:bg-rose-950/60 text-rose-700 dark:text-rose-400"
-                            }`}
-                          >
-                            {isCredit ? <ArrowDownLeft size={11} /> : <ArrowUpRight size={11} />}
-                            {typeLabel}
-                          </span>
-                        </td>
-                        <td className="px-5 py-3.5 font-bold font-mono">
-                          <span className={isCredit ? "text-emerald-600 dark:text-emerald-400" : "text-rose-600 dark:text-rose-400"}>
-                            {isCredit ? `+${Math.abs(tx.amount).toLocaleString()}` : `-${Math.abs(tx.amount).toLocaleString()}`} Credit
-                          </span>
-                        </td>
-                        <td className="px-5 py-3.5 font-bold font-mono text-slate-700 dark:text-slate-300">
-                          {tx.balanceAfter.toLocaleString()} Credit
-                        </td>
-                        <td className="px-5 py-3.5 text-slate-500 whitespace-nowrap">
-                          {new Date(tx.createdAt).toLocaleString("vi-VN")}
-                        </td>
-                        <td className="px-5 py-3.5 text-slate-600 dark:text-slate-400 max-w-xs truncate" title={tx.description ?? undefined}>
-                          {formatDescription(tx.description ?? undefined, tx.sourceType)}
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
+                      className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-slate-200 disabled:opacity-40 dark:border-slate-700"
+                      aria-label="Trang sau"
+                    >
+                      <ChevronRight className="h-4 w-4" />
+                    </button>
+                  </div>
+                </div>
+              )}
+            </>
           )}
         </div>
       )}
 
-      {/* PayOS Redirecting Overlay */}
-      {(redirectingPackageId !== null || isCustomPaying) && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs animate-fade-in">
-          <div className="bg-white dark:bg-[#12231C] w-full max-w-sm rounded-3xl border border-slate-200 dark:border-[rgba(148,163,184,0.18)] shadow-2xl p-7 text-center space-y-4 animate-scale-up">
-            <div className="w-14 h-14 mx-auto rounded-2xl bg-emerald-50 dark:bg-emerald-950/60 text-[#008A64] flex items-center justify-center animate-pulse">
-              <ExternalLink size={28} />
-            </div>
-            <div className="space-y-1">
-              <h3 className="text-base font-bold text-slate-900 dark:text-slate-100">
-                Đang chuyển sang PayOS...
+      {/* TAB 5: ENTITLEMENT USAGE HISTORY */}
+      {activeTab === "usage-history" && (
+        <div className="rounded-3xl border border-slate-200/90 bg-white p-6 shadow-xs dark:border-slate-800 dark:bg-slate-900">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 className="text-base sm:text-lg font-semibold text-slate-900 dark:text-white">
+                Lịch sử sử dụng lượt AI Debate &amp; Quyền giải đấu
               </h3>
               <p className="text-xs text-slate-500 dark:text-slate-400">
-                Hệ thống đang mở trang thanh toán chính thức của PayOS để bạn quét mã VietQR và thanh toán an toàn.
+                Ghi nhận từng lượt AI Debate đã tiêu hao hoặc hoàn trả và quyền tạo cuộc thi.
               </p>
             </div>
-            <div className="flex items-center justify-center gap-2 text-xs font-bold text-[#008A64] pt-1">
-              <RefreshCw size={14} className="animate-spin" />
-              <span>Đang kết nối cổng thanh toán...</span>
-            </div>
           </div>
+
+          {usageHistoryError ? (
+            <div className="mt-4 flex items-center justify-between rounded-2xl border border-rose-200 bg-rose-50 p-4 text-xs text-rose-700 dark:border-rose-800/60 dark:bg-rose-950/30 dark:text-rose-300">
+              <span>{usageHistoryError}</span>
+              <button
+                type="button"
+                onClick={() => void loadAllData()}
+                className="rounded-full bg-rose-600 px-3 py-1 font-semibold text-white"
+              >
+                Thử lại
+              </button>
+            </div>
+          ) : usageHistory.length === 0 ? (
+            <div className="mt-6 flex flex-col items-center justify-center rounded-2xl border border-dashed border-slate-200 py-10 text-center dark:border-slate-800">
+              <AdppMascot mood="evaluation" size="sm" />
+              <p className="mt-3 text-sm font-semibold text-slate-800 dark:text-slate-200">
+                Chưa có lịch sử sử dụng lượt AI hoặc quyền tổ chức.
+              </p>
+              <p className="mt-1 max-w-md text-xs text-slate-500 dark:text-slate-400">
+                Khi bạn bắt đầu phiên tranh biện với AI hoặc khởi tạo giải đấu mới, biến động lượt và quyền sẽ hiển thị tại đây.
+              </p>
+            </div>
+          ) : (
+            <ul className="mt-4 divide-y divide-slate-100 dark:divide-slate-800">
+              {usageHistory.map((raw) => {
+                const item = formatPackageUsageItem(raw);
+                const isComp = item.resourceLabel === "Quyền tổ chức";
+                return (
+                  <li key={item.id} className="flex items-center justify-between gap-3 py-3.5">
+                    <div className="flex min-w-0 items-center gap-3">
+                      <div
+                        className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-2xl ${
+                          item.isRefunded
+                            ? "bg-emerald-50 text-emerald-600 dark:bg-emerald-950/40 dark:text-emerald-400"
+                            : isComp
+                              ? "bg-amber-50 text-amber-600 dark:bg-amber-950/40 dark:text-amber-400"
+                              : "bg-indigo-50 text-indigo-600 dark:bg-indigo-950/40 dark:text-cyan-400"
+                        }`}
+                      >
+                        {item.isRefunded ? (
+                          <RotateCcw className="h-4 w-4" />
+                        ) : isComp ? (
+                          <Trophy className="h-4 w-4" />
+                        ) : (
+                          <Bot className="h-4 w-4" />
+                        )}
+                      </div>
+                      <div className="min-w-0">
+                        <p className="truncate text-xs sm:text-sm font-semibold text-slate-900 dark:text-white">
+                          {item.title}
+                        </p>
+                        <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                          {item.subtitle} • {item.packageLabel} •{" "}
+                          {new Date(item.createdAt).toLocaleString("vi-VN")}
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="shrink-0 text-right">
+                      <span
+                        className={`block text-xs sm:text-sm font-bold tabular-nums ${
+                          item.isRefunded
+                            ? "text-emerald-600 dark:text-emerald-400"
+                            : "text-rose-600 dark:text-rose-400"
+                        }`}
+                      >
+                        {item.deltaText}
+                      </span>
+                      <span className="text-[10px] font-medium text-slate-500">
+                        {item.statusLabel}
+                      </span>
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
         </div>
       )}
+
+      {/* TAB 6: REWARD POINTS & LEGACY WALLET HISTORY */}
+      {activeTab === "rewards" && (
+        <div className="rounded-3xl border border-slate-200/90 bg-white p-6 shadow-xs dark:border-slate-800 dark:bg-slate-900">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h3 className="text-base sm:text-lg font-semibold text-slate-900 dark:text-white">
+                Biến động Điểm thưởng (Reward Points)
+              </h3>
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                Số dư hiện tại:{" "}
+                <strong className="text-emerald-700 dark:text-emerald-400">
+                  {balance !== null ? balance.toLocaleString("vi-VN") : "0"} điểm
+                </strong>
+                . Dùng cho AI Hint (5 điểm/lần). Các giao dịch mô hình Credit cũ được gắn nhãn riêng.
+              </p>
+            </div>
+          </div>
+
+          {walletTxError ? (
+            <div className="mt-4 flex items-center justify-between rounded-2xl border border-rose-200 bg-rose-50 p-4 text-xs text-rose-700 dark:border-rose-800/60 dark:bg-rose-950/30 dark:text-rose-300">
+              <span>{walletTxError}</span>
+              <button
+                type="button"
+                onClick={() => void loadAllData()}
+                className="rounded-full bg-rose-600 px-3 py-1 font-semibold text-white"
+              >
+                Thử lại
+              </button>
+            </div>
+          ) : walletTransactions.length === 0 ? (
+            <div className="mt-6 flex flex-col items-center justify-center rounded-2xl border border-dashed border-slate-200 py-10 text-center dark:border-slate-800">
+              <AdppMascot mood="coaching" size="sm" />
+              <p className="mt-3 text-sm font-semibold text-slate-800 dark:text-slate-200">
+                Chưa có biến động điểm thưởng nào.
+              </p>
+              <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+                Điểm danh hàng ngày hoặc sử dụng AI Hint trong phòng tranh biện để xem lịch sử tại đây.
+              </p>
+            </div>
+          ) : (
+            <ul className="mt-4 divide-y divide-slate-100 dark:divide-slate-800">
+              {walletTransactions.map((raw) => {
+                const tx = formatWalletTransaction(raw);
+                return (
+                  <li key={tx.id} className="flex items-center justify-between gap-3 py-3.5">
+                    <div className="flex min-w-0 items-center gap-3">
+                      <div
+                        className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-2xl ${
+                          tx.category === "hint"
+                            ? "bg-cyan-50 text-cyan-600 dark:bg-cyan-950/40 dark:text-cyan-400"
+                            : tx.category === "refund"
+                              ? "bg-sky-50 text-sky-600 dark:bg-sky-950/40 dark:text-sky-400"
+                              : tx.isLegacyCredit
+                                ? "bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300"
+                                : "bg-emerald-50 text-emerald-600 dark:bg-emerald-950/40 dark:text-emerald-400"
+                        }`}
+                      >
+                        {tx.category === "hint" ? (
+                          <Lightbulb className="h-4 w-4" />
+                        ) : tx.category === "refund" ? (
+                          <RotateCcw className="h-4 w-4" />
+                        ) : tx.isLegacyCredit ? (
+                          <Bot className="h-4 w-4" />
+                        ) : (
+                          <Gift className="h-4 w-4" />
+                        )}
+                      </div>
+
+                      <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <p className="truncate text-xs sm:text-sm font-semibold text-slate-900 dark:text-white">
+                            {tx.title}
+                          </p>
+                          {tx.isLegacyCredit && (
+                            <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-slate-600 dark:bg-slate-800 dark:text-slate-300">
+                              Dữ liệu Credit cũ
+                            </span>
+                          )}
+                        </div>
+                        <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                          {tx.subtitle} • {new Date(tx.createdAt).toLocaleString("vi-VN")}
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="shrink-0 text-right">
+                      <span
+                        className={`block text-xs sm:text-sm font-bold tabular-nums ${
+                          tx.isPositive
+                            ? "text-emerald-600 dark:text-emerald-400"
+                            : "text-rose-600 dark:text-rose-400"
+                        }`}
+                      >
+                        {tx.displayDelta} {tx.unitLabel}
+                      </span>
+                      <span className="text-[10px] text-slate-400 tabular-nums">
+                        Số dư sau: {tx.balanceAfter.toLocaleString("vi-VN")}
+                      </span>
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </div>
+      )}
+
+      <PaymentDetailModal payment={selectedPayment} onClose={() => setSelectedPayment(null)} />
     </div>
   );
 };

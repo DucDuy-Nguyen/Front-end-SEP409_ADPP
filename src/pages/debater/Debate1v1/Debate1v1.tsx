@@ -9,6 +9,8 @@ import TopicSelectCombobox, {
   SelectedTopicOption,
 } from "../../../components/topic/TopicSelectCombobox";
 import { readActiveDebateSession } from "../../../hooks/useDebateNavigationGuard";
+import { IllustratedPageBanner, AdppMascot } from "../../../components/common";
+import debate1v1Bg from "../../../assets/images/banners/debate-1v1-bg.webp";
 import {
   Plus,
   Check,
@@ -302,8 +304,6 @@ const Debate1v1: React.FC = () => {
   const card = "rounded-ap-xl bg-elevated shadow-ap-sm";
   const emptyCard = `${card} space-y-(--s-3) px-(--s-6) py-(--s-8) text-center`;
   const emptyIcon = "mx-auto flex h-14 w-14 items-center justify-center rounded-ap-lg bg-canvas-secondary text-label-tertiary";
-  const textAction =
-    "inline-flex min-h-11 cursor-pointer items-center gap-(--s-2) text-(length:--text-callout) font-medium text-accent hover:underline focus-visible:outline-none focus-visible:underline";
   const quietButton =
     "inline-flex h-10 cursor-pointer items-center justify-center gap-(--s-2) rounded-ap-pill px-(--s-4) text-(length:--text-callout) font-medium shadow-[inset_0_0_0_1px_var(--separator)] transition-colors duration-(--t-fast) hover:bg-canvas-secondary focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-accent/30 disabled:cursor-not-allowed disabled:opacity-60";
   const sideLabel = (side: number | undefined) => (side === 1 ? "Ủng hộ (PRO)" : "Phản đối (CON)");
@@ -387,16 +387,53 @@ const Debate1v1: React.FC = () => {
 
   return (
     <div className="mx-auto max-w-6xl space-y-(--s-7) pb-(--s-8) animate-fade-in motion-reduce:animate-none">
-      {/* Page header: plain and large, one filled button */}
-      <section className="space-y-(--s-5) pt-(--s-4)">
-        <div className="max-w-[680px] space-y-(--s-2)">
-          <h1 className="text-(length:--text-hero) font-bold leading-(--leading-tight) tracking-(--tracking-display)">
-            Tranh biện 1 vs 1
-          </h1>
-          <p className="text-(length:--text-body) leading-(--leading-body) text-label-secondary">
-            Thách đấu trực tiếp và quản lý lời mời tranh biện với người học khác.
-          </p>
-        </div>
+      {/* Illustrated 1vs1 Arena Banner */}
+      <IllustratedPageBanner
+        theme="dark"
+        backgroundImage={debate1v1Bg}
+        backgroundAlt="Minh họa 3D hai người tranh biện đối đầu 1vs1"
+        badge={
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-white/15 px-3 py-1 text-[11px] font-semibold text-cyan-200 backdrop-blur">
+            Miễn phí tham gia • P2P 1vs1
+          </span>
+        }
+        title="Tranh biện 1vs1"
+        description="Thử thách khả năng lập luận, đối đầu trực tiếp và nâng cao kỹ năng phản biện."
+        primaryAction={
+          <button
+            type="button"
+            data-testid="open-create-p2p-1v1-modal-btn"
+            onClick={() => setShowCreateP2pModal(true)}
+            className="inline-flex h-11 cursor-pointer items-center gap-2 rounded-full bg-white px-5 text-xs sm:text-sm font-semibold text-[#172554] shadow-md transition hover:bg-cyan-50"
+          >
+            <Swords size={17} aria-hidden="true" />
+            <span>Tạo phòng P2P</span>
+          </button>
+        }
+        secondaryAction={
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setShowJoinP2pModal(true)}
+              className="inline-flex h-11 cursor-pointer items-center gap-1.5 rounded-full border border-white/30 bg-white/10 px-4 text-xs sm:text-sm font-semibold text-white backdrop-blur transition hover:bg-white/20"
+            >
+              <Inbox size={15} aria-hidden="true" />
+              <span>Nhập mã vào phòng</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setShowCreateModal(true)}
+              className="inline-flex h-11 cursor-pointer items-center gap-1.5 rounded-full border border-white/30 bg-white/10 px-4 text-xs sm:text-sm font-semibold text-white backdrop-blur transition hover:bg-white/20"
+            >
+              <Plus size={15} aria-hidden="true" />
+              <span>Thách đấu User</span>
+            </button>
+          </div>
+        }
+        foregroundIllustration={<AdppMascot mood="welcome" size="xs" />}
+      />
+
+      <section className="space-y-(--s-5)">
 
         {/* Active / Waiting 1v1 P2P Rooms Banner */}
         {(() => {
@@ -475,24 +512,7 @@ const Debate1v1: React.FC = () => {
           );
         })()}
 
-        <div className="flex flex-wrap items-center gap-x-(--s-5) gap-y-(--s-2)">
-          <button
-            type="button"
-            data-testid="open-create-p2p-1v1-modal-btn"
-            onClick={() => setShowCreateP2pModal(true)}
-            className="inline-flex h-12 cursor-pointer items-center gap-(--s-2) rounded-ap-pill bg-accent px-(--s-6) text-(length:--text-body) font-medium text-accent-contrast transition-[background-color,transform] duration-(--t-fast) ease-ap hover:bg-accent-hover active:scale-[0.97] motion-reduce:active:scale-100 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-accent/40"
-          >
-            <Swords size={18} aria-hidden="true" />
-            <span>Tạo phòng P2P</span>
-          </button>
-          <button type="button" onClick={() => setShowJoinP2pModal(true)} className={textAction}>
-            <Inbox size={16} aria-hidden="true" />
-            <span>Nhập mã vào phòng</span>
-          </button>
-          <button type="button" onClick={() => setShowCreateModal(true)} className={textAction}>
-            <Plus size={16} aria-hidden="true" />
-            <span>Thách đấu User</span>
-          </button>
+        <div className="flex flex-wrap items-center justify-end gap-x-(--s-5) gap-y-(--s-2)">
           <button
             type="button"
             onClick={fetchAllData}

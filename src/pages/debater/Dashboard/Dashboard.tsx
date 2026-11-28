@@ -25,6 +25,12 @@ import { debateApi } from "../../../api";
 import { CompetitionListItem } from "../../../types";
 import { formatDate } from "../../../utils/formatDate";
 import { countCompletedDebates } from "../../../utils/debateStats";
+import { motion } from "framer-motion";
+import learningProgress3D from "../../../assets/images/learning-progress-3d.webp";
+import emptyState3D from "../../../assets/images/empty-state-3d.webp";
+import aiOpponent3D from "../../../assets/images/ai-opponent-3d.webp";
+import AdppMascot from "../../../components/common/AdppMascot";
+import AccountResourceOverview from "../../../components/payment/AccountResourceOverview";
 
 
 type DashboardTab = "practice" | "competitions" | "account";
@@ -112,7 +118,7 @@ const DebaterDashboard: React.FC = () => {
 
   const account = [
     { to: "/debater/profile", title: "Hồ sơ học viên", text: "Thông tin và kết quả của bạn", icon: User },
-    { to: "/debater/payments", title: "Nạp điểm tín chỉ", text: "Xem số dư và nạp thêm Credit", icon: Wallet },
+    { to: "/debater/payments", title: "Gói lượt & Thanh toán", text: "Quản lý lượt AI, quyền giải đấu và lịch sử PayOS", icon: Wallet },
     { to: "/debater/settings", title: "Cài đặt & Bảo mật", text: "Đổi mật khẩu và giao diện", icon: Settings },
   ];
 
@@ -143,31 +149,56 @@ const DebaterDashboard: React.FC = () => {
 
   return (
     <div className="space-y-(--s-8)">
-      {/* 1. Welcome: plain, large, one action */}
-      <section className="space-y-(--s-5) pt-(--s-4)">
-        <div className="max-w-[680px] space-y-(--s-2)">
-          <p className="text-(length:--text-callout) text-label-secondary">Chào mừng trở lại</p>
-          <h1 className="text-(length:--text-hero) font-bold leading-(--leading-tight) tracking-(--tracking-display) text-balance">
-            Xin chào, {displayName}
-          </h1>
-          <p className="text-(length:--text-body) leading-(--leading-body) text-label-secondary">
-            Sẵn sàng cho trận tranh biện tiếp theo? Vào thẳng với AI, hoặc chọn một cách luyện khác bên dưới.
-          </p>
-        </div>
+      {/* 1. Welcome Banner: clean EdTech hierarchy with real 3D illustration */}
+      <motion.div
+        initial={{ opacity: 0, y: 12 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.4, ease: [0.22, 1, 0.36, 1] }}
+        className="relative overflow-hidden rounded-3xl border border-slate-200/80 dark:border-slate-800 bg-gradient-to-br from-[#172554] via-[#1E3A8A] to-[#0E7490] p-6 sm:p-8 text-white shadow-xl"
+      >
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute -right-10 -top-10 h-48 w-48 rounded-full bg-cyan-400/20 blur-3xl"
+        />
+        <div className="relative z-10 grid grid-cols-1 items-center gap-6 lg:grid-cols-12">
+          <div className="space-y-4 lg:col-span-7">
+            <div className="space-y-2">
+              <p className="text-xs font-bold uppercase tracking-wider text-cyan-300">Chào mừng trở lại</p>
+              <h1 className="text-2xl sm:text-4xl font-bold leading-tight tracking-tight text-balance">
+                Xin chào, {displayName}
+              </h1>
+              <p className="max-w-xl text-sm sm:text-base leading-relaxed text-slate-200">
+                Sẵn sàng cho trận tranh biện tiếp theo? Vào thẳng với AI, hoặc chọn một cách luyện khác bên dưới.
+              </p>
+            </div>
 
-        <div className="flex flex-wrap items-center gap-(--s-5)">
-          <Link
-            to="/debater/debate"
-            className="group inline-flex h-12 items-center gap-(--s-2) rounded-ap-pill bg-accent px-(--s-6) text-(length:--text-body) font-medium text-accent-contrast transition-[background-color,transform] duration-(--t-fast) ease-ap hover:bg-accent-hover active:scale-[0.97] motion-reduce:active:scale-100 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-accent/40"
-          >
-            <span>Bắt đầu trận với AI</span>
-            <ArrowRight size={18} className="transition-transform duration-(--t-base) group-hover:translate-x-1 motion-reduce:transform-none" aria-hidden="true" />
-          </Link>
-          <Link to="/debater/competitions" className={`${learnMore} min-h-11 hover:underline focus-visible:outline-none focus-visible:underline`}>
-            Khám phá giải đấu <ChevronRight size={16} aria-hidden="true" />
-          </Link>
+            <div className="flex flex-wrap items-center gap-3 pt-1">
+              <Link
+                to="/debater/debate"
+                className="group inline-flex h-12 items-center gap-2 rounded-full bg-white px-6 text-sm sm:text-base font-bold text-[#172554] shadow-md transition-transform duration-150 hover:scale-[1.02] active:scale-[0.98]"
+              >
+                <span>Bắt đầu trận với AI</span>
+                <ArrowRight size={18} className="transition-transform duration-200 group-hover:translate-x-1 motion-reduce:transform-none" aria-hidden="true" />
+              </Link>
+              <Link
+                to="/debater/competitions"
+                className="inline-flex h-12 items-center gap-1.5 rounded-full border border-white/30 bg-white/10 px-5 text-sm font-semibold text-white backdrop-blur-xs transition-colors hover:bg-white/20"
+              >
+                Khám phá giải đấu <ChevronRight size={16} aria-hidden="true" />
+              </Link>
+            </div>
+          </div>
+
+          <div className="hidden lg:col-span-5 lg:flex lg:items-center lg:justify-end gap-4">
+            <AdppMascot mood="welcome" size="sm" />
+            <img
+              src={learningProgress3D}
+              alt="Minh họa 3D tiến trình luyện tập tranh biện"
+              className="h-44 w-auto object-contain drop-shadow-[0_18px_28px_rgba(0,0,0,0.3)]"
+            />
+          </div>
         </div>
-      </section>
+      </motion.div>
 
       {/* A debate that was left open comes first */}
       {activeDebateSession && (
@@ -189,16 +220,21 @@ const DebaterDashboard: React.FC = () => {
         </div>
       )}
 
-      {/* 2. Numbers: one surface, three columns, hairlines between */}
-      <section aria-label="Thống kê của bạn" className="rounded-ap-xl bg-elevated shadow-ap-sm">
+      {/* 2. Tài nguyên của bạn: đồng bộ từ CreditContext */}
+      <AccountResourceOverview variant="dashboard" />
+
+      {/* 3. Numbers: one surface, three columns, hairlines between */}
+      <section aria-label="Thống kê của bạn" className="rounded-ap-xl border border-slate-200/70 dark:border-slate-800 bg-elevated shadow-ap-sm">
         <div className="grid grid-cols-1 divide-y divide-separator sm:grid-cols-3 sm:divide-x sm:divide-y-0">
           {stats.map(({ value, label, icon: Icon }) => (
             <div key={label} className="flex items-center justify-between gap-(--s-4) p-(--s-6)">
               <div>
-                <div className="text-(length:--text-section) font-semibold leading-none tracking-(--tracking-display) tabular-nums">{value}</div>
+                <div className="text-(length:--text-section) font-semibold leading-none tracking-(--tracking-display) tabular-nums text-[#172554] dark:text-white">{value}</div>
                 <span className="mt-(--s-2) inline-block text-(length:--text-callout) text-label-secondary">{label}</span>
               </div>
-              <Icon size={22} className="shrink-0 text-label-tertiary" aria-hidden="true" />
+              <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-indigo-50 dark:bg-indigo-950/60 text-[#4F46E5] dark:text-[#22D3EE]">
+                <Icon size={20} aria-hidden="true" />
+              </div>
             </div>
           ))}
         </div>
@@ -239,10 +275,17 @@ const DebaterDashboard: React.FC = () => {
           <div id="dash-panel-practice" role="tabpanel" aria-labelledby="dash-tab-practice" className="grid grid-cols-1 gap-(--s-4) md:grid-cols-2 lg:grid-cols-4">
             <Link
               to="/debater/debate"
-              className={`${tile} bg-accent-soft md:col-span-2 lg:row-span-2 lg:col-span-2`}
+              className={`${tile} bg-indigo-50/85 dark:bg-indigo-950/35 border border-indigo-200/70 dark:border-indigo-800/50 md:col-span-2 lg:row-span-2 lg:col-span-2`}
             >
-              <div className="flex h-14 w-14 items-center justify-center rounded-ap-lg bg-accent text-accent-contrast">
-                <Bot size={26} aria-hidden="true" />
+              <div className="flex items-start justify-between gap-4">
+                <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[#4F46E5] text-white shadow-sm">
+                  <Bot size={24} aria-hidden="true" />
+                </div>
+                <img
+                  src={aiOpponent3D}
+                  alt="Tranh biện với AI"
+                  className="h-28 w-auto object-contain drop-shadow-[0_10px_16px_rgba(79,70,229,0.2)] transition-transform duration-300 group-hover:scale-105"
+                />
               </div>
               <div className="space-y-(--s-2)">
                 <h3 className="text-(length:--text-title) font-semibold leading-(--leading-tight) tracking-(--tracking-display)">Tranh biện với AI</h3>
@@ -272,12 +315,25 @@ const DebaterDashboard: React.FC = () => {
         {tab === "competitions" && (
           <div id="dash-panel-competitions" role="tabpanel" aria-labelledby="dash-tab-competitions" className="space-y-(--s-5)">
             {loadingComps ? (
-              <div role="status" className="rounded-ap-xl bg-elevated p-(--s-8) text-center text-(length:--text-callout) text-label-secondary shadow-ap-sm">
-                Đang tải dữ liệu giải đấu từ máy chủ...
+              <div role="status" aria-label="Đang tải dữ liệu giải đấu từ máy chủ" className="grid grid-cols-1 gap-(--s-4) md:grid-cols-2 lg:grid-cols-3">
+                {[1, 2, 3].map((n) => (
+                  <div key={n} className="rounded-ap-xl bg-elevated p-(--s-6) shadow-ap-sm space-y-4">
+                    <div className="h-5 w-28 rounded-full animate-adpp-shimmer" />
+                    <div className="h-6 w-3/4 rounded-lg animate-adpp-shimmer" />
+                    <div className="h-4 w-1/2 rounded-lg animate-adpp-shimmer" />
+                  </div>
+                ))}
               </div>
             ) : competitions.length === 0 ? (
-              <div className="rounded-ap-xl bg-elevated p-(--s-8) text-center text-(length:--text-callout) text-label-secondary shadow-ap-sm">
-                Hiện chưa có giải đấu nào được công bố.
+              <div className="flex flex-col items-center justify-center gap-4 rounded-ap-xl bg-elevated p-(--s-8) text-center text-(length:--text-callout) text-label-secondary shadow-ap-sm">
+                <img
+                  src={emptyState3D}
+                  alt="Chưa có giải đấu nào"
+                  className="h-36 w-auto rounded-2xl object-cover shadow-sm"
+                />
+                <p className="max-w-md text-sm text-slate-600 dark:text-slate-300">
+                  Hiện chưa có giải đấu nào được công bố. Hãy luyện tập trước với AI để sẵn sàng cho mùa giải sắp tới.
+                </p>
               </div>
             ) : (
               <>
