@@ -23,6 +23,7 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   Database,
+  Globe,
   LucideIcon,
 } from "lucide-react";
 
@@ -127,6 +128,7 @@ const Sidebar: React.FC<SidebarProps> = ({
           { label: "Tranh biện với AI", path: "/debater/debate", icon: Bot },
           { label: "Tranh biện 1 vs 1", path: "/debater/debate-1v1", icon: Swords },
           { label: "Tranh biện 2 vs 2", path: "/debater/debate-2v2", icon: Users },
+          { label: "Danh sách các trận đấu", path: "/debater/public-rooms", icon: Globe },
           { label: "Giải đấu & Cuộc thi", path: "/debater/competitions", icon: Trophy },
           { label: "Sự kiện học tập", path: "/debater/events", icon: Calendar },
         ],

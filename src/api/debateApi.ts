@@ -20,6 +20,7 @@ import {
   DebateSessionResponse,
   DebateTranscriptResponse,
   DebateHistoryItemDto,
+  PublicDebateRoomDto,
   CreateChallengeRequest,
   ChallengeResponse,
   DebateAiEvaluationResponse,
@@ -164,6 +165,13 @@ const debateApi = {
     payload: { targetUserId: number; reason: string }
   ): Promise<ApiResponse<DebateSessionResponse>> =>
     axiosClient.post(`/debate/${sessionId}/kick`, payload),
+
+  getPublicRooms: (
+    mode?: "all" | "1v1" | "2v2"
+  ): Promise<ApiResponse<PublicDebateRoomDto[]>> =>
+    axiosClient.get("/debate/public-rooms", {
+      params: mode && mode !== "all" ? { mode } : undefined,
+    }),
 
   /**
    * GET /api/Debate/{sessionId} [Authorized]

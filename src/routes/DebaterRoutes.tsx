@@ -9,6 +9,7 @@ import DebateResult from "../pages/debater/DebatePractice/DebateResult";
 import Debate1v1 from "../pages/debater/Debate1v1/Debate1v1";
 import Debate1v1Result from "../pages/debater/Debate1v1/Debate1v1Result";
 import Debate2v2Lobby from "../pages/debater/Debate2v2/Debate2v2Lobby";
+import PublicDebateRooms from "../pages/debater/PublicRooms/PublicDebateRooms";
 import DebateHistory from "../pages/debater/DebateHistory/DebateHistory";
 import Feedback from "../pages/debater/Feedback/Feedback";
 import Progress from "../pages/debater/Progress/Progress";
@@ -32,6 +33,7 @@ const DebaterRoutes: React.FC = () => {
       <Route path="debate-1v1/:matchId/result" element={<Debate1v1Result />} />
       <Route path="debate-2v2" element={<Debate2v2Lobby />} />
       <Route path="debate-2v2/lobby" element={<Debate2v2Lobby />} />
+      <Route path="public-rooms" element={<PublicDebateRooms />} />
       <Route path="history" element={<DebateHistory />} />
       <Route path="debate-history" element={<DebateHistory />} />
       <Route path="feedback" element={<Feedback />} />

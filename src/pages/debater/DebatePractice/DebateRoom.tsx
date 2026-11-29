@@ -17,6 +17,9 @@ import {
   ShieldAlert,
   Lightbulb,
   UserX,
+  Globe,
+  Lock,
+  LogOut,
 } from "lucide-react";
 import paymentApi from "../../../api/paymentApi";
 import { formatAiHintContent } from "../../../utils/aiHintFormatter";
@@ -2141,12 +2144,22 @@ const DebateRoom: React.FC = () => {
     },
     onUserLeft: (data) => {
       if (!isSameUserId(data.userId, currentUserId)) {
-        setRoomFeedback({
-          text: isWaitingInLobby
-            ? `${data.fullName} đã rời phòng chờ. Phòng đang chờ đối thủ mới tham gia.`
-            : `${data.fullName} đã rời phòng tranh biện.`,
-          type: "warning",
-        });
+        const isHostLeaving = Boolean(
+          sessionDetails && isSameUserId(data.userId, sessionDetails.createdByUserId)
+        );
+        if (isHostLeaving) {
+          setRoomFeedback({
+            text: `Chủ phòng (${data.fullName}) đã rời phòng. Phòng đang bị hủy...`,
+            type: "warning",
+          });
+        } else {
+          setRoomFeedback({
+            text: isWaitingInLobby
+              ? `${data.fullName} đã rời phòng chờ. Phòng đang chờ đối thủ mới tham gia.`
+              : `${data.fullName} đã rời phòng tranh biện.`,
+            type: "warning",
+          });
+        }
       }
       loadBackendSession(numSessionId);
     },
@@ -2267,7 +2280,7 @@ const DebateRoom: React.FC = () => {
           prev ?? {
             message: isHost
               ? "Đối thủ đã rời trận nên phiên tranh biện đã bị hủy. Hệ thống sẽ chuyển bạn ra ngoài phòng chờ đối thủ."
-              : "Trận tranh biện đã bị hủy vì có người rời phòng. Hệ thống sẽ tự động đưa bạn rời khỏi phòng.",
+              : "Chủ phòng đã rời phòng nên phòng tranh biện đã bị hủy. Hệ thống sẽ tự động chuyển bạn ra Danh sách các trận đấu.",
             secondsLeft: 5,
           }
         );
@@ -3885,12 +3898,15 @@ const DebateRoom: React.FC = () => {
     }
   }, [isBackendSession, backendCompleted, EffectiveDebateCompleted, isSubmitting, isAiGenerating, numSessionId, loadBackendTranscript]);
 
-  // Auto-leave countdown when a session is cancelled while the user is in the room
-  const cancelledExitPath = is2v2
-    ? "/debater/debate-2v2"
-    : isP2pOr2v2
-      ? "/debater/debate-1v1"
-      : "/debater/dashboard";
+  // Auto-leave countdown when a session is cancelled while the user is in the room:
+  // non-host players in P2P/2v2 go directly to the public rooms list ("Danh sách các trận đấu").
+  const cancelledExitPath = isP2pOr2v2
+    ? !isHost
+      ? "/debater/public-rooms"
+      : is2v2
+        ? "/debater/debate-2v2"
+        : "/debater/debate-1v1"
+    : "/debater/dashboard";
 
   useEffect(() => {
     if (!cancelledNotice) return;
@@ -3922,7 +3938,7 @@ const DebateRoom: React.FC = () => {
       setCancelledNotice({
         message: isHost
           ? "Đối thủ đã rời trận nên phiên tranh biện đã bị hủy. Hệ thống sẽ chuyển bạn ra ngoài phòng chờ đối thủ."
-          : "Trận tranh biện đã bị hủy vì có người rời phòng. Hệ thống sẽ tự động đưa bạn rời khỏi phòng.",
+          : "Chủ phòng đã rời phòng nên phòng tranh biện đã bị hủy. Hệ thống sẽ tự động chuyển bạn ra Danh sách các trận đấu.",
         secondsLeft: 5,
       });
     }
@@ -4010,7 +4026,7 @@ const DebateRoom: React.FC = () => {
         isEvaluating={isEvaluating}
         isDebateCompleted={EffectiveDebateCompleted}
         canSubmitDebate={EffectiveDebateCompleted}
-        onExit={() => requestExit("/debater/dashboard")}
+        onExit={() => requestExit(isP2pOr2v2 ? "/debater/public-rooms" : "/debater/dashboard")}
         onSubmitDebate={handleFinishDebate}
       />
 
@@ -4231,6 +4247,17 @@ const DebateRoom: React.FC = () => {
                 <span className="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
                   {is2v2 ? "Tranh biện 2 vs 2" : "Đối kháng 1 vs 1 P2P"}
                 </span>
+                <span
+                  data-testid="waiting-room-visibility-badge"
+                  className={`inline-flex items-center gap-1 text-xs font-bold px-2.5 py-0.5 rounded-full border ${
+                    sessionDetails.isPublic
+                      ? "bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800/60"
+                      : "bg-indigo-50 dark:bg-indigo-950/50 text-indigo-700 dark:text-indigo-300 border-indigo-200 dark:border-indigo-800/60"
+                  }`}
+                >
+                  {sessionDetails.isPublic ? <Globe size={12} /> : <Lock size={12} />}
+                  <span>{sessionDetails.isPublic ? "Công khai (Public)" : "Riêng tư (Private)"}</span>
+                </span>
               </div>
               <h2 className="text-xl sm:text-2xl font-black text-slate-900 dark:text-[#F8FAFC]">
                 {sessionDetails.title || motionText}
@@ -4443,7 +4470,16 @@ const DebateRoom: React.FC = () => {
           </div>
 
           <div className="pt-4 border-t border-slate-100 dark:border-slate-800 flex flex-col sm:flex-row items-center justify-between gap-4">
-            <div className="flex items-center gap-2 w-full sm:w-auto">
+            <div className="flex items-center gap-2 flex-wrap w-full sm:w-auto">
+              <button
+                type="button"
+                data-testid="lobby-leave-room-btn"
+                onClick={() => requestExit(isP2pOr2v2 ? "/debater/public-rooms" : "/debater/dashboard")}
+                className="px-4 py-2.5 bg-rose-50 hover:bg-rose-100 dark:bg-rose-950/40 dark:hover:bg-rose-950/70 border border-rose-200 dark:border-rose-800/70 text-rose-700 dark:text-rose-300 rounded-xl text-xs sm:text-sm font-bold transition-colors cursor-pointer flex items-center gap-1.5"
+              >
+                <LogOut size={14} />
+                <span>Rời phòng</span>
+              </button>
               {is2v2 && (
                 <button
                   type="button"
@@ -5155,7 +5191,7 @@ const DebateRoom: React.FC = () => {
               onClick={() => navigate(cancelledExitPath)}
               className="w-full py-2.5 rounded-xl bg-[#0B5ED7] hover:bg-[#0a4fb4] text-white text-xs sm:text-sm font-bold transition-colors cursor-pointer"
             >
-              {isHost ? "Ra ngoài phòng chờ đối thủ ngay" : "Rời phòng ngay"}
+              {isHost ? "Ra ngoài phòng chờ đối thủ ngay" : "Ra Danh sách các trận đấu ngay"}
             </button>
           </div>
         </div>
