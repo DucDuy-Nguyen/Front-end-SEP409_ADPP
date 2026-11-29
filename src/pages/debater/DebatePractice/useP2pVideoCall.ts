@@ -6,11 +6,14 @@ import { P2pVideoPeer, type P2pVideoCallState } from "../../../services/p2pVideo
 import { cameraConstraints, micConstraints, readStoredMediaChoice } from "../../../services/mediaDevices";
 
 export interface UseP2pVideoCallOptions {
+  /** Connect WebRTC peers (video + audio) to other human participants. */
   enabled: boolean;
+  /** Keep local camera preview open continuously (e.g., even during preparation). Defaults to `enabled`. */
+  keepLocalCameraOn?: boolean;
   sessionId: number;
   myUserId: number | null;
   peerUserIds: number[];
-  /** When false, outbound WebRTC audio is muted so only the active speaker's voice goes through (or user toggles). */
+  /** When true, outbound WebRTC audio is muted (e.g. opponent's turn or 2v2 private teammate call). */
   autoMuteAudio?: boolean;
 }
 
@@ -27,15 +30,19 @@ export interface UseP2pVideoCallResult {
   retryPeer: (peerUserId: number) => void;
 }
 
-const FALLBACK_ICE_SERVERS: RTCIceServer[] = [{ urls: "stun:stun.l.google.com:19302" }];
+const PUBLIC_STUN_SERVERS: RTCIceServer[] = [
+  { urls: ["stun:stun.cloudflare.com:3478", "stun:stun.l.google.com:19302", "stun:stun1.l.google.com:19302"] },
+];
 
 export function useP2pVideoCall({
   enabled,
+  keepLocalCameraOn,
   sessionId,
   myUserId,
   peerUserIds,
   autoMuteAudio = false,
 }: UseP2pVideoCallOptions): UseP2pVideoCallResult {
+  const localCameraActive = keepLocalCameraOn ?? enabled;
   const [localStream, setLocalStream] = useState<MediaStream | null>(null);
   const [devicesReady, setDevicesReady] = useState(false);
   const [remoteStreams, setRemoteStreams] = useState<Record<number, MediaStream>>({});
@@ -56,14 +63,17 @@ export function useP2pVideoCall({
     [peerUserIds, myUserId]
   );
 
-  // Acquire local camera + mic stream when P2P room is active
+  // Acquire local camera + mic stream and keep it on continuously throughout the P2P session
   useEffect(() => {
-    if (!enabled || !myUserId || sessionId <= 0) return;
+    if (!localCameraActive || !myUserId || sessionId <= 0) return;
     let alive = true;
 
     const openDevices = async () => {
       if (typeof navigator === "undefined" || !navigator.mediaDevices?.getUserMedia) {
-        if (alive) setCameraError("Trình duyệt không hỗ trợ camera/micro.");
+        if (alive) {
+          setCameraError("Trình duyệt không hỗ trợ camera/micro.");
+          setDevicesReady(true);
+        }
         return;
       }
       const stored = readStoredMediaChoice();
@@ -102,7 +112,7 @@ export function useP2pVideoCall({
       localStreamRef.current = null;
       setLocalStream(null);
     };
-  }, [enabled, myUserId, sessionId]);
+  }, [localCameraActive, myUserId, sessionId]);
 
   // Connect WebRTC peers for every other human participant ONLY after local devices have been attempted
   useEffect(() => {
@@ -112,10 +122,11 @@ export function useP2pVideoCall({
     const peersMap = peersRef.current;
 
     const startPeers = async () => {
-      let iceServers: RTCIceServer[] = FALLBACK_ICE_SERVERS;
+      let iceServers: RTCIceServer[] = [...PUBLIC_STUN_SERVERS];
       try {
         if (typeof debateApi.getIceServers === "function") {
-          iceServers = await getIceServers(sessionId, debateApi.getIceServers);
+          const fetched = await getIceServers(sessionId, debateApi.getIceServers);
+          if (fetched.length > 0) iceServers = fetched;
         }
       } catch {
         // Fallback to public STUN if ICE endpoint unavailable

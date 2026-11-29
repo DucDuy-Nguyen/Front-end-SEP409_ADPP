@@ -1635,11 +1635,47 @@ const DebateRoom: React.FC = () => {
   const isP2pMicMutedByTurn =
     isP2pOr2v2 &&
     (!isMyP2pTurn || (remoteSpeakingUser !== null && !isSameUserId(remoteSpeakingUser.userId, currentUserId)));
+  // P2P mutual preparation ready state (when all human debaters click ready, Backend starts the round immediately)
+  const [prepReadyUserIds, setPrepReadyUserIds] = useState<number[]>([]);
+  const [isMarkingPrepReady, setIsMarkingPrepReady] = useState(false);
+
+  useEffect(() => {
+    if (!isPreparing) {
+      setPrepReadyUserIds([]);
+      setIsMarkingPrepReady(false);
+    }
+  }, [isPreparing, currentRound]);
+
+  const handleMarkPreparationReady = useCallback(async () => {
+    if (!isBackendSession || !isP2pOr2v2 || !isPreparing || isMarkingPrepReady) return;
+    setIsMarkingPrepReady(true);
+    try {
+      const res = await debateHubService.markPreparationReady();
+      if (res?.ok && myNumericUserId !== null) {
+        setPrepReadyUserIds((prev) => (prev.includes(myNumericUserId) ? prev : [...prev, myNumericUserId]));
+      }
+      if (res?.allReady) {
+        await loadBackendSession(numSessionId);
+      }
+    } finally {
+      setIsMarkingPrepReady(false);
+    }
+  }, [isBackendSession, isP2pOr2v2, isPreparing, isMarkingPrepReady, myNumericUserId, loadBackendSession, numSessionId]);
+
   const p2pVideoCall = useP2pVideoCall({
     enabled:
       isP2pOr2v2 &&
       !isWaitingInLobby &&
       !isPreparing &&
+      !EffectiveDebateCompleted &&
+      !isTerminalBackendStatus &&
+      userRoleInRoom === "Debater" &&
+      myNumericUserId !== null,
+    // Keep local camera continuously ON throughout the entire P2P match (in 2v2, defer during private teammate call)
+    keepLocalCameraOn:
+      isP2pOr2v2 &&
+      !isWaitingInLobby &&
+      !(isPreparing && Boolean(callTeammate)) &&
       !EffectiveDebateCompleted &&
       !isTerminalBackendStatus &&
       userRoleInRoom === "Debater" &&
@@ -2119,6 +2155,10 @@ const DebateRoom: React.FC = () => {
     onTeamCallSignal: (data) => teamCallHandlersRef.current.handleSignal(data),
     onTeamCallEnded: (data) => teamCallHandlersRef.current.handleEnded(data),
     onRoomVideoSignal: (data) => p2pVideoSignalRef.current(data),
+    onPreparationReadyUpdated: (data) => {
+      if (data.sessionId !== numSessionId) return;
+      setPrepReadyUserIds(Array.isArray(data.readyUserIds) ? data.readyUserIds : []);
+    },
     onSessionStarted: () => {
       loadBackendSession(numSessionId);
       setRoomFeedback({
@@ -2169,6 +2209,7 @@ const DebateRoom: React.FC = () => {
       onTeamCallSignal: (d) => hubCallbacksRef.current.onTeamCallSignal?.(d),
       onTeamCallEnded: (d) => hubCallbacksRef.current.onTeamCallEnded?.(d),
       onRoomVideoSignal: (d) => hubCallbacksRef.current.onRoomVideoSignal?.(d),
+      onPreparationReadyUpdated: (d) => hubCallbacksRef.current.onPreparationReadyUpdated?.(d),
       onSessionStarted: (d) => hubCallbacksRef.current.onSessionStarted?.(d),
       onRoundStarted: (d) => hubCallbacksRef.current.onRoundStarted?.(d),
       onSessionStatusChanged: (d) => hubCallbacksRef.current.onSessionStatusChanged?.(d),
@@ -3863,6 +3904,17 @@ const DebateRoom: React.FC = () => {
           canSkipPreparation={Boolean(sessionDetails?.canSkipPreparation) && userRoleInRoom === "Debater"}
           isSkippingPreparation={isSkippingPreparation}
           onSkipPreparation={() => void handleSkipPreparation()}
+          p2pPreparationReady={
+            isP2pOr2v2 && userRoleInRoom === "Debater" && myNumericUserId !== null
+              ? {
+                  isReady: prepReadyUserIds.includes(myNumericUserId),
+                  isSubmitting: isMarkingPrepReady,
+                  readyCount: prepReadyUserIds.length,
+                  totalCount: Math.max(2, p2pPeers.length + 1),
+                  onReady: () => void handleMarkPreparationReady(),
+                }
+              : undefined
+          }
           readingPartName={
             !isP2pOr2v2 && isAiReadingAloud ? (readingStage ? STAGE_NAMES[readingStage] : "AI đọc") : null
           }

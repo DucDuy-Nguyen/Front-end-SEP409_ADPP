@@ -108,6 +108,10 @@ class CreditHubService {
       });
     });
 
+    // Room-scoped events broadcast to user_{id} group; handled by debateHubService
+    conn.on("RoomVideoSignal", () => {});
+    conn.on("PreparationReadyUpdated", () => {});
+
     conn.onreconnected(() => {
       this.reconnectListeners.forEach((listener) => {
         try {

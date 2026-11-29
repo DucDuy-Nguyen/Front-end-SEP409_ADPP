@@ -116,6 +116,19 @@ export class P2pVideoPeer {
       }
     };
 
+    pc.oniceconnectionstatechange = () => {
+      if (this.closed) return;
+      if (pc.iceConnectionState === "connected" || pc.iceConnectionState === "completed") {
+        this.stopResend();
+        this.setState("connected");
+      } else if (pc.iceConnectionState === "failed") {
+        if (typeof pc.restartIce === "function" && !this.polite) {
+          pc.restartIce();
+        }
+        this.setState("failed");
+      }
+    };
+
     // If no tracks triggered negotiationneeded (e.g. recvonly), kick off an offer from the impolite side
     if (!this.polite && this.clonedTracks.length === 0) {
       void this.makeOffer();
@@ -210,8 +223,16 @@ export class P2pVideoPeer {
         await pc.setLocalDescription();
         if (this.closed || !pc.localDescription) return;
         await this.send("answer", JSON.stringify(pc.localDescription));
+        // Flush any already-gathered local ICE candidates so the offerer receives them immediately
+        for (const cand of this.localCandidates) {
+          void this.send("ice", cand);
+        }
       } else {
         this.stopResend();
+        // Flush all gathered ICE candidates now that the peer is definitely listening and has answered
+        for (const cand of this.localCandidates) {
+          void this.send("ice", cand);
+        }
       }
       await this.flushPendingIce();
       return;

@@ -1,5 +1,5 @@
-import React, { useEffect, useRef } from "react";
-import { Loader2, Mic, MicOff, RefreshCw, User, Video, VideoOff } from "lucide-react";
+import React, { useEffect, useRef, useState } from "react";
+import { Loader2, Mic, MicOff, RefreshCw, User, Video, VideoOff, Volume2 } from "lucide-react";
 import type { FrameAnalysisResult } from "../../../types";
 import type { P2pVideoCallState } from "../../../services/p2pVideoCall";
 import { emotionLabelVi } from "../../../utils/emotionLabels";
@@ -46,20 +46,51 @@ const RemoteVideoTile: React.FC<{
   onRetry: () => void;
 }> = ({ peer, stream, state, isSpeaking, onRetry }) => {
   const videoRef = useRef<HTMLVideoElement | null>(null);
+  const audioRef = useRef<HTMLAudioElement | null>(null);
+  const [hasVideoFrame, setHasVideoFrame] = useState(false);
+  const [audioBlocked, setAudioBlocked] = useState(false);
 
   useEffect(() => {
-    const el = videoRef.current;
-    if (!el) return;
-    if (el.srcObject !== (stream ?? null)) {
-      el.srcObject = stream ?? null;
+    const videoEl = videoRef.current;
+    if (videoEl) {
+      if (videoEl.srcObject !== (stream ?? null)) {
+        videoEl.srcObject = stream ?? null;
+      }
+      if (stream) {
+        const p = videoEl.play?.();
+        if (p && typeof p.catch === "function") void p.catch(() => {});
+      }
     }
-    if (stream) {
-      const p = el.play?.();
-      if (p && typeof p.catch === "function") void p.catch(() => {});
+
+    const audioEl = audioRef.current;
+    if (audioEl) {
+      if (audioEl.srcObject !== (stream ?? null)) {
+        audioEl.srcObject = stream ?? null;
+      }
+      if (stream) {
+        const p = audioEl.play?.();
+        if (p && typeof p.then === "function") {
+          p.then(() => setAudioBlocked(false)).catch(() => setAudioBlocked(true));
+        }
+      }
     }
   }, [stream]);
 
+  const handleUnlockAudio = () => {
+    const audioEl = audioRef.current;
+    const videoEl = videoRef.current;
+    const p1 = audioEl?.play?.();
+    if (p1 && typeof p1.then === "function") {
+      p1.then(() => setAudioBlocked(false)).catch(() => {});
+    } else {
+      setAudioBlocked(false);
+    }
+    const p2 = videoEl?.play?.();
+    if (p2 && typeof p2.catch === "function") void p2.catch(() => {});
+  };
+
   const hasVideoTrack = Boolean(stream && stream.getVideoTracks().some((t) => t.readyState === "live"));
+  const showRemoteVideo = hasVideoTrack && (state === "connected" || hasVideoFrame);
 
   return (
     <div
@@ -70,14 +101,21 @@ const RemoteVideoTile: React.FC<{
           : "border-slate-800"
       }`}
     >
+      {/* Dedicated audio element (never display:none) so remote voice plays even if opponent has no webcam */}
+      <audio ref={audioRef} autoPlay playsInline className="sr-only" />
+
+      {/* Video element muted to guarantee smooth autoplay; audio comes from the dedicated <audio> element */}
       <video
         ref={videoRef}
         autoPlay
         playsInline
-        className={`w-full h-full object-cover ${hasVideoTrack ? "block" : "hidden"}`}
+        muted
+        onLoadedData={() => setHasVideoFrame(true)}
+        onPlaying={() => setHasVideoFrame(true)}
+        className={`w-full h-full object-cover ${showRemoteVideo ? "block" : "hidden"}`}
       />
 
-      {!hasVideoTrack && (
+      {!showRemoteVideo && (
         <div className="flex flex-col items-center justify-center gap-2 p-4 text-center">
           <div className="w-12 h-12 rounded-full bg-slate-800 border border-slate-700 text-slate-300 flex items-center justify-center">
             <User size={22} />
@@ -94,10 +132,22 @@ const RemoteVideoTile: React.FC<{
             </button>
           ) : (
             <p className="text-[11px] text-slate-400">
-              {state === "connected" ? "Đang tắt camera" : "Đang kết nối camera đối thủ..."}
+              {state === "connected" ? "Đối thủ đang tắt camera" : "Đang kết nối camera đối thủ..."}
             </p>
           )}
         </div>
+      )}
+
+      {/* Autoplay unlock button if Chrome/Edge blocked remote audio */}
+      {audioBlocked && state === "connected" && (
+        <button
+          type="button"
+          onClick={handleUnlockAudio}
+          className="absolute bottom-2.5 right-2.5 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-amber-500 hover:bg-amber-400 text-slate-950 text-[11px] font-bold shadow cursor-pointer"
+        >
+          <Volume2 size={12} />
+          <span>Bật tiếng đối thủ</span>
+        </button>
       )}
 
       {/* Top-left participant & side badge */}
