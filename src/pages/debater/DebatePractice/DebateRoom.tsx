@@ -767,6 +767,7 @@ const DebateRoom: React.FC = () => {
     current: number;
     missing: number;
   } | null>(null);
+  const [insufficientPassesBlocked, setInsufficientPassesBlocked] = useState(false);
   const { balance: liveWalletBalance } = useCredit();
   const [roomWalletBalance, setRoomWalletBalance] = useState<number | null>(liveWalletBalance);
 
@@ -1286,8 +1287,23 @@ const DebateRoom: React.FC = () => {
           startRequestedSessionRef.current = numId;
           debateApi.startDebateSession(numId).catch((startErr) => {
             console.error("Error starting AI debate session:", startErr);
+            const errObj = startErr as {
+              code?: string;
+              message?: string;
+              response?: { data?: { code?: string; message?: string } };
+            };
+            const errCode = errObj?.code || errObj?.response?.data?.code;
+            const errMsg = getDebateErrorMessage(startErr, "Không thể bắt đầu phiên tranh biện.");
+            if (
+              errCode === "INSUFFICIENT_DEBATE_PASSES" ||
+              /hết lượt|insufficient.*pass|debate pass/i.test(errMsg)
+            ) {
+              setIsRecording(false);
+              clearActiveDebateSession(String(numId));
+              setInsufficientPassesBlocked(true);
+            }
             setRoomFeedback({
-              text: getDebateErrorMessage(startErr, "Không thể bắt đầu phiên tranh biện."),
+              text: errMsg,
               type: "error",
             });
           });
@@ -4589,6 +4605,46 @@ const DebateRoom: React.FC = () => {
                   )}
                 </button>
               )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Blocking Modal when user has 0 AI Debate passes */}
+      {insufficientPassesBlocked && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          data-testid="insufficient-passes-modal"
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-xs"
+        >
+          <div className="bg-white dark:bg-[#12231C] w-full max-w-md rounded-3xl border border-slate-200 dark:border-slate-700 shadow-2xl p-6 text-center space-y-4">
+            <div className="w-12 h-12 mx-auto rounded-2xl bg-amber-50 dark:bg-amber-950/60 text-amber-600 flex items-center justify-center">
+              <ShieldAlert size={24} />
+            </div>
+            <div className="space-y-1.5">
+              <h3 className="text-lg font-bold text-slate-900 dark:text-slate-100">
+                Bạn đã hết lượt AI Debate
+              </h3>
+              <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-400">
+                Tài khoản của bạn hiện còn <strong>0 lượt AI Debate</strong> nên không thể bắt đầu phiên tranh biện này.
+              </p>
+            </div>
+            <div className="flex items-center gap-2.5 pt-2">
+              <button
+                type="button"
+                onClick={() => navigate("/debater/debate")}
+                className="flex-1 py-2.5 rounded-full border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 font-semibold text-xs sm:text-sm transition-colors cursor-pointer"
+              >
+                Quay lại
+              </button>
+              <button
+                type="button"
+                onClick={() => navigate("/debater/payments?tab=debater")}
+                className="flex-1 py-2.5 rounded-full bg-[#172554] hover:bg-indigo-700 text-white font-semibold text-xs sm:text-sm transition-colors shadow-sm cursor-pointer"
+              >
+                Mua lượt AI Debate
+              </button>
             </div>
           </div>
         </div>

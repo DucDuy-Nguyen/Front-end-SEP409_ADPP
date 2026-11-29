@@ -16,7 +16,9 @@ const TopicDetail: React.FC = () => {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const location = useLocation();
-  const { setBalance, refreshEntitlements } = useCredit();
+  const { debatePasses, setBalance, refreshEntitlements } = useCredit();
+  const remainingPasses = debatePasses?.totalRemainingPasses ?? null;
+  const outOfPasses = remainingPasses !== null && remainingPasses <= 0;
 
   const [topic, setTopic] = useState<Topic | null>(
     (location.state as { topic?: Topic })?.topic || null
@@ -84,6 +86,10 @@ const TopicDetail: React.FC = () => {
   // Always a new Backend session: continuing an unfinished one is the user's choice, through the banner below.
   const handleStartDebate = async () => {
     if (submitting) return;
+    if (outOfPasses) {
+      setApiError("Bạn đã hết lượt AI Debate. Vui lòng mua thêm gói hoặc lượt.");
+      return;
+    }
     setSubmitting(true);
     setApiError(null);
 
@@ -361,9 +367,29 @@ const TopicDetail: React.FC = () => {
             </p>
             <p className="flex items-center justify-between text-xs">
               <span>Chi phí phiên luyện tập</span>
-              <span className="font-semibold text-indigo-600 dark:text-cyan-400">1 lượt AI Debate</span>
+              <span className="font-semibold text-indigo-600 dark:text-cyan-400">
+                1 lượt AI Debate{remainingPasses !== null ? ` • Còn ${remainingPasses} lượt` : ""}
+              </span>
             </p>
           </div>
+
+          {outOfPasses && (
+            <div
+              role="alert"
+              data-testid="topic-out-of-passes"
+              className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs text-amber-900 dark:border-amber-800/60 dark:bg-amber-950/40 dark:text-amber-200"
+            >
+              <span className="font-medium">
+                Bạn đã hết lượt AI Debate. Vui lòng mua thêm gói hoặc lượt.
+              </span>
+              <Link
+                to="/debater/payments?tab=debater"
+                className="rounded-full bg-[#172554] px-3 py-1 text-[11px] font-semibold text-white hover:bg-indigo-700"
+              >
+                Mua gói / lượt
+              </Link>
+            </div>
+          )}
 
           <div className="mt-auto space-y-(--s-3)">
             {apiError && (
@@ -379,7 +405,7 @@ const TopicDetail: React.FC = () => {
             <button
               type="button"
               onClick={handleStartDebate}
-              disabled={submitting}
+              disabled={submitting || outOfPasses}
               className="inline-flex h-12 w-full cursor-pointer items-center justify-center gap-(--s-2) rounded-ap-pill bg-accent px-(--s-6) text-(length:--text-body) font-medium text-accent-contrast transition-[background-color,transform] duration-(--t-fast) ease-ap hover:bg-accent-hover active:scale-[0.97] motion-reduce:active:scale-100 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-accent/40 disabled:cursor-not-allowed disabled:opacity-60"
             >
               {submitting ? <Loader2 size={18} className="animate-spin" aria-hidden="true" /> : <Play size={16} className="fill-current" aria-hidden="true" />}
