@@ -132,7 +132,13 @@ const RemoteVideoTile: React.FC<{
             </button>
           ) : (
             <p className="text-[11px] text-slate-400">
-              {state === "connected" ? "Đối thủ đang tắt camera" : "Đang kết nối camera đối thủ..."}
+              {state === "connected"
+                ? peer.isOpponent
+                  ? "Đối thủ đang tắt camera"
+                  : "Đồng đội đang tắt camera"
+                : peer.isOpponent
+                ? "Đang kết nối camera đối thủ..."
+                : "Đang kết nối camera đồng đội..."}
             </p>
           )}
         </div>
@@ -146,12 +152,12 @@ const RemoteVideoTile: React.FC<{
           className="absolute bottom-2.5 right-2.5 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-amber-500 hover:bg-amber-400 text-slate-950 text-[11px] font-bold shadow cursor-pointer"
         >
           <Volume2 size={12} />
-          <span>Bật tiếng đối thủ</span>
+          <span>{peer.isOpponent ? "Bật tiếng đối thủ" : "Bật tiếng đồng đội"}</span>
         </button>
       )}
 
       {/* Top-left participant & side badge */}
-      <div className="absolute top-2.5 left-2.5 flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-slate-900/80 backdrop-blur-xs text-[11px] font-semibold text-white border border-white/10 max-w-[75%]">
+      <div className="absolute top-2.5 left-2.5 flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-slate-900/80 backdrop-blur-xs text-[11px] font-semibold text-white border border-white/10 max-w-[78%]">
         <span
           className={`w-2 h-2 rounded-full shrink-0 ${
             isSpeaking
@@ -162,6 +168,11 @@ const RemoteVideoTile: React.FC<{
           }`}
         />
         <span className="truncate">{peer.name}</span>
+        {!peer.isOpponent && (
+          <span className="px-1.5 py-0.2 rounded bg-emerald-500/20 text-emerald-300 text-[9px] font-bold shrink-0">
+            Đồng đội
+          </span>
+        )}
         <span className="text-[10px] text-slate-300 shrink-0">· {peer.sideLabel}</span>
       </div>
 
@@ -225,6 +236,8 @@ const P2pCameraPanel: React.FC<P2pCameraPanelProps> = ({
   );
   const showLocalMirror = !showRecordingVideo && hasLiveLocalStream;
   const effectiveMicOn = micEnabled && !isMicLockedByTurn;
+  const opponents = peers.filter((p) => p.isOpponent);
+  const teammates = peers.filter((p) => !p.isOpponent);
 
   return (
     <aside
@@ -292,21 +305,21 @@ const P2pCameraPanel: React.FC<P2pCameraPanelProps> = ({
         </div>
       </div>
 
-      {/* EQUAL 50/50 SPLIT: Top = Opponent(s), Bottom = You */}
+      {/* EQUAL 50/50 SPLIT: Top = Opponents (1 in 1v1, 2 side-by-side in 2v2), Bottom = Your Team (You + Teammate in 2v2) */}
       <div className="flex-1 min-h-[380px] lg:min-h-0 grid grid-rows-2 gap-2.5">
-        {/* TOP HALF (50%): Opponent / Other Human Participants */}
+        {/* TOP HALF (50%): Opponents */}
         <div
           className={`min-h-0 h-full ${
-            peers.length > 1 ? "grid grid-cols-2 gap-2" : "flex"
+            opponents.length > 1 ? "grid grid-cols-2 gap-2" : "flex"
           }`}
         >
-          {peers.length === 0 ? (
+          {opponents.length === 0 ? (
             <div className="w-full h-full min-h-0 rounded-2xl bg-slate-950 border border-slate-800 flex flex-col items-center justify-center gap-2 p-4 text-center">
               <User size={24} className="text-slate-500" />
               <p className="text-xs font-semibold text-slate-300">Đang chờ đối thủ vào phòng...</p>
             </div>
           ) : (
-            peers.map((peer) => (
+            opponents.map((peer) => (
               <RemoteVideoTile
                 key={peer.userId}
                 peer={peer}
@@ -319,7 +332,12 @@ const P2pCameraPanel: React.FC<P2pCameraPanelProps> = ({
           )}
         </div>
 
-        {/* BOTTOM HALF (50%): My Camera (Local Stream + Recording YuNet Overlay) */}
+        {/* BOTTOM HALF (50%): My Camera (+ Teammate side-by-side in 2v2) */}
+        <div
+          className={`min-h-0 h-full ${
+            teammates.length > 0 ? "grid grid-cols-2 gap-2" : "flex"
+          }`}
+        >
         <div
           data-testid="p2p-local-camera"
           className={`relative w-full h-full min-h-0 rounded-2xl overflow-hidden bg-slate-950 border transition-all flex items-center justify-center ${
@@ -410,6 +428,19 @@ const P2pCameraPanel: React.FC<P2pCameraPanelProps> = ({
             </div>
           ) : null
         )}
+        </div>
+
+        {/* Teammate camera tile(s) beside you in 2v2 */}
+        {teammates.map((peer) => (
+          <RemoteVideoTile
+            key={peer.userId}
+            peer={peer}
+            stream={remoteStreams[peer.userId]}
+            state={peerStates[peer.userId]}
+            isSpeaking={remoteSpeakingUserId === peer.userId}
+            onRetry={() => onRetryPeer(peer.userId)}
+          />
+        ))}
         </div>
       </div>
 
