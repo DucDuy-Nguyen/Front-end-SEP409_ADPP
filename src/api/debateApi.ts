@@ -159,6 +159,12 @@ const debateApi = {
   ): Promise<ApiResponse<DebateSessionResponse>> =>
     axiosClient.post(`/debate/${sessionId}/leave`, undefined, { timeout: 5000 }),
 
+  kickParticipant: (
+    sessionId: number | string,
+    payload: { targetUserId: number; reason: string }
+  ): Promise<ApiResponse<DebateSessionResponse>> =>
+    axiosClient.post(`/debate/${sessionId}/kick`, payload),
+
   /**
    * GET /api/Debate/{sessionId} [Authorized]
    * Retrieves debate session details, participants and turns.

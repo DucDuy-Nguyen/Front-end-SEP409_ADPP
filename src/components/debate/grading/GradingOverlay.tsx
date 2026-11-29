@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { Loader2 } from "lucide-react";
+import { ArrowLeft, Loader2 } from "lucide-react";
 
 /** After this long without a result we tell the user that grading can take a while. */
 export const GRADING_SLOW_HINT_AFTER_MS = 15_000;
@@ -7,10 +7,13 @@ export const GRADING_SLOW_HINT_AFTER_MS = 15_000;
 export interface GradingOverlayProps {
   /** What is running now, e.g. "Đang tổng hợp kết quả...". */
   message: string;
+  /** Optional handler for returning to the debate room / previous page while grading runs in the background. */
+  onBack?: () => void;
+  backLabel?: string;
 }
 
 /** Full-screen "grading in progress" overlay shown while the final evaluation requests run. */
-const GradingOverlay: React.FC<GradingOverlayProps> = ({ message }) => {
+const GradingOverlay: React.FC<GradingOverlayProps> = ({ message, onBack, backLabel = "Quay lại" }) => {
   const [showSlowHint, setShowSlowHint] = useState(false);
 
   useEffect(() => {
@@ -42,6 +45,19 @@ const GradingOverlay: React.FC<GradingOverlayProps> = ({ message }) => {
           <p data-testid="grading-slow-hint" className="text-xs text-slate-500 dark:text-[#94A3B8]">
             Quá trình chấm có thể mất đến 1 phút. Bạn có thể đóng trang, kết quả vẫn được lưu.
           </p>
+        )}
+        {onBack && (
+          <div className="pt-2">
+            <button
+              type="button"
+              data-testid="grading-overlay-back-btn"
+              onClick={onBack}
+              className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 hover:bg-slate-100 dark:bg-slate-800/80 dark:hover:bg-slate-800 px-4 py-2 text-xs font-semibold text-slate-700 dark:text-slate-200 transition-colors cursor-pointer"
+            >
+              <ArrowLeft size={14} />
+              <span>{backLabel}</span>
+            </button>
+          </div>
         )}
       </div>
     </div>

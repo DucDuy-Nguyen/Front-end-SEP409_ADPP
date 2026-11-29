@@ -222,8 +222,8 @@ const DebateChat: React.FC<DebateChatProps> = ({
           </React.Fragment>
         ))}
 
-        {/* System Timeout Notice for this Round */}
-        {isRoundTimedOut && (
+        {/* System Timeout Notice for this Round (only at end of round in AI mode, never mid-round after P2P turn switches) */}
+        {isRoundTimedOut && (!isP2pOr2v2 || (isTurnExpired && roundNum === currentRound)) && (
           <div
             data-testid={`round-${roundNum}-timeout-notice`}
             className="mx-auto max-w-xl rounded-2xl bg-rose-50/90 dark:bg-rose-950/35 border border-rose-200/90 dark:border-rose-800/60 px-4 py-3 text-xs sm:text-sm text-rose-800 dark:text-rose-200 shadow-2xs animate-fade-in"

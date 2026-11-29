@@ -18,11 +18,28 @@ export interface UserLeftEvent {
   timestamp?: string;
 }
 
+export interface ParticipantKickedEvent {
+  sessionId: number;
+  targetUserId: number;
+  targetFullName: string;
+  hostUserId: number;
+  hostFullName: string;
+  reason: string;
+  timestamp?: string;
+}
+
 export interface SpeakingStatusEvent {
   sessionId: number;
   userId: number;
   fullName: string;
   isSpeaking: boolean;
+}
+
+export interface TypingStatusEvent {
+  sessionId: number;
+  userId: number;
+  fullName: string;
+  isTyping: boolean;
 }
 
 export interface LiveTranscriptEvent {
@@ -116,7 +133,9 @@ export type { RoundStartedEvent } from "../types/debate.types";
 export interface DebateHubCallbacks {
   onUserJoined?: (data: UserJoinedEvent) => void;
   onUserLeft?: (data: UserLeftEvent) => void;
+  onParticipantKicked?: (data: ParticipantKickedEvent) => void;
   onSpeakingStatusChanged?: (data: SpeakingStatusEvent) => void;
+  onTypingStatusChanged?: (data: TypingStatusEvent) => void;
   onLiveTranscriptUpdated?: (data: LiveTranscriptEvent) => void;
   onArgumentSubmitted?: (data: ArgumentSubmittedEvent) => void;
   onSessionStarted?: (data: unknown) => void;
@@ -239,6 +258,16 @@ export class DebateHubService {
         await this.connection.invoke("SendSpeakingStatus", this.currentSessionId, isSpeaking);
       } catch (err) {
         console.warn("Failed to send speaking status via SignalR", err);
+      }
+    }
+  }
+
+  public async sendTypingStatus(isTyping: boolean): Promise<void> {
+    if (this.connection && this.connection.state === signalR.HubConnectionState.Connected && this.currentSessionId) {
+      try {
+        await this.connection.invoke("SendTypingStatus", this.currentSessionId, isTyping);
+      } catch (err) {
+        console.warn("Failed to send typing status via SignalR", err);
       }
     }
   }
@@ -387,8 +416,16 @@ export class DebateHubService {
       this.callbacks.onUserLeft?.(data);
     });
 
+    conn.on("ParticipantKicked", (data: ParticipantKickedEvent) => {
+      this.callbacks.onParticipantKicked?.(data);
+    });
+
     conn.on("UserSpeakingStatusChanged", (data: SpeakingStatusEvent) => {
       this.callbacks.onSpeakingStatusChanged?.(data);
+    });
+
+    conn.on("UserTypingStatusChanged", (data: TypingStatusEvent) => {
+      this.callbacks.onTypingStatusChanged?.(data);
     });
 
     conn.on("LiveTranscriptUpdated", (data: LiveTranscriptEvent) => {

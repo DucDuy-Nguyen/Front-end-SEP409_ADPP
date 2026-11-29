@@ -13,8 +13,8 @@ export const DIFFICULTY_STORAGE_PREFIX = "adpp_difficulty_";
 export const DRAFT_ARGUMENT_PREFIX = "adpp_draft_argument_";
 export const AI_HINT_STORAGE_PREFIX = "adpp_ai_hint_";
 
-/** Off until the Backend has POST /debate/{id}/leave: see .env.example. */
-export const isDebateLeaveEnabled = (): boolean => import.meta.env.VITE_DEBATE_LEAVE_ENABLED === "true";
+/** Enabled by default since Backend supports POST /debate/{id}/leave; set VITE_DEBATE_LEAVE_ENABLED=false to disable. */
+export const isDebateLeaveEnabled = (): boolean => import.meta.env.VITE_DEBATE_LEAVE_ENABLED !== "false";
 
 /** Everything saved for one room, so entering it again starts clean. A reload does not come through here. */
 export const clearDebateRoomStorage = (roomId: string): void => {

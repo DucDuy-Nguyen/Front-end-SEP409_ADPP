@@ -174,6 +174,11 @@ export interface RespondSwapSideRequest {
   accept: boolean;
 }
 
+export interface KickParticipantRequest {
+  targetUserId: number;
+  reason: string;
+}
+
 export interface SideSwapRequestResponse {
   sessionId: number;
   requesterUserId: number;
