@@ -53,13 +53,25 @@ export const clearActiveDebateSession = (sessionId?: string) => {
   }
 };
 
+/** Where to go after leaving, instead of the requested destination. */
+export interface LeaveRedirect {
+  to: string;
+  state?: unknown;
+}
+
 export interface UseDebateNavigationGuardOptions {
   /** Whether the debate is actively in progress and navigation should be protected */
   when: boolean;
   /** Default path to navigate to when user clicks the in-room Exit/Back button */
   defaultExitPath?: string;
-  /** Optional lifecycle callback executed once when the user confirms leaving */
-  onBeforeLeave?: () => Promise<void> | void;
+  /**
+   * Optional lifecycle callback executed once when the user confirms leaving.
+   * Returning a redirect sends the user there (with its state) instead of where they were going;
+   * returning false keeps the user here (the leave failed).
+   */
+  onBeforeLeave?: () => Promise<LeaveRedirect | false | void> | LeaveRedirect | false | void;
+  /** Text for the browser's refresh / tab-close warning (most browsers show their own wording). */
+  beforeUnloadMessage?: string;
 }
 
 export interface UseDebateNavigationGuardResult {
@@ -81,7 +93,10 @@ export function useDebateNavigationGuard({
   when,
   defaultExitPath = "/debater/dashboard",
   onBeforeLeave,
+  beforeUnloadMessage = "",
 }: UseDebateNavigationGuardOptions): UseDebateNavigationGuardResult {
+  const beforeUnloadMessageRef = useRef(beforeUnloadMessage);
+  beforeUnloadMessageRef.current = beforeUnloadMessage;
   const location = useLocation();
   const navigate = useNavigate();
   const navigationContext = useContext(UNSAFE_NavigationContext);
@@ -233,8 +248,8 @@ export function useDebateNavigationGuard({
         return;
       }
       event.preventDefault();
-      event.returnValue = "";
-      return "";
+      event.returnValue = beforeUnloadMessageRef.current;
+      return beforeUnloadMessageRef.current;
     };
 
     window.addEventListener("beforeunload", handleBeforeUnload);
@@ -270,11 +285,21 @@ export function useDebateNavigationGuard({
     isLeavingRef.current = true;
     setIsLeaving(true);
 
+    let redirect: LeaveRedirect | false | void = undefined;
     try {
       if (onBeforeLeaveRef.current) {
-        await onBeforeLeaveRef.current();
+        redirect = await onBeforeLeaveRef.current();
       }
     } finally {
+      if (redirect === false) {
+        // Stay: the guard keeps protecting the room
+        isLeavingRef.current = false;
+        setIsLeaving(false);
+        setIsConfirmOpen(false);
+        pendingActionRef.current = null;
+        // eslint-disable-next-line no-unsafe-finally
+        return;
+      }
       isConfirmedLeaveRef.current = true;
       isLeavingRef.current = false;
       setIsLeaving(false);
@@ -283,7 +308,9 @@ export function useDebateNavigationGuard({
       const action = pendingActionRef.current;
       pendingActionRef.current = null;
 
-      if (action) {
+      if (redirect) {
+        navigate(redirect.to, { state: redirect.state });
+      } else if (action) {
         action();
       } else {
         navigate(defaultExitPathRef.current);

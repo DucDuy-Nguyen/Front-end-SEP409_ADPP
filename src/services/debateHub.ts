@@ -97,6 +97,24 @@ export interface TeamCallSignalResult {
 
 export type { RoundStartedEvent } from "../types/debate.types";
 
+export type RoomVideoSignalType = "request" | "offer" | "answer" | "ice" | "hangup";
+
+/** A room video signal (one-way camera from a debater to one viewer). */
+export interface RoomVideoSignalEvent {
+  sessionId: number;
+  fromUserId: number;
+  fromName?: string;
+  fromIsDebater?: boolean;
+  type: RoomVideoSignalType;
+  payload: string;
+}
+
+/** Answer of the RoomVideoSignal hub method. `code`: NOT_PARTICIPANT (not in the room yet), SEND_FAILED, ... */
+export interface RoomVideoSignalResult {
+  ok: boolean;
+  code: string | null;
+}
+
 export interface DebateHubCallbacks {
   onUserJoined?: (data: UserJoinedEvent) => void;
   onUserLeft?: (data: UserLeftEvent) => void;
@@ -106,8 +124,11 @@ export interface DebateHubCallbacks {
   onSessionStarted?: (data: unknown) => void;
   onRoundStarted?: (data: RoundStartedEvent) => void;
   onSessionStatusChanged?: (data: SessionStatusEvent) => void;
+  /** JoinRoom was refused (e.g. HubException "Trận đấu đã kết thúc..." for a finished competition match). */
+  onJoinFailed?: (error: unknown) => void;
   onTeamCallSignal?: (data: TeamCallSignalEvent) => void;
   onTeamCallEnded?: (data: TeamCallEndedEvent) => void;
+  onRoomVideoSignal?: (data: RoomVideoSignalEvent) => void;
   onReconnecting?: () => void;
   onReconnected?: () => void;
 }
@@ -194,6 +215,7 @@ export class DebateHubService {
           await conn.invoke("JoinRoom", this.currentSessionId);
         } catch (e) {
           console.error("Failed to rejoin debate room on reconnect", e);
+          this.callbacks.onJoinFailed?.(e);
         }
         this.callbacks.onReconnected?.();
       }
@@ -204,7 +226,12 @@ export class DebateHubService {
     try {
       await startOp;
       if (this.connection === conn && conn.state === signalR.HubConnectionState.Connected) {
-        await conn.invoke("JoinRoom", sessionId);
+        try {
+          await conn.invoke("JoinRoom", sessionId);
+        } catch (joinErr: unknown) {
+          this.callbacks.onJoinFailed?.(joinErr);
+          throw joinErr;
+        }
       }
     } catch (err: unknown) {
       console.warn("SignalR connection failed, falling back to REST/polling:", err);
@@ -240,6 +267,30 @@ export class DebateHubService {
       return result ?? { ok: true, code: null };
     } catch (err) {
       console.warn("Failed to send a team call signal via SignalR", err);
+      return { ok: false, code: "SEND_FAILED" };
+    }
+  }
+
+  /** Sends a room video signal to one user; never throws (a lost connection answers `SEND_FAILED`). */
+  public async sendRoomVideoSignal(
+    toUserId: number,
+    type: RoomVideoSignalType,
+    payload: string
+  ): Promise<RoomVideoSignalResult> {
+    if (!this.connection || this.connection.state !== signalR.HubConnectionState.Connected || !this.currentSessionId) {
+      return { ok: false, code: "SEND_FAILED" };
+    }
+    try {
+      const result = await this.connection.invoke<RoomVideoSignalResult | undefined>(
+        "RoomVideoSignal",
+        this.currentSessionId,
+        toUserId,
+        type,
+        payload
+      );
+      return result ?? { ok: true, code: null };
+    } catch (err) {
+      console.warn("Failed to send a room video signal via SignalR", err);
       return { ok: false, code: "SEND_FAILED" };
     }
   }
@@ -358,6 +409,10 @@ export class DebateHubService {
 
     conn.on("TeamCallEnded", (data: TeamCallEndedEvent) => {
       this.callbacks.onTeamCallEnded?.(data);
+    });
+
+    conn.on("RoomVideoSignal", (data: RoomVideoSignalEvent) => {
+      this.callbacks.onRoomVideoSignal?.(data);
     });
 
     const onBalanceUpdate = (data: unknown) => {

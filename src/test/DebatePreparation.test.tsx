@@ -194,13 +194,14 @@ describe("the preparation before Round 1 and the round announcements", () => {
     await renderRoom("CON"); // the learner is CON: the AI (PRO) would open Round 1
 
     expect(screen.getByTestId("preparation-panel")).toBeInTheDocument();
-    expect(screen.getByText("Thời gian chuẩn bị")).toBeInTheDocument();
+    expect(screen.getByTestId("round-clock-label")).toHaveTextContent("Chuẩn bị · CON");
     expect(screen.getByTestId("preparation-countdown")).toHaveTextContent("01:00");
     expect(screen.getByTestId("preparation-motion")).toHaveTextContent("Mạng xã hội có hại hơn lợi?");
     expect(screen.getByTestId("preparation-side")).toHaveTextContent("Phản đối (CON)");
     expect(screen.getByText("Vòng 1 – Mở đầu sắp bắt đầu")).toBeInTheDocument();
     expect(screen.getByTestId("round-label")).toHaveTextContent("Vòng 1/3 · Mở đầu");
-    expect(screen.getByTestId("round-status-text")).toHaveTextContent("Thời gian chuẩn bị");
+    // Nobody has spoken yet: the learner prepares their first speech
+    expect(screen.getByTestId("round-status-text")).toHaveTextContent("Bạn có 1 phút chuẩn bị trước lượt nói");
 
     expect(screen.getByLabelText("Lập luận của bạn")).toBeDisabled();
     expect(screen.getByLabelText("Gửi lập luận")).toBeDisabled();

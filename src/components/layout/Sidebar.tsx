@@ -7,6 +7,7 @@ import {
 } from "../../hooks/useDebateNavigationGuard";
 import AppLogo from "../common/AppLogo";
 import { ROLES } from "../../utils/constants";
+import organizerApi from "../../api/organizerApi";
 import {
   LayoutDashboard,
   BookOpen,
@@ -23,6 +24,8 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   Database,
+  Gavel,
+  Radio,
   LucideIcon,
 } from "lucide-react";
 
@@ -53,6 +56,30 @@ const Sidebar: React.FC<SidebarProps> = ({
   const { user, role } = useAuth();
   const location = useLocation();
   const [activeDebateVersion, setActiveDebateVersion] = useState(0);
+  // A debater sees the organizer links once they own or judge a competition
+  const isDebater = role !== ROLES.ADMIN && role !== ROLES.ORGANIZER;
+  const [organizesSomething, setOrganizesSomething] = useState(false);
+
+  useEffect(() => {
+    if (!user || !isDebater) return;
+    let cancelled = false;
+    organizerApi
+      .getMyCompetitions()
+      .then((res) => {
+        if (!cancelled) setOrganizesSomething(Boolean(res?.success && Array.isArray(res.data) && res.data.length > 0));
+      })
+      .catch(() => {
+        if (!cancelled) setOrganizesSomething(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [user, isDebater]);
+  const organizerItems: NavItem[] = [
+    { label: "Giải đấu của tôi", path: "/organizer/competitions", icon: Trophy },
+    { label: "Phiên thi đấu", path: "/organizer/sessions", icon: Radio },
+    { label: "Hàng chờ chấm", path: "/organizer/judging", icon: Gavel },
+  ];
 
   useEffect(() => {
     const onActiveDebateChanged = () => setActiveDebateVersion((v) => v + 1);
@@ -105,14 +132,8 @@ const Sidebar: React.FC<SidebarProps> = ({
     if (role === ROLES.ORGANIZER) {
       return [
         {
-          title: "GIẢNG DẠY & HUẤN LUYỆN",
-          items: [
-            { label: "Bảng điều khiển", path: "/organizer/dashboard", icon: LayoutDashboard },
-            { label: "Quản lý chủ đề", path: "/organizer/topics", icon: BookOpen },
-            { label: "Kho tri thức & Dẫn chứng", path: "/organizer/knowledge-base", icon: Database },
-            { label: "Sự kiện & Hội thảo", path: "/organizer/events", icon: Calendar },
-            { label: "Cuộc thi & Giải đấu", path: "/organizer/competitions", icon: Trophy },
-          ],
+          title: "BAN TỔ CHỨC",
+          items: [{ label: "Tổng quan", path: "/organizer/dashboard", icon: LayoutDashboard }, ...organizerItems],
         },
       ];
     }
@@ -139,6 +160,7 @@ const Sidebar: React.FC<SidebarProps> = ({
           { label: "Cài đặt & Tùy chọn", path: "/debater/settings", icon: Settings },
         ],
       },
+      ...(organizesSomething ? [{ title: "BAN TỔ CHỨC", items: organizerItems }] : []),
     ];
   };
 

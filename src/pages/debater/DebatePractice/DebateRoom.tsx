@@ -56,6 +56,10 @@ import RoomLoadingPanel from "../../../components/debate/room/RoomLoadingPanel";
 import { useSharedDeviceStream } from "./useSharedDeviceStream";
 import { isTeamDebateSession, roomSeatCount } from "../../../utils/debateRoomMode";
 import RoundStatusBar from "../../../components/debate/room/RoundStatusBar";
+import CompetitionReadyPanel from "../../../components/competition/room/CompetitionReadyPanel";
+import RoomVideoGrid, { type RoomVideoTile } from "../../../components/debate/room/RoomVideoGrid";
+import { useRoomVideo } from "../../../hooks/useRoomVideo";
+import type { CompetitionMatchContext } from "../../../types";
 import TeamCallPanel from "../../../components/debate/room/TeamCallPanel";
 import DebateNotesPanel from "../../../components/debate/room/DebateNotesPanel";
 import TaskGuidePanel from "../../../components/debate/room/TaskGuidePanel";
@@ -120,8 +124,26 @@ import {
 } from "../../../types";
 import type { CreateTurnRequest, TurnResponse } from "../../../types";
 import { getErrorMessage } from "../../../utils/debateScoring";
+import { parseApiDate } from "../../../utils/formatDate";
+import { OPPONENT_PREPARING_TEXT } from "../../../components/debate/room/RoundStatusBar";
 import { recordAiArgument } from "../../../utils/recordAiArgument";
-import { getDebateErrorMessage, isPreparationInProgressError, PREPARATION_IN_PROGRESS_MESSAGE } from "../../../utils/debateErrors";
+import {
+  getCompetitionMatchEnded,
+  getDebateErrorMessage,
+  isCompetitionMatchEndedHubError,
+  isPreparationInProgressError,
+  PREPARATION_IN_PROGRESS_MESSAGE,
+  type CompetitionMatchEndedInfo,
+} from "../../../utils/debateErrors";
+import CompetitionMatchEnded, { MY_COMPETITIONS_PATH } from "../../../components/competition/common/CompetitionMatchEnded";
+import { useMyMatchEvents } from "../../../hooks/useCompetitionStarted";
+import AppToast from "../../../components/common/AppToast";
+import {
+  TurnRecorder,
+  findMyLatestArgumentId,
+  uploadTurnRecording,
+  type FinishedRecording,
+} from "../../../services/turnRecording";
 import {
   getAiTurnsAfterLearnerTurn,
   getAiTurnsFromBackendState,
@@ -282,6 +304,15 @@ const removeStoredValue = (key: string) => {
     // Ignore storage errors
   }
 };
+
+const sideLabelOf = (side: unknown): "PRO" | "CON" | null =>
+  side === 1 || String(side) === "PRO" ? "PRO" : side === 2 || String(side) === "CON" ? "CON" : null;
+
+export const COMPETITION_LEAVE_WARNING = "Rời trận lúc này bạn sẽ bị xử thua và không được đấu lại.";
+export const COMPETITION_LEFT_MESSAGE = "Bạn đã rời trận đấu khi đang thi đấu nên bị xử thua.";
+const COMPETITION_DISCONNECT_WARNING = "Trận đấu đang diễn ra. Mất kết nối quá 15 giây bạn sẽ bị xử thua.";
+export const OPPONENT_LEFT_NOTICE = "Đối thủ đã rời trận, bạn thắng";
+const TEAMMATE_LEFT_NOTICE = "Đội bạn đã rời trận và bị xử thua";
 
 const DebateRoom: React.FC = () => {
   const { sessionId = "demo-session" } = useParams<{ sessionId: string }>();
@@ -727,6 +758,14 @@ const DebateRoom: React.FC = () => {
   const openingRequestedRef = useRef<string | null>(null);
   const unmountedRef = useRef(false);
   const clearedOnLeaveRef = useRef(false);
+  // A player's competition match is over (409 COMPETITION_MATCH_ENDED, or the other side forfeited):
+  // the room is replaced by the "Trận đấu đã kết thúc" screen (no transcript, no video)
+  const [matchEnded, setMatchEnded] = useState<CompetitionMatchEndedInfo | null>(null);
+  const [matchEndedNotice, setMatchEndedNotice] = useState<string | null>(null);
+  // Competition turns: my own camera/voice recording of each turn, uploaded for the organizer's review
+  const turnRecorderRef = useRef<TurnRecorder | null>(null);
+  const recordedTurnKeyRef = useRef<string | null>(null);
+  const [recordingToast, setRecordingToast] = useState<string | null>(null);
   // Rounds whose argument the Backend already accepted: a retry must never submit them again
   const argumentsSubmittedRoundsRef = useRef<Set<number>>(new Set());
 
@@ -975,6 +1014,12 @@ const DebateRoom: React.FC = () => {
       (sessionDetails.debateType === 4 ||
         (sessionDetails.title && sessionDetails.title.includes("[Giải đấu]")))
     );
+  // A player in a competition match being played: leaving now forfeits it
+  const isCompetitionLive =
+    isBackendSession &&
+    isCompetition &&
+    isParticipant &&
+    (sessionDetails?.status === 2 || String(sessionDetails?.status) === "InProgress");
   const roomMode: DebateRoomMode = isCompetition
     ? "competition"
     : is2v2
@@ -1011,6 +1056,15 @@ const DebateRoom: React.FC = () => {
     mySide === 1 || String(mySide) === "PRO" ? "pro" : mySide === 2 || String(mySide) === "CON" ? "con" : null;
   const debaterSide: BackendDebateSide = backendLearnerSide ?? urlSide;
   const aiSide: BackendDebateSide = debaterSide === "pro" ? "con" : "pro";
+  // Every human turn has its own minute of preparation (an AI turn has none): who prepares now, and is it me?
+  const prepSide: "PRO" | "CON" | null = !isPreparing
+    ? null
+    : isAiSession
+      ? (debaterSide === "pro" ? "PRO" : "CON")
+      : sideLabelOf(sessionDetails?.currentTurn?.side ?? sessionDetails?.currentTurnSide);
+  const myTurnSide: "PRO" | "CON" | null = isAiSession ? (debaterSide === "pro" ? "PRO" : "CON") : sideLabelOf(mySide);
+  const prepIsMine: boolean | null =
+    !isPreparing || userRoleInRoom !== "Debater" || !prepSide || !myTurnSide ? null : prepSide === myTurnSide;
   // Links from the history and result pages have no query string, so the URL's value is kept for them: another
   // difficulty for the same debate would be refused by the opponent service (409). createdAt ties it to this
   // debate, because a numeric id can come back after a Backend DB reset.
@@ -1195,7 +1249,9 @@ const DebateRoom: React.FC = () => {
       : EffectiveDebateCompleted
         ? "Đã hoàn thành 3 vòng tranh biện. Nhấn 'Nộp bài' ở góc trên để xem kết quả."
         : isPreparing
-          ? "Đang trong thời gian chuẩn bị. Vòng 1 sẽ bắt đầu khi hết giờ chuẩn bị."
+          ? prepIsMine === false
+            ? `${OPPONENT_PREPARING_TEXT}. Bạn chưa thể nói lúc này.`
+            : "Đang trong phút chuẩn bị. Bạn được nói khi hết giờ chuẩn bị."
           : opponentInitFailed
             ? "Chưa kết nối được Đối thủ AI. Vui lòng nhấn 'Thử lại' ở thanh thông báo phía trên."
             : opponentError === OPPONENT_SESSION_ID_ERROR
@@ -1236,13 +1292,20 @@ const DebateRoom: React.FC = () => {
       const skipped =
         !data.isPreparing &&
         Boolean(data.serverTime) &&
-        Date.parse(data.preparationEndsAt) > Date.parse(data.serverTime as string);
+        (parseApiDate(data.preparationEndsAt)?.getTime() ?? 0) > (parseApiDate(data.serverTime)?.getTime() ?? Number.POSITIVE_INFINITY);
       roundOneStartIsoRef.current = skipped ? (data.serverTime as string) : data.preparationEndsAt;
     }
   }, []);
 
   // One microphone/camera stream for the whole room: opened on entry, reused by every round, stopped on leaving
-  const devices = useSharedDeviceStream(isBackendSession);
+  // Only debaters open a camera/microphone; spectators and judges never do
+  const isRoomViewer = Boolean(sessionDetails) && userRoleInRoom !== "Debater";
+  const devices = useSharedDeviceStream(isBackendSession && !isRoomViewer && !matchEnded);
+  // Opened while the session was still loading, then it turned out I only watch: give the devices back
+  const releaseViewerDevices = devices.release;
+  useEffect(() => {
+    if (isRoomViewer) releaseViewerDevices();
+  }, [isRoomViewer, releaseViewerDevices]);
   // Read by loadBackendSession (a ref, so the callback and the effects built on it do not change with the devices)
   // The AI speaks first (it is PRO): its opening is written while the room loads, and recorded when the minute ends
   const [openingPrep, setOpeningPrep] = useState<"idle" | "writing" | "ready" | "error">("idle");
@@ -1315,6 +1378,12 @@ const DebateRoom: React.FC = () => {
       }
       return null;
     } catch (e) {
+      const ended = getCompetitionMatchEnded(e);
+      if (ended) {
+        setIsReconnecting(false);
+        setMatchEnded(ended);
+        return null;
+      }
       if (isP2pOr2v2) {
         setIsReconnecting(true);
       } else {
@@ -1549,10 +1618,18 @@ const DebateRoom: React.FC = () => {
     String(sessionDetails?.status) === "Completed" ||
     String(sessionDetails?.status) === "Cancelled";
 
+  // Competition staff (owner/judge, not a player) opened the player room: switch to the watch page.
+  // The leave guard is off first (it would ask to leave and cancel the room), then the effect navigates.
+  const [watchRedirect, setWatchRedirect] = useState(false);
+  useEffect(() => {
+    if (watchRedirect) navigate(`/organizer/sessions/${numSessionId}/watch`, { replace: true });
+  }, [watchRedirect, navigate, numSessionId]);
+
   // Active-debate navigation protection for AI 1v1, P2P 1v1, and P2P 2v2:
   // - Never blocks while waiting for players in the P2P/2v2 lobby
   // - Automatically disabled once the debate is completed, canceled, or terminal
   const isDebateActivelyInProgress =
+    !matchEnded &&
     !isLoadingBackendSession &&
     !EffectiveDebateCompleted &&
     !isTerminalBackendStatus &&
@@ -1570,9 +1647,30 @@ const DebateRoom: React.FC = () => {
   } = useDebateNavigationGuard({
     // Leaving a waiting room cancels it too, once the Backend can: then it needs the same confirmation.
     // Not while the session is loading: it may be a running AI debate, which the user did not choose to cancel.
-    when: isDebateActivelyInProgress || (isDebateLeaveEnabled() && isWaitingInLobby && !isLoadingBackendSession),
+    // Staff of a competition match are not players: they go to the watch page without the leave flow.
+    when:
+      !watchRedirect &&
+      !matchEnded &&
+      (isDebateActivelyInProgress || isCompetitionLive || (isDebateLeaveEnabled() && isWaitingInLobby && !isLoadingBackendSession)),
     defaultExitPath: "/debater/dashboard",
+    beforeUnloadMessage: isCompetitionLive ? COMPETITION_DISCONNECT_WARNING : "",
     onBeforeLeave: async () => {
+      // A player leaving a competition match that is being played forfeits: the server says so, then "Cuộc thi của tôi"
+      if (isCompetitionLive) {
+        let notice: string;
+        try {
+          const res = await debateApi.leaveSession(numSessionId);
+          notice = res?.message || COMPETITION_LEFT_MESSAGE;
+        } catch (err) {
+          // Not left (e.g. the debate just ended): stay in the room and say why
+          setRoomFeedback({ text: getDebateErrorMessage(err, "Không rời trận được. Vui lòng thử lại."), type: "error" });
+          void loadBackendSession(numSessionId);
+          return false;
+        }
+        clearDebateRoomStorage(sessionId);
+        clearedOnLeaveRef.current = true;
+        return { to: MY_COMPETITIONS_PATH, state: { notice } };
+      }
       clearedOnLeaveRef.current = await leaveDebateRoom(sessionId, isBackendSession ? numSessionId : null);
     },
   });
@@ -1594,7 +1692,8 @@ const DebateRoom: React.FC = () => {
       : undefined;
   const teamCall = useTeamCall({
     eligible: isBackendSession && userRoleInRoom === "Debater" && Boolean(callTeammate),
-    isPreparing,
+    // Each minute my team prepares (by currentTurnSide), not the other team's
+    isPreparing: isPreparing && prepIsMine === true,
     sessionEnded: EffectiveDebateCompleted || isTerminalBackendStatus,
     sessionId: numSessionId,
     myUserId: currentUserId === null || currentUserId === undefined ? null : Number(currentUserId),
@@ -1696,6 +1795,21 @@ const DebateRoom: React.FC = () => {
     !isAnalyzingMultimodal &&
     !isWaitingForOpponentInAiMode &&
     (isP2pOr2v2 || (opponentReady && !hasDebaterSpokenInCurrentRound));
+
+  // A preparation minute just ended: the turn that follows starts now (P2P: at currentTurn.startedAt). A deadline
+  // written before the minute (e.g. when the AI's reading ended) must not count, so it is dropped here, before the
+  // countdown below reads it
+  const wasPreparingForTurnRef = useRef(isPreparing);
+  useEffect(() => {
+    const was = wasPreparingForTurnRef.current;
+    wasPreparingForTurnRef.current = isPreparing;
+    if (!was || isPreparing || EffectiveDebateCompleted || unmountedRef.current) return;
+    removeStoredValue(DEADLINE_STORAGE_PREFIX + activeTurnKey);
+    removeStoredValue(EXPIRED_STORAGE_PREFIX + activeTurnKey);
+    handledTimeoutKeyRef.current = null;
+    setIsTurnExpired(false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isPreparing]);
 
   // While the AI reads aloud, the learner's turn has not really begun: when the reading ends (or is stopped), the turn
   // gets its full time from that moment instead of the deadline written when the AI turn arrived
@@ -1897,8 +2011,9 @@ const DebateRoom: React.FC = () => {
   // Round 1 begins when the preparation ends (the countdown, "Bắt đầu ngay", or the server saying so)
   const wasPreparingRef = useRef(false);
   useEffect(() => {
-    if (wasPreparingRef.current && !isPreparing) announceRound(1, roundLabelOf(1));
+    if (wasPreparingRef.current && !isPreparing) announceRound(displayRound, roundLabelOf(displayRound));
     wasPreparingRef.current = isPreparing;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isPreparing, announceRound]);
 
   // The round changed on this side (AI practice moves on by itself; P2P follows the server)
@@ -2003,9 +2118,94 @@ const DebateRoom: React.FC = () => {
   }, [isBackendSession, numSessionId, syncServerClock, loadBackendSession]);
 
   // Keep SignalR callbacks in a ref so the connection effect only depends on [isBackendSession, numSessionId]
+  // Room video (1v1, 2v2, competition): debaters' cameras over WebRTC, signals relayed by the room hub
+  const [videoJoinedKey, setVideoJoinedKey] = useState(0);
+  const videoDebaterIds = useMemo(
+    () =>
+      (sessionDetails?.participants ?? [])
+        .filter((p) => !p.isAI && p.userId != null)
+        .map((p) => Number(p.userId)),
+    [sessionDetails?.participants]
+  );
+  const roomVideo = useRoomVideo({
+    sessionId: numSessionId,
+    myUserId: currentUserId == null ? null : Number(currentUserId),
+    isDebater: userRoleInRoom === "Debater",
+    debaterIds: videoDebaterIds,
+    localStream: userRoleInRoom === "Debater" ? devices.stream : null,
+    enabled: isBackendSession && isP2pOr2v2 && Boolean(sessionDetails) && !isTerminalBackendStatus,
+    joinedKey: videoJoinedKey,
+  });
+
+  const mySideLabel = sideLabelOf(myParticipant?.side);
+  const videoTiles: RoomVideoTile[] = (sessionDetails?.participants ?? [])
+    .filter((p) => !p.isAI && p.userId != null)
+    .filter((p) => userRoleInRoom === "Debater" || !isSameUserId(p.userId, currentUserId))
+    .map((p) => {
+      const isMe = isSameUserId(p.userId, currentUserId);
+      const side = sideLabelOf(p.side);
+      return {
+        userId: Number(p.userId),
+        name: p.speakerName,
+        side,
+        stream: isMe ? devices.stream : roomVideo.streams[Number(p.userId)] ?? null,
+        isMe,
+        isTeammate: !isMe && userRoleInRoom === "Debater" && side !== null && side === mySideLabel,
+        speaking: isMe ? isRecording : remoteSpeakingUser != null && isSameUserId(remoteSpeakingUser.userId, p.userId),
+      };
+    });
+
+  // Competition match of this room (null otherwise): no AI score is shown to its debaters
+  // undefined = not known yet: the AI score stays hidden until the room is known not to be a competition match
+  const [competitionMatch, setCompetitionMatch] = useState<CompetitionMatchContext | null | undefined>(undefined);
+
+  /** Uploads a finished turn recording; the argument id comes from the submit answer, else from the transcript. */
+  async function saveTurnRecording(pending: Promise<FinishedRecording | null>, argumentIdFromSubmit?: number) {
+    const fail = () => {
+      if (!unmountedRef.current) setRecordingToast("Không lưu được bản ghi lượt này");
+    };
+    try {
+      const recording = await pending;
+      if (!recording) return;
+      const argumentId = argumentIdFromSubmit ?? (await findMyLatestArgumentId(numSessionId, currentUserId));
+      if (!argumentId) return fail();
+      if (!(await uploadTurnRecording({ sessionId: numSessionId, argumentId, recording }))) fail();
+    } catch (err) {
+      console.warn("Could not save the turn recording:", err);
+      fail();
+    }
+  }
+
+  /** The other side forfeited (or my team did): stop the debate here and show "Trận đấu đã kết thúc". */
+  const endCompetitionMatch = (notice: string, ids?: { competitionId: number; matchId: number }) => {
+    setMatchEndedNotice(notice);
+    setIsRecording(false);
+    setSecondsRemaining(0);
+    setRemoteSpeakingUser(null);
+    const competitionId = ids?.competitionId ?? competitionMatch?.competitionId ?? 0;
+    const matchId = ids?.matchId ?? competitionMatch?.matchId ?? 0;
+    // A forfeit decides the match at once; the server's 409 then gives the exact state
+    setMatchEnded((prev) => prev ?? { competitionId, matchId, matchStatus: "Completed", hasResult: true });
+    void loadBackendSession(numSessionId);
+  };
+  useMyMatchEvents({
+    onForfeited: (e) => {
+      if (!competitionMatch || Number(e.matchId) !== Number(competitionMatch.matchId)) return;
+      if (userRoleInRoom !== "Debater" || isLeaving || clearedOnLeaveRef.current) return;
+      const mine = competitionMatch.mySide != null && e.forfeitSide === competitionMatch.mySide;
+      const wasPlaying = sessionDetails?.status === 2 || String(sessionDetails?.status) === "InProgress";
+      endCompetitionMatch(
+        mine ? TEAMMATE_LEFT_NOTICE : wasPlaying ? OPPONENT_LEFT_NOTICE : "Đối thủ vắng mặt, bạn thắng",
+        { competitionId: e.competitionId, matchId: e.matchId }
+      );
+    },
+  });
+
   const hubCallbacksRef = useRef<Parameters<typeof debateHubService.connect>[1]>({});
   hubCallbacksRef.current = {
+    onRoomVideoSignal: (data) => roomVideo.handleSignal(data),
     onUserJoined: (data) => {
+      roomVideo.handleUserJoined(Number(data.userId));
       if (!isSameUserId(data.userId, currentUserId)) {
         setRoomFeedback({
           text: `${data.fullName} vừa tham gia phòng tranh biện.`,
@@ -2015,6 +2215,7 @@ const DebateRoom: React.FC = () => {
       loadBackendSession(numSessionId);
     },
     onUserLeft: (data) => {
+      roomVideo.handleUserLeft(Number(data.userId));
       if (!isSameUserId(data.userId, currentUserId)) {
         setRoomFeedback({
           text: `${data.fullName} đã rời phòng tranh biện.`,
@@ -2081,10 +2282,40 @@ const DebateRoom: React.FC = () => {
     },
     onRoundStarted: (data: RoundStartedEvent) => {
       setLastRoundEvent({ round: data.roundNumber, label: data.roundLabel, totalRounds: data.totalRounds });
+      // A new minute of preparation (every human turn, also within a round): show it now, the read below confirms it.
+      // An older event (e.g. before a restart-preparation) never shortens a later minute.
+      if (data.isPreparing !== false && data.preparationEndsAt) {
+        const endsAt = data.preparationEndsAt;
+        setSessionDetails((prev) => {
+          if (!prev) return prev;
+          const current = prev.isPreparing ? parseApiDate(prev.preparationEndsAt)?.getTime() ?? 0 : 0;
+          if ((parseApiDate(endsAt)?.getTime() ?? 0) < current) return prev;
+          return {
+            ...prev,
+            isPreparing: true,
+            preparationEndsAt: endsAt,
+            currentTurnSide: data.currentTurnSide as unknown as DebateSessionResponse["currentTurnSide"],
+            currentTurn: prev.currentTurn
+              ? ({ ...prev.currentTurn, side: data.currentTurnSide, status: "Pending" } as unknown as DebateSessionResponse["currentTurn"])
+              : prev.currentTurn,
+          };
+        });
+      }
       announceRound(data.roundNumber, data.roundLabel);
       loadBackendSession(numSessionId);
     },
+    onJoinFailed: (err) => {
+      // The match is over: JoinRoom refuses; GET /debate/{id} answers 409 with where the result is
+      if (isCompetitionMatchEndedHubError(err)) void loadBackendSession(numSessionId);
+    },
     onSessionStatusChanged: (data) => {
+      // A competition match ended by a player leaving: the others see who won, then "Trận đấu đã kết thúc"
+      if (data.status === "Cancelled" && isCompetition && userRoleInRoom === "Debater" && !isLeaving && !clearedOnLeaveRef.current) {
+        const leaver = sessionDetails?.participants.find((p) => p.speakerName && data.reason?.startsWith(p.speakerName));
+        const ownTeam = leaver && myParticipant && !isSameUserId(leaver.userId, currentUserId) && String(leaver.side) === String(myParticipant.side);
+        endCompetitionMatch(ownTeam ? TEAMMATE_LEFT_NOTICE : OPPONENT_LEFT_NOTICE);
+        return;
+      }
       loadBackendSession(numSessionId);
       if (data.status === "Completed") {
         setIsDebateCompleted(true);
@@ -2113,7 +2344,12 @@ const DebateRoom: React.FC = () => {
   useEffect(() => {
     if (!isBackendSession) return;
 
-    debateHubService.connect(numSessionId, {
+    let disposed = false;
+    // Joined: the room video asks the debaters for their cameras
+    void Promise.resolve()
+      .then(() =>
+      debateHubService.connect(numSessionId, {
+      onRoomVideoSignal: (d) => hubCallbacksRef.current.onRoomVideoSignal?.(d),
       onUserJoined: (d) => hubCallbacksRef.current.onUserJoined?.(d),
       onUserLeft: (d) => hubCallbacksRef.current.onUserLeft?.(d),
       onSpeakingStatusChanged: (d) => hubCallbacksRef.current.onSpeakingStatusChanged?.(d),
@@ -2124,11 +2360,21 @@ const DebateRoom: React.FC = () => {
       onSessionStarted: (d) => hubCallbacksRef.current.onSessionStarted?.(d),
       onRoundStarted: (d) => hubCallbacksRef.current.onRoundStarted?.(d),
       onSessionStatusChanged: (d) => hubCallbacksRef.current.onSessionStatusChanged?.(d),
+      onJoinFailed: (e) => hubCallbacksRef.current.onJoinFailed?.(e),
       onReconnecting: () => hubCallbacksRef.current.onReconnecting?.(),
-      onReconnected: () => hubCallbacksRef.current.onReconnected?.(),
-    });
+      onReconnected: () => {
+        if (!disposed) setVideoJoinedKey((k) => k + 1);
+        hubCallbacksRef.current.onReconnected?.();
+      },
+    })
+    )
+      .then(() => {
+        if (!disposed) setVideoJoinedKey((k) => k + 1);
+      })
+      .catch(() => {});
 
     return () => {
+      disposed = true;
       debateHubService.disconnect();
     };
   }, [isBackendSession, numSessionId]);
@@ -2347,7 +2593,7 @@ const DebateRoom: React.FC = () => {
             clearLive(firstTurnRes?.liveTurn);
 
             // A failure here fails the init (retry regenerates turn 1, which the service treats as idempotent)
-            await recordAiArgument({
+            const recordedOpening = await recordAiArgument({
               backendSessionId: isBackendSession ? numSessionId : null,
               turnIndex: 0,
               text: speechText,
@@ -2355,6 +2601,9 @@ const DebateRoom: React.FC = () => {
 
             if (stillThisOpening()) {
               appendOpponentMessage(0, speechText, false);
+              // The server now runs the learner's minute: it is counted again once the opening has been read
+              if (recordedOpening?.session) setSessionDetails(recordedOpening.session);
+              if (isBackendSession) setRestartCandidate({ key: `${numSessionId}:0` });
               if (written) void readPreparedSpeech(speechText, { turn: {}, turnIndex: 1, stage: 1 });
             }
           } catch (openingErr) {
@@ -2685,8 +2934,10 @@ const DebateRoom: React.FC = () => {
           };
         } else {
           advanceToNextRoundOrComplete(ctx.learnerRound);
-          // A round ended with this AI speech (not the whole debate): its minute of preparation starts after the reading
-          if (isBackendSession && ctx.learnerRound < 3) {
+          // The learner speaks next: their minute of preparation starts after the reading (the server says whether
+          // one runs; an older answer without the session falls back to "not after the last round")
+          const learnerPreparesNext = recorded?.session ? Boolean(recorded.session.isPreparing) : ctx.learnerRound < 3;
+          if (isBackendSession && learnerPreparesNext) {
             setRestartCandidate({ key: `${numSessionId}:${ctx.aiTurnIndex}` });
           }
         }
@@ -2778,6 +3029,45 @@ const DebateRoom: React.FC = () => {
       closeMicPipeline();
     };
   }, [closeMicPipeline, stopMediaCaptureResources]);
+
+  // Competition match: record each of my turns (camera + microphone, or the microphone only) from its start.
+  // A turn that passes without my speech, the end of the match, or leaving the page drops it.
+  const currentTurnKey = `${sessionDetails?.currentTurn?.turnId ?? ""}-${sessionDetails?.currentTurn?.turnOrder ?? currentRound}-${String(
+    sessionDetails?.currentTurnSide ?? ""
+  )}`;
+  const hasRoomStream = Boolean(devices.stream);
+  const shouldRecordTurn =
+    isCompetitionLive &&
+    userRoleInRoom === "Debater" &&
+    isMyP2pTurn &&
+    !isPreparing &&
+    !EffectiveDebateCompleted &&
+    !matchEnded &&
+    hasRoomStream;
+  const roomStreamRef = useRef<MediaStream | null>(null);
+  roomStreamRef.current = devices.stream;
+  useEffect(() => {
+    const recorder = turnRecorderRef.current;
+    if (!shouldRecordTurn) {
+      if (recorder?.isRecording) recorder.dispose();
+      recordedTurnKeyRef.current = null;
+      return;
+    }
+    if (recorder?.isRecording && recordedTurnKeyRef.current === currentTurnKey) return;
+    const next = recorder ?? new TurnRecorder();
+    turnRecorderRef.current = next;
+    recordedTurnKeyRef.current = next.start(roomStreamRef.current) ? currentTurnKey : null;
+  }, [shouldRecordTurn, currentTurnKey]);
+  useEffect(() => () => turnRecorderRef.current?.dispose(), []);
+
+  // The competition match is over for me: leave the room's channel, give the microphone and camera back
+  useEffect(() => {
+    if (!matchEnded) return;
+    closeMicPipeline();
+    devices.release();
+    debateHubService.disconnect();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [matchEnded]);
 
   // The debate is over: give the microphone and camera back
   const releaseDevices = devices.release;
@@ -3359,6 +3649,11 @@ const DebateRoom: React.FC = () => {
           abortSubmission(getDebateErrorMessage(res, "Máy chủ từ chối lập luận của bạn. Vui lòng thử lại."));
           return;
         }
+        // My turn's recording: stopped now, uploaded in the background (the next turn does not wait for it)
+        if (turnRecorderRef.current?.isRecording) {
+          recordedTurnKeyRef.current = null;
+          void saveTurnRecording(turnRecorderRef.current.stop(), (res.data as { argumentId?: number } | undefined)?.argumentId);
+        }
         argumentsSubmittedRoundsRef.current.add(roundAtSubmission);
         if (res.data) {
           submittedSession = res.data;
@@ -3772,6 +4067,9 @@ const DebateRoom: React.FC = () => {
     (pendingTurnEvaluation ? TURN_EVALUATION_ERROR : null) ||
     (finishEvaluationFailed ? FINISH_EVALUATION_ERROR : null);
 
+  if (matchEnded) return <CompetitionMatchEnded info={matchEnded} notice={matchEndedNotice} />;
+
+
   return (
     <div className={`${!isP2pOr2v2 ? "w-full" : "max-w-6xl mx-auto"} flex flex-col h-[calc(100vh-5.5rem)] min-h-[580px] bg-white dark:bg-[#080F1B] rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-2xs overflow-hidden`}>
       {/* 1. COMPACT STICKY HEADER */}
@@ -3797,12 +4095,25 @@ const DebateRoom: React.FC = () => {
         onSubmitDebate={handleFinishDebate}
       />
 
+      {/* Competition match: "Chuẩn bị thi đấu" while Waiting; staff who are not players watch instead */}
+      {isBackendSession && (
+        <CompetitionReadyPanel
+          sessionId={numSessionId}
+          waiting={sessionDetails?.status === 1 || String(sessionDetails?.status) === "Waiting"}
+          onStaff={() => setWatchRedirect(true)}
+          onContext={setCompetitionMatch}
+        />
+      )}
+
       {!isAiDeviceSetup && !isWaitingInLobby && !isLoadingBackendSession && (
         <RoundStatusBar
           round={displayRound}
           totalRounds={totalRounds}
           roundLabel={displayRoundLabel}
           isPreparing={isPreparing}
+          prepSide={prepSide}
+          prepIsMine={prepIsMine}
+          afterASpeech={messages.some((m) => Boolean(m.content?.trim()))}
           isPrepStarting={prepClockExpired}
           prepSecondsLeft={prepSecondsLeft}
           secondsRemaining={secondsRemaining}
@@ -4225,7 +4536,8 @@ const DebateRoom: React.FC = () => {
       ) : (
         /* ── MAIN CONVERSATION + LEFT CAMERA SPLIT (AI) + COLLAPSIBLE AI ASSISTANCE PANEL ── */
         <div className="flex-1 flex flex-col lg:flex-row min-h-0 relative overflow-hidden">
-          {!isP2pOr2v2 && (
+          {/* AI practice, and every debater of a 1v1/2v2/competition room: own camera + own expression analysis only */}
+          {(!isP2pOr2v2 || userRoleInRoom === "Debater") && (
             <AiCameraPanel
               isRecording={isRecording}
               isAnalyzingMultimodal={isAnalyzingMultimodal}
@@ -4247,6 +4559,18 @@ const DebateRoom: React.FC = () => {
 
           {/* Primary Chat Column */}
           <div className="flex-1 flex flex-col min-w-0 min-h-0">
+            {isP2pOr2v2 && !EffectiveDebateCompleted && videoTiles.length > 0 && (
+              <div className="mx-auto w-full max-w-xl px-4 pt-3">
+                <RoomVideoGrid
+                  mode={userRoleInRoom === "Debater" ? "debater" : "viewer"}
+                  tiles={videoTiles}
+                  cameraOn={roomVideo.cameraOn}
+                  micOn={roomVideo.micOn}
+                  onToggleCamera={roomVideo.toggleCamera}
+                  onToggleMic={roomVideo.toggleMic}
+                />
+              </div>
+            )}
             {is2v2 && !EffectiveDebateCompleted && (
               <TeamTurnBoard
                 currentRound={currentRound}
@@ -4475,8 +4799,8 @@ const DebateRoom: React.FC = () => {
               userRoleInRoom={userRoleInRoom}
               activeSidebarTab={isSidebarOpen ? sidebarTab : null}
               hasNewEvaluation={hasNewEvaluation}
-              latestScore={evaluationResult?.overall_score ?? null}
-              hideRecordingBanner={!isP2pOr2v2}
+              latestScore={!isBackendSession || competitionMatch === null ? evaluationResult?.overall_score ?? null : null}
+              hideRecordingBanner={!isP2pOr2v2 || userRoleInRoom === "Debater"}
               onArgumentChange={setArgumentText}
               onSend={handleSendArgument}
               onPassTurn={handlePassTurn}
@@ -4660,13 +4984,23 @@ const DebateRoom: React.FC = () => {
         </div>
       )}
 
+      {recordingToast && <AppToast message={recordingToast} tone="warning" onClose={() => setRecordingToast(null)} />}
+
       {/* Active-Debate Navigation Protection Confirmation Modal */}
       <LeaveDebateConfirmModal
         isOpen={isLeaveConfirmOpen}
         isLeaving={isLeaving}
         onStay={cancelLeave}
         onConfirmLeave={confirmLeave}
-        {...(isDebateLeaveEnabled() && isBackendSession
+        {...(isCompetitionLive
+          ? {
+            title: "Rời trận đấu?",
+            description: COMPETITION_LEAVE_WARNING,
+            stayLabel: "Ở lại",
+            leaveLabel: "Rời và chịu xử thua",
+            tone: "danger" as const,
+          }
+          : isDebateLeaveEnabled() && isBackendSession
           ? {
             title: isWaitingInLobby ? "Bạn có chắc muốn rời phòng chờ?" : "Bạn có chắc muốn rời trận tranh biện?",
             description: isP2pOr2v2

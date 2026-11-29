@@ -10,3 +10,4 @@ export { default as paymentApi } from "./paymentApi";
 export { default as adminApi } from "./adminApi";
 export { default as learnerApi } from "./learnerApi";
 export { default as knowledgeBaseApi } from "./knowledgeBaseApi";
+export { default as organizerApi } from "./organizerApi";

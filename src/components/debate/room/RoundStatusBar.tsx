@@ -3,6 +3,17 @@ import { Bot, Hourglass, Loader2, Mic, NotebookPen, Play, SkipForward } from "lu
 import { formatMinutesSeconds } from "../../../utils/debatePreparation";
 
 export type RoundClockMode = "prep" | "turn" | "ai";
+
+export const MY_PREPARATION_TEXT = "Bạn có 1 phút chuẩn bị để phản hồi lập luận vừa nghe";
+export const MY_FIRST_PREPARATION_TEXT = "Bạn có 1 phút chuẩn bị trước lượt nói";
+export const OPPONENT_PREPARING_TEXT = "Đối thủ đang chuẩn bị";
+
+/** What the preparation line says: to the one about to speak, to the other side, or to a viewer. */
+export function preparationText(prepIsMine: boolean | null | undefined, prepSide: string | null | undefined, afterASpeech: boolean): string {
+  if (prepIsMine === true) return afterASpeech ? MY_PREPARATION_TEXT : MY_FIRST_PREPARATION_TEXT;
+  if (prepIsMine === false) return OPPONENT_PREPARING_TEXT;
+  return prepSide ? `${prepSide} đang chuẩn bị` : "Thời gian chuẩn bị";
+}
 export type RoundClockTone = "prep" | "ok" | "warn" | "danger" | "idle";
 
 /** Which clock is shown (there is only one) and the colour of the learner's turn clock. Pure, for tests. */
@@ -26,8 +37,14 @@ interface RoundStatusBarProps {
   round: number;
   totalRounds: number;
   roundLabel: string;
-  /** The preparation minute is running (before Round 1 or between rounds). */
+  /** A preparation minute is running (before every human turn). */
   isPreparing: boolean;
+  /** The side that prepares now (and then speaks). */
+  prepSide?: "PRO" | "CON" | null;
+  /** The minute is mine (true), the other side's (false), or I only watch (null). */
+  prepIsMine?: boolean | null;
+  /** Someone has already spoken: the speaker prepares a reply to it. */
+  afterASpeech?: boolean;
   /** The preparation clock reached 00:00 and the room loads the next round. */
   isPrepStarting: boolean;
   prepSecondsLeft: number;
@@ -61,6 +78,9 @@ const RoundStatusBar: React.FC<RoundStatusBarProps> = ({
   totalRounds,
   roundLabel,
   isPreparing,
+  prepSide = null,
+  prepIsMine = null,
+  afterASpeech = false,
   isPrepStarting,
   prepSecondsLeft,
   secondsRemaining,
@@ -99,7 +119,7 @@ const RoundStatusBar: React.FC<RoundStatusBarProps> = ({
     : aiBusy
     ? "Đối thủ AI đang trình bày"
     : isPreparing
-    ? "Thời gian chuẩn bị"
+    ? preparationText(prepIsMine, prepSide, afterASpeech)
     : isExpired
     ? "Đã hết thời gian phát biểu"
     : canSpeak
@@ -108,7 +128,8 @@ const RoundStatusBar: React.FC<RoundStatusBarProps> = ({
     ? "Đang chờ lượt đối thủ"
     : "Đang diễn ra";
 
-  const clockLabel = mode === "prep" ? "Chuẩn bị" : mode === "turn" ? "Lượt nói" : "AI";
+  // One clock: "Chuẩn bị · PRO" counting down the minute, then "Đang nói" counting the turn from its start
+  const clockLabel = mode === "prep" ? (prepSide ? `Chuẩn bị · ${prepSide}` : "Chuẩn bị") : mode === "turn" ? "Đang nói" : "AI";
   const clockTestId = mode === "prep" ? "preparation-countdown" : mode === "turn" ? "debate-countdown-timer" : "ai-waiting-clock";
   const showSkipPreparation = isPreparing && canSkipPreparation && !aiBusy;
 
@@ -225,7 +246,7 @@ const RoundStatusBar: React.FC<RoundStatusBarProps> = ({
         )}
 
         <div className="text-right">
-          <p className="text-[10px] font-bold uppercase tracking-wide text-slate-500 dark:text-slate-400">{clockLabel}</p>
+          <p data-testid="round-clock-label" className="text-[10px] font-bold uppercase tracking-wide text-slate-500 dark:text-slate-400">{clockLabel}</p>
           <div
             data-testid={clockTestId}
             data-tone={tone}

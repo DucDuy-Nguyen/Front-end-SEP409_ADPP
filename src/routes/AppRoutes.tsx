@@ -52,6 +52,9 @@ const ProfileRedirect: React.FC = () => {
  */
 const PaymentReturnRedirect: React.FC<{ defaultRoute?: "success" | "cancel" }> = ({ defaultRoute }) => {
   const [searchParams] = useSearchParams();
+  const { role } = useAuth();
+  // Organizers have no /debater access, so their wallet page lives under /organizer
+  const paymentsPath = role === ROLES.ORGANIZER ? "/organizer/payments" : "/debater/payments";
   const nextParams = new URLSearchParams(searchParams);
   if (defaultRoute === "cancel") {
     nextParams.set("cancel", "true");
@@ -60,7 +63,7 @@ const PaymentReturnRedirect: React.FC<{ defaultRoute?: "success" | "cancel" }> =
     nextParams.set("payos_route", "success");
   }
   const query = nextParams.toString();
-  return <Navigate to={`/debater/payments${query ? `?${query}` : ""}`} replace />;
+  return <Navigate to={`${paymentsPath}${query ? `?${query}` : ""}`} replace />;
 };
 
 const AppRoutes: React.FC = () => {
@@ -100,7 +103,7 @@ const AppRoutes: React.FC = () => {
       <Route
         path="/debater/*"
         element={
-          <RoleProtectedRoute allowedRoles={[ROLES.DEBATER, ROLES.ADMIN]}>
+          <RoleProtectedRoute allowedRoles={[ROLES.DEBATER, ROLES.ADMIN]} unauthorizedRedirect="/organizer/competitions">
             <DashboardLayout />
           </RoleProtectedRoute>
         }
@@ -108,11 +111,12 @@ const AppRoutes: React.FC = () => {
         <Route path="*" element={<DebaterRoutes />} />
       </Route>
 
-      {/* Protected Organizer Portal */}
+      {/* Organizer Portal: any signed-in user (competition owners and judges);
+          the Organizer-only pages check the role inside OrganizerRoutes */}
       <Route
         path="/organizer/*"
         element={
-          <RoleProtectedRoute allowedRoles={[ROLES.ORGANIZER, ROLES.ADMIN]}>
+          <RoleProtectedRoute>
             <DashboardLayout />
           </RoleProtectedRoute>
         }

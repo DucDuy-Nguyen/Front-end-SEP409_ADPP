@@ -31,7 +31,7 @@ const GuestRoute: React.FC<GuestRouteProps> = ({ children }) => {
       userRole === "Lecturer" ||
       userRole === ROLES.ORGANIZER
     ) {
-      return <Navigate to="/organizer/dashboard" replace />;
+      return <Navigate to="/organizer/competitions" replace />;
     }
     return <Navigate to="/debater/dashboard" replace />;
   }

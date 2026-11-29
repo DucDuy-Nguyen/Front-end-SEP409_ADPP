@@ -48,7 +48,7 @@ const Home: React.FC = () => {
     if (r === "Administrator" || r === "Admin" || r === ROLES.ADMIN) {
       navigate("/admin/dashboard");
     } else if (r === "Organizer" || r === ROLES.ORGANIZER) {
-      navigate("/organizer/dashboard");
+      navigate("/organizer/competitions");
     } else {
       navigate("/debater/dashboard");
     }
@@ -142,7 +142,7 @@ const Home: React.FC = () => {
     }
   };
 
-  const roleLabel = user?.role === "Administrator" ? "Quản trị viên" : user?.role === "Organizer" ? "Giảng viên" : "Học viên";
+  const roleLabel = user?.role === "Administrator" ? "Quản trị viên" : user?.role === "Organizer" ? "Ban tổ chức" : "Học viên";
 
   const switchMode = (mode: "login" | "register") => {
     setAuthMode(mode);

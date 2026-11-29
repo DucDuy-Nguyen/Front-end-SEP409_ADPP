@@ -8,6 +8,8 @@ import Loading from "../components/common/Loading";
 export interface RoleProtectedRouteProps {
   allowedRoles?: RoleType[];
   children?: React.ReactNode;
+  /** Where a signed-in user without the role goes; defaults to the 403 page. */
+  unauthorizedRedirect?: string;
 }
 
 /**
@@ -77,7 +79,7 @@ export const checkUserHasRole = (user: User | null, allowedRoles?: RoleType[]): 
  * - Redirects authenticated users without required roles to /unauthorized (403 Forbidden).
  * - Renders children or Outlet if authorized.
  */
-const RoleProtectedRoute: React.FC<RoleProtectedRouteProps> = ({ allowedRoles, children }) => {
+const RoleProtectedRoute: React.FC<RoleProtectedRouteProps> = ({ allowedRoles, children, unauthorizedRedirect }) => {
   const { isAuthenticated, user, loading } = useAuth();
   const location = useLocation();
 
@@ -92,7 +94,7 @@ const RoleProtectedRoute: React.FC<RoleProtectedRouteProps> = ({ allowedRoles, c
   const isAuthorized = checkUserHasRole(user, allowedRoles);
 
   if (!isAuthorized) {
-    return <Navigate to="/unauthorized" replace />;
+    return <Navigate to={unauthorizedRedirect ?? "/unauthorized"} replace />;
   }
 
   return children ? <>{children}</> : <Outlet />;

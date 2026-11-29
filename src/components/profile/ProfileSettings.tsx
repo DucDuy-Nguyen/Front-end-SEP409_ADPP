@@ -297,11 +297,11 @@ const ProfileSettings: React.FC<ProfileSettingsProps> = ({ portalTitle: _portalT
                 </h1>
                 <span className="px-3 py-1 rounded-full bg-[#EAF2FF] border border-[#0B5ED7]/30 text-[#0B5ED7] text-xs font-bold uppercase tracking-wider">
                   {profileData.roles?.length
-                    ? profileData.roles.map((r) => (r === "Admin" || r === "Administrator" ? "Quản trị viên" : r === "Organizer" || r === "Educator" || r === "Lecturer" ? "Giảng viên" : "Học viên")).join(", ")
+                    ? profileData.roles.map((r) => (r === "Admin" || r === "Administrator" ? "Quản trị viên" : r === "Organizer" || r === "Educator" || r === "Lecturer" ? "Ban tổ chức" : "Học viên")).join(", ")
                     : authUser?.role === "Administrator" || authUser?.role === "Admin"
                     ? "Quản trị viên"
                     : authUser?.role === "Organizer" || authUser?.role === "Educator" || authUser?.role === "Lecturer"
-                    ? "Giảng viên"
+                    ? "Ban tổ chức"
                     : "Học viên"}
                 </span>
               </div>

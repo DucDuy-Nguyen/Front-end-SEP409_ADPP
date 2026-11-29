@@ -8,6 +8,12 @@ export interface LeaveDebateConfirmModalProps {
   onConfirmLeave: () => void;
   title?: string;
   description?: string;
+  /** Text of the safe button (default "Ở lại trận đấu"). */
+  stayLabel?: string;
+  /** Text of the leave button (default "Rời trận"). */
+  leaveLabel?: string;
+  /** "danger": leaving has a penalty (a competition forfeit): red mark and a filled red leave button. */
+  tone?: "warning" | "danger";
 }
 
 const LeaveDebateConfirmModal: React.FC<LeaveDebateConfirmModalProps> = ({
@@ -17,7 +23,11 @@ const LeaveDebateConfirmModal: React.FC<LeaveDebateConfirmModalProps> = ({
   onConfirmLeave,
   title = "Bạn có chắc muốn rời trận tranh biện?",
   description = "Trận tranh biện của bạn vẫn đang diễn ra. Nếu rời phòng, bạn có thể bị tính là bỏ cuộc theo quy định của trận đấu.",
+  stayLabel = "Ở lại trận đấu",
+  leaveLabel = "Rời trận",
+  tone = "warning",
 }) => {
+  const danger = tone === "danger";
   const stayButtonRef = useRef<HTMLButtonElement | null>(null);
 
   useEffect(() => {
@@ -52,6 +62,7 @@ const LeaveDebateConfirmModal: React.FC<LeaveDebateConfirmModalProps> = ({
       aria-labelledby="leave-debate-modal-title"
       aria-describedby="leave-debate-modal-description"
       data-testid="leave-debate-confirm-modal"
+      data-tone={tone}
       onClick={() => {
         if (!isLeaving) onStay();
       }}
@@ -61,13 +72,19 @@ const LeaveDebateConfirmModal: React.FC<LeaveDebateConfirmModalProps> = ({
         onClick={(e) => e.stopPropagation()}
       >
         {/* Top Accent Strip */}
-        <div className="h-1.5 w-full bg-gradient-to-r from-[#0B5ED7] via-amber-500 to-rose-500" />
+        <div className={`h-1.5 w-full ${danger ? "bg-ap-danger" : "bg-gradient-to-r from-[#0B5ED7] via-amber-500 to-rose-500"}`} />
 
         <div className="p-6 space-y-4">
           {/* Header with clear warning icon */}
           <div className="flex items-start justify-between gap-3">
             <div className="flex items-center gap-3">
-              <div className="w-11 h-11 rounded-2xl bg-amber-50 dark:bg-amber-950/50 border border-amber-200/80 dark:border-amber-800/60 flex items-center justify-center text-amber-600 dark:text-amber-400 shrink-0 shadow-2xs">
+              <div
+                className={`w-11 h-11 rounded-2xl flex items-center justify-center shrink-0 shadow-2xs ${
+                  danger
+                    ? "bg-ap-danger/10 text-ap-danger"
+                    : "bg-amber-50 dark:bg-amber-950/50 border border-amber-200/80 dark:border-amber-800/60 text-amber-600 dark:text-amber-400"
+                }`}
+              >
                 <AlertTriangle size={22} />
               </div>
               <h3
@@ -104,10 +121,14 @@ const LeaveDebateConfirmModal: React.FC<LeaveDebateConfirmModalProps> = ({
               onClick={onConfirmLeave}
               disabled={isLeaving}
               data-testid="confirm-leave-debate-btn"
-              className="px-4 py-2.5 rounded-xl border border-rose-200 dark:border-rose-800/70 bg-rose-50/80 hover:bg-rose-600 text-rose-700 hover:text-white dark:bg-rose-950/40 dark:text-rose-300 dark:hover:bg-rose-600 dark:hover:text-white text-xs sm:text-sm font-bold transition-all inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+              className={`px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold transition-all inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${
+                danger
+                  ? "min-h-11 bg-ap-danger text-white hover:brightness-110 active:scale-[0.97] motion-reduce:active:scale-100 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-ap-danger/40"
+                  : "border border-rose-200 dark:border-rose-800/70 bg-rose-50/80 hover:bg-rose-600 text-rose-700 hover:text-white dark:bg-rose-950/40 dark:text-rose-300 dark:hover:bg-rose-600 dark:hover:text-white"
+              }`}
             >
               {isLeaving ? <Loader2 size={15} className="animate-spin" /> : <LogOut size={15} />}
-              <span>Rời trận</span>
+              <span>{leaveLabel}</span>
             </button>
 
             <button
@@ -119,7 +140,7 @@ const LeaveDebateConfirmModal: React.FC<LeaveDebateConfirmModalProps> = ({
               className="px-5 py-2.5 rounded-xl bg-[#0B5ED7] hover:bg-[#0a4fb4] text-white text-xs sm:text-sm font-bold shadow-sm shadow-[#0B5ED7]/20 transition-all inline-flex items-center justify-center gap-1.5 cursor-pointer focus:outline-none focus:ring-2 focus:ring-[#0B5ED7]/40 disabled:opacity-50"
             >
               <ShieldCheck size={15} />
-              <span>Ở lại trận đấu</span>
+              <span>{stayLabel}</span>
             </button>
           </div>
         </div>

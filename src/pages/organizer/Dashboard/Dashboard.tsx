@@ -1,108 +1,168 @@
-import React, { useEffect, useState } from "react";
-import { FolderKanban, Calendar, Trophy, Users } from "lucide-react";
-import topicApi from "../../../api/topicApi";
-import competitionApi from "../../../api/competitionApi";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
+import { Link } from "react-router-dom";
+import { AlertCircle, ChevronRight, ClipboardCheck, Gavel, RefreshCw, Trophy } from "lucide-react";
+import organizerApi from "../../../api/organizerApi";
+import { OrganizerCompetitionItem } from "../../../types";
+import { badge, errorMessage, roleLabel, statusLabel, surface } from "../shared/organizerUi";
 
+const STATUS_ORDER = ["Draft", "OpenRegistration", "RegistrationClosed", "Ongoing", "Completed", "Cancelled"];
+
+/** /organizer/dashboard: numbers from GET /api/organizer/competitions. */
 const OrganizerDashboard: React.FC = () => {
-  const [topicCount, setTopicCount] = useState<number>(0);
-  const [competitionCount, setCompetitionCount] = useState<number>(0);
-  const [activeCompetitionsCount, setActiveCompetitionsCount] = useState<number>(0);
-  const [totalParticipantsCount, setTotalParticipantsCount] = useState<number>(0);
+  const [items, setItems] = useState<OrganizerCompetitionItem[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
 
-  useEffect(() => {
-    topicApi
-      .getAll({ pageNumber: 1, pageSize: 50 })
-      .then((res) => {
-        if (res?.success && res.data) {
-          const raw = res.data as unknown as { totalCount?: number; items?: unknown[] };
-          if (typeof raw.totalCount === "number") {
-            setTopicCount(raw.totalCount);
-          } else if (Array.isArray(res.data)) {
-            setTopicCount(res.data.length);
-          } else if (Array.isArray(raw.items)) {
-            setTopicCount(raw.items.length);
-          }
-        }
-      })
-      .catch(() => {});
-
-    competitionApi
-      .getCompetitions()
-      .then((res) => {
-        if (res?.success && Array.isArray(res.data)) {
-          setCompetitionCount(res.data.length);
-          setActiveCompetitionsCount(
-            res.data.filter(
-              (c) =>
-                c.status === "OpenRegistration" ||
-                c.status === "Ongoing" ||
-                c.status === "RegistrationClosed"
-            ).length
-          );
-          const sumParticipants = res.data.reduce(
-            (sum, c) => sum + Number((c as { currentParticipantsCount?: number }).currentParticipantsCount || 0),
-            0
-          );
-          setTotalParticipantsCount(sumParticipants);
-        }
-      })
-      .catch(() => {});
+  const load = useCallback(async () => {
+    setLoading(true);
+    setError("");
+    try {
+      const res = await organizerApi.getMyCompetitions();
+      if (res?.success) setItems(Array.isArray(res.data) ? res.data : []);
+      else setError(res?.message || "Không tải được số liệu.");
+    } catch (err) {
+      setError(errorMessage(err, "Không tải được số liệu."));
+    } finally {
+      setLoading(false);
+    }
   }, []);
 
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  const stats = useMemo(() => {
+    const byStatus = new Map<string, number>();
+    let pending = 0;
+    let awaiting = 0;
+    for (const c of items) {
+      byStatus.set(String(c.status), (byStatus.get(String(c.status)) ?? 0) + 1);
+      pending += c.pendingRegistrations ?? 0;
+      awaiting += c.matchesAwaitingReview ?? 0;
+    }
+    const statuses = [...byStatus.entries()].sort(
+      ([a], [b]) => (STATUS_ORDER.indexOf(a) + 1 || 99) - (STATUS_ORDER.indexOf(b) + 1 || 99)
+    );
+    // The list has no creation date; a higher id is a newer competition
+    const recent = [...items].sort((a, b) => b.competitionId - a.competitionId).slice(0, 5);
+    return { statuses, pending, awaiting, recent };
+  }, [items]);
+
+  const tile = `${surface} flex flex-col gap-(--s-2) p-(--s-5)`;
+
   return (
-    <div className="space-y-8">
-      <div>
-        <h1 className="text-2xl font-bold text-slate-900 tracking-tight">Bảng điều khiển Nhà giáo dục</h1>
-        <p className="text-sm text-slate-500 mt-1">
-          Quản lý chủ đề tranh biện, sự kiện tập huấn và theo dõi tiến độ sinh viên.
-        </p>
-      </div>
+    <div className="mx-auto max-w-6xl space-y-(--s-6) pb-(--s-8)">
+      <section className="space-y-(--s-2) pt-(--s-4)">
+        <h1 className="text-(length:--text-hero) font-bold leading-(--leading-tight) tracking-(--tracking-display)">Tổng quan</h1>
+        <p className="text-(length:--text-body) text-label-secondary">Các giải bạn làm chủ giải hoặc giám khảo.</p>
+      </section>
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
-        <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-xs">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold text-slate-500 uppercase tracking-wider">Chủ đề đã tạo</span>
-            <div className="p-2 rounded-xl bg-[#EAF2FF] text-[#0B5ED7]">
-              <FolderKanban size={18} />
-            </div>
-          </div>
-          <p className="text-2xl font-bold text-slate-900 mt-3">{topicCount}</p>
-          <span className="text-xs text-slate-400 mt-1 inline-block">Chủ đề tranh biện</span>
+      {error && (
+        <div role="alert" className="flex items-center justify-between gap-(--s-3) rounded-ap-md bg-ap-danger/10 p-(--s-3) text-(length:--text-callout)">
+          <span className="flex items-center gap-(--s-2)">
+            <AlertCircle size={16} className="shrink-0 text-ap-danger" aria-hidden="true" />
+            {error}
+          </span>
+          <button type="button" onClick={() => void load()} className="cursor-pointer font-medium text-accent hover:underline">
+            Thử lại
+          </button>
         </div>
+      )}
 
-        <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-xs">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold text-slate-500 uppercase tracking-wider">Giải đấu đang diễn ra</span>
-            <div className="p-2 rounded-xl bg-[#EAF2FF] text-[#0B5ED7]">
-              <Calendar size={18} />
-            </div>
-          </div>
-          <p className="text-2xl font-bold text-slate-900 mt-3">{activeCompetitionsCount}</p>
-          <span className="text-xs text-slate-400 mt-1 inline-block">Đang mở đăng ký / thi đấu</span>
+      {loading ? (
+        <div role="status" className={`${surface} flex items-center justify-center gap-(--s-2) py-(--s-8) text-label-secondary`}>
+          <RefreshCw size={18} className="animate-spin motion-reduce:animate-none" aria-hidden="true" />
+          Đang tải...
         </div>
+      ) : (
+        <>
+          <div className="grid grid-cols-1 gap-(--s-4) sm:grid-cols-3">
+            <div className={tile}>
+              <span className="flex items-center gap-(--s-2) text-(length:--text-callout) text-label-secondary">
+                <Trophy size={16} aria-hidden="true" /> Tổng số giải
+              </span>
+              <span className="text-(length:--text-section) font-semibold tabular-nums" data-testid="stat-total">
+                {items.length}
+              </span>
+            </div>
+            <div className={tile}>
+              <span className="flex items-center gap-(--s-2) text-(length:--text-callout) text-label-secondary">
+                <ClipboardCheck size={16} aria-hidden="true" /> Đăng ký chờ duyệt
+              </span>
+              <span className="text-(length:--text-section) font-semibold tabular-nums" data-testid="stat-pending">
+                {stats.pending}
+              </span>
+            </div>
+            <Link
+              to="/organizer/judging"
+              className={`${tile} transition-shadow duration-(--t-base) hover:shadow-ap-md focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-accent/30`}
+            >
+              <span className="flex items-center justify-between gap-(--s-2) text-(length:--text-callout) text-label-secondary">
+                <span className="flex items-center gap-(--s-2)">
+                  <Gavel size={16} aria-hidden="true" /> Trận chờ chấm
+                </span>
+                <ChevronRight size={16} aria-hidden="true" />
+              </span>
+              <span
+                className={`text-(length:--text-section) font-semibold tabular-nums ${stats.awaiting > 0 ? "text-ap-danger" : ""}`}
+                data-testid="stat-awaiting"
+              >
+                {stats.awaiting}
+              </span>
+            </Link>
+          </div>
 
-        <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-xs">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold text-slate-500 uppercase tracking-wider">Cuộc thi & Giải đấu</span>
-            <div className="p-2 rounded-xl bg-[#EAF2FF] text-[#0B5ED7]">
-              <Trophy size={18} />
-            </div>
-          </div>
-          <p className="text-2xl font-bold text-slate-900 mt-3">{competitionCount}</p>
-          <span className="text-xs text-slate-400 mt-1 inline-block">Giải đấu quản lý</span>
-        </div>
+          {stats.statuses.length > 0 && (
+            <section aria-labelledby="by-status" className={`${surface} p-(--s-5)`}>
+              <h2 id="by-status" className="mb-(--s-3) text-(length:--text-headline) font-semibold">
+                Theo trạng thái
+              </h2>
+              <ul className="flex flex-wrap gap-(--s-2)">
+                {stats.statuses.map(([s, n]) => (
+                  <li key={s} className={`${badge} bg-canvas-secondary py-1 text-(length:--text-callout) text-label`}>
+                    {statusLabel(s)} <span className="font-semibold tabular-nums">{n}</span>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
 
-        <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-xs">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold text-slate-500 uppercase tracking-wider">Thí sinh tham gia</span>
-            <div className="p-2 rounded-xl bg-[#EAF2FF] text-[#0B5ED7]">
-              <Users size={18} />
+          <section aria-labelledby="recent" className={`${surface} overflow-hidden`}>
+            <div className="flex items-center justify-between px-(--s-5) pt-(--s-5)">
+              <h2 id="recent" className="text-(length:--text-headline) font-semibold">
+                Giải gần đây
+              </h2>
+              <Link to="/organizer/competitions" className="text-(length:--text-callout) font-medium text-accent hover:underline">
+                Xem tất cả ›
+              </Link>
             </div>
-          </div>
-          <p className="text-2xl font-bold text-slate-900 mt-3">{totalParticipantsCount}</p>
-          <span className="text-xs text-slate-400 mt-1 inline-block">Lượt đăng ký giải đấu</span>
-        </div>
-      </div>
+            {stats.recent.length === 0 ? (
+              <p className="p-(--s-6) text-center text-label-secondary">Chưa có giải nào.</p>
+            ) : (
+              <ul className="mt-(--s-3) divide-y divide-separator">
+                {stats.recent.map((c) => (
+                  <li key={c.competitionId}>
+                    <Link
+                      to={`/organizer/competitions/${c.competitionId}`}
+                      className="flex items-center justify-between gap-(--s-3) px-(--s-5) py-(--s-3) transition-colors hover:bg-canvas-secondary focus-visible:bg-canvas-secondary focus-visible:outline-none"
+                    >
+                      <span className="min-w-0">
+                        <span className="block truncate font-medium">{c.title}</span>
+                        <span className="text-(length:--text-caption) text-label-secondary">
+                          {statusLabel(c.status)} · {roleLabel(c.myRole)}
+                        </span>
+                      </span>
+                      {(c.matchesAwaitingReview ?? 0) > 0 && (
+                        <span className={`${badge} shrink-0 bg-ap-danger text-white`}>{c.matchesAwaitingReview} chờ chấm</span>
+                      )}
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+        </>
+      )}
     </div>
   );
 };

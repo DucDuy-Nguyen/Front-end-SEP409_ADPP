@@ -275,13 +275,20 @@ export interface DebateSessionResponse {
 }
 
 /** SignalR "RoundStarted": a new round began (Round 2 or 3, or preparation skipped). Not sent when the 60 s run out. */
+/**
+ * SignalR "RoundStarted": fired whenever a new minute of preparation starts (before every human turn), so it may
+ * repeat the roundNumber of the previous one.
+ */
 export interface RoundStartedEvent {
   sessionId: number;
   roundNumber: number;
   totalRounds: number;
   roundLabel: string;
   startedAt: string;
+  /** The side that prepares (and then speaks). */
   currentTurnSide: "PRO" | "CON";
+  isPreparing?: boolean;
+  preparationEndsAt?: string | null;
   timestamp?: string;
 }
 
@@ -481,4 +488,24 @@ export interface IceServerDto {
 export interface IceServersResponse {
   iceServers: IceServerDto[];
   ttlSeconds: number;
+}
+
+/** GET /debate/{sessionId}/recordings: the camera / voice recording of one argument. */
+export interface DebateRecording {
+  recordingId: number;
+  debateSessionId?: number;
+  argumentId: number;
+  roundNumber: number;
+  /** opening | rebuttal | closing */
+  stage: string;
+  side: "PRO" | "CON" | string;
+  userId: number;
+  speakerName: string;
+  kind: "video" | "audio" | string;
+  contentType: string;
+  sizeBytes: number;
+  durationSeconds?: number | null;
+  createdAt: string;
+  /** "/api/debate/recordings/{id}/content": needs the bearer token. */
+  contentUrl: string;
 }

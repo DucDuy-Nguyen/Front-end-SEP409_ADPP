@@ -1,6 +1,7 @@
 import axiosClient from "./axiosClient";
 import {
   ApiResponse,
+  Bracket,
   AssignMatchJudgeRequest,
   CompetitionDetail,
   CompetitionJudge,
@@ -13,7 +14,10 @@ import {
   CompetitionTeamRequest,
   CreateCompetitionDto,
   FinalizeMatchRequest,
+  MatchResult,
   MatchReviewResponse,
+  MyCompetition,
+  MyCompetitionScope,
   PatchCompetitionDto,
   PrepareDebateRequest,
   PrepareDebateResponse,
@@ -33,6 +37,21 @@ const competitionApi = {
     params?: CompetitionQueryFilter
   ): Promise<ApiResponse<CompetitionListItem[]>> =>
     axiosClient.get("/competitions", { params }),
+
+  /** Competitions I take part in: active ones or my history. */
+  getMyCompetitions: (scope: MyCompetitionScope): Promise<ApiResponse<MyCompetition[]>> =>
+    axiosClient.get("/me/competitions", { params: { scope } }),
+
+  /** POST check-in: "I am here" for my match. */
+  checkInMatch: (competitionId: number | string, matchId: number | string): Promise<ApiResponse<object>> =>
+    axiosClient.post(`/competitions/${competitionId}/matches/${matchId}/check-in`),
+
+  /** POST forfeit: the judge declares a side absent. */
+  forfeitMatch: (
+    competitionId: number | string,
+    matchId: number | string,
+    data: { forfeitSide: "PRO" | "CON"; reason: string }
+  ): Promise<ApiResponse<object>> => axiosClient.post(`/competitions/${competitionId}/matches/${matchId}/forfeit`, data),
 
   getCompetitionById: (
     id: number | string
@@ -296,18 +315,27 @@ const competitionApi = {
    * Generates single-elimination tournament bracket for the competition.
    */
   generateBracket: (
-    competitionId: number | string
+    competitionId: number | string,
+    /** Manual seating; without it the server draws. */
+    data?: { seats: ({ teamId: number } | { userId: number } | null)[] }
   ): Promise<ApiResponse<TournamentBracketResponse>> =>
-    axiosClient.post(`/competitions/${competitionId}/bracket`),
+    data
+      ? axiosClient.post(`/competitions/${competitionId}/bracket`, data)
+      : axiosClient.post(`/competitions/${competitionId}/bracket`),
+
+  /** DELETE /api/competitions/{id}/bracket: undo the draw (409 once a match has started). */
+  deleteBracket: (competitionId: number | string): Promise<ApiResponse<object>> =>
+    axiosClient.delete(`/competitions/${competitionId}/bracket`),
 
   /**
    * GET /api/competitions/{competitionId}/bracket
    * Retrieves tournament bracket rounds, matches, and champion if determined.
    */
   getBracket: (
-    competitionId: number | string
-  ): Promise<ApiResponse<TournamentBracketResponse>> =>
-    axiosClient.get(`/competitions/${competitionId}/bracket`),
+    competitionId: number | string,
+    preview = false
+  ): Promise<ApiResponse<Bracket>> =>
+    axiosClient.get(`/competitions/${competitionId}/bracket`, { params: preview ? { preview: true } : undefined }),
 
   /**
    * PUT /api/competitions/{competitionId}/matches/{matchId}/judge [Authorized - Creator]
@@ -344,6 +372,10 @@ const competitionApi = {
     axiosClient.get(
       `/competitions/${competitionId}/matches/${matchId}/review`
     ),
+
+  /** GET the published result of a match, for players (409 until the organizer confirms it). */
+  getMatchResult: (competitionId: number | string, matchId: number | string): Promise<ApiResponse<MatchResult>> =>
+    axiosClient.get(`/competitions/${competitionId}/matches/${matchId}/result`),
 
   /**
    * GET /api/competitions/{competitionId}/matches/{matchId}

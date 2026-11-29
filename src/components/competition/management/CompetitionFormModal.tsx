@@ -4,6 +4,9 @@ import Button from "../../common/Button";
 import competitionApi from "../../../api/competitionApi";
 import paymentApi from "../../../api/paymentApi";
 import { useCredit } from "../../../hooks/useCredit";
+import { Link } from "react-router-dom";
+import { useAuth } from "../../../hooks/useAuth";
+import { ROLES } from "../../../utils/constants";
 import { CompetitionDetail, CreateCompetitionDto, PatchCompetitionDto, CompetitionType } from "../../../types";
 import { toDateInputString, parseApiDate } from "../../../utils/formatDate";
 
@@ -21,6 +24,7 @@ interface FormErrors {
   startDate?: string;
   endDate?: string;
   maxParticipants?: string;
+  forfeitAfterMinutes?: string;
 }
 
 // Business Rule: Bất kỳ Authenticated user nào cũng có thể tạo cuộc thi (Creator tự động thành Judge). Khi Backend bổ sung Credit Cost API sau này sẽ integrate tiếp.
@@ -43,10 +47,16 @@ const CompetitionFormModal: React.FC<Props> = ({
   const [startDate, setStartDate] = useState("");
   const [endDate, setEndDate] = useState("");
   const [isPublic, setIsPublic] = useState(true);
+  // A side not here this many minutes after the match time forfeits (1–120)
+  const [forfeitAfterMinutes, setForfeitAfterMinutes] = useState<number | "">(10);
 
   const [fieldErrors, setFieldErrors] = useState<FormErrors>({});
   const [loading, setLoading] = useState(false);
   const [serverError, setServerError] = useState<string | null>(null);
+  // Set when the create failed for lack of credit: shows a top-up link
+  const [needsTopUp, setNeedsTopUp] = useState(false);
+  const { role } = useAuth();
+  const topUpPath = role === ROLES.ORGANIZER ? "/organizer/payments" : "/debater/payments";
 
   const { balance: liveBalance, loading: creditLoading } = useCredit();
   const [walletBalance, setWalletBalance] = useState<number | null>(liveBalance);
@@ -121,6 +131,7 @@ const CompetitionFormModal: React.FC<Props> = ({
       setStartDate(toDateInputString(competitionToEdit.startDate));
       setEndDate(toDateInputString(competitionToEdit.endDate));
       setIsPublic(competitionToEdit.isPublic ?? true);
+      setForfeitAfterMinutes(competitionToEdit.forfeitAfterMinutes ?? 10);
     } else {
       // Default dates for new competition in local time
       const now = new Date();
@@ -138,9 +149,11 @@ const CompetitionFormModal: React.FC<Props> = ({
       setStartDate(toDateInputString(inTwoWeeks));
       setEndDate(toDateInputString(inThreeWeeks));
       setIsPublic(true);
+      setForfeitAfterMinutes(10);
     }
     setFieldErrors({});
     setServerError(null);
+    setNeedsTopUp(false);
   }, [competitionToEdit, isOpen]);
 
   // Validation function
@@ -157,24 +170,29 @@ const CompetitionFormModal: React.FC<Props> = ({
       errors.maxParticipants = "Số lượng tối đa phải lớn hơn 0.";
     }
 
+    const forfeit = Number(forfeitAfterMinutes);
+    if (forfeitAfterMinutes === "" || !Number.isInteger(forfeit) || forfeit < 1 || forfeit > 120) {
+      errors.forfeitAfterMinutes = "Nhập số phút từ 1 đến 120.";
+    }
+
     if (!registrationStart) {
-      errors.registrationStart = "Thời gian bắt đầu đăng ký là bắt buộc.";
+      errors.registrationStart = "Thời gian mở đăng ký (dự kiến) là bắt buộc.";
     }
 
     if (!registrationEnd) {
-      errors.registrationEnd = "Thời gian kết thúc đăng ký là bắt buộc.";
+      errors.registrationEnd = "Hạn đăng ký là bắt buộc.";
     } else if (registrationStart && new Date(registrationEnd) <= new Date(registrationStart)) {
-      errors.registrationEnd = "Thời gian kết thúc đăng ký phải sau thời gian bắt đầu đăng ký.";
+      errors.registrationEnd = "Hạn đăng ký phải sau thời gian mở đăng ký.";
     }
 
     if (!startDate) {
-      errors.startDate = "Thời gian bắt đầu thi đấu là bắt buộc.";
+      errors.startDate = "Bắt đầu dự kiến là bắt buộc.";
     } else if (registrationEnd && new Date(startDate) < new Date(registrationEnd)) {
-      errors.startDate = "Thời gian bắt đầu thi đấu phải từ hoặc sau thời gian kết thúc đăng ký.";
+      errors.startDate = "Bắt đầu dự kiến phải từ hoặc sau hạn đăng ký.";
     }
 
     if (endDate && startDate && new Date(endDate) < new Date(startDate)) {
-      errors.endDate = "Thời gian kết thúc cuộc thi phải từ hoặc sau thời gian bắt đầu thi đấu.";
+      errors.endDate = "Kết thúc dự kiến phải từ hoặc sau bắt đầu dự kiến.";
     }
 
     setFieldErrors(errors);
@@ -187,6 +205,7 @@ const CompetitionFormModal: React.FC<Props> = ({
 
     setLoading(true);
     setServerError(null);
+    setNeedsTopUp(false);
 
     try {
       if (isEditing && competitionToEdit) {
@@ -228,6 +247,9 @@ const CompetitionFormModal: React.FC<Props> = ({
         if (endDateISO !== origEndDateISO) {
           patchData.endDate = endDateISO;
         }
+        if (Number(forfeitAfterMinutes) !== (competitionToEdit.forfeitAfterMinutes ?? 10)) {
+          patchData.forfeitAfterMinutes = Number(forfeitAfterMinutes);
+        }
         if (isPublic !== competitionToEdit.isPublic) {
           patchData.isPublic = isPublic;
         }
@@ -253,6 +275,7 @@ const CompetitionFormModal: React.FC<Props> = ({
           startDate: new Date(startDate).toISOString(),
           endDate: endDate ? new Date(endDate).toISOString() : undefined,
           isPublic,
+          forfeitAfterMinutes: Number(forfeitAfterMinutes),
         };
 
         const res = await competitionApi.createCompetition(createData);
@@ -285,13 +308,19 @@ const CompetitionFormModal: React.FC<Props> = ({
       if (isInsufficient) {
         const req = e.data?.requiredCredits ?? (e.errors as { requiredCredits?: number })?.requiredCredits;
         const cur = e.data?.currentCredits ?? (e.errors as { currentCredits?: number })?.currentCredits ?? (walletBalance ?? 0);
+        setNeedsTopUp(true);
+        const need = Number(req ?? estimatedCredits);
+        const missing =
+          e.data?.missingCredits ?? (e.errors as { missingCredits?: number })?.missingCredits ?? Math.max(0, need - Number(cur));
         setServerError(
-          `Số dư Credit không đủ để tạo giải đấu (Cần ${req ? Number(req).toLocaleString() : estimatedCredits.toLocaleString()} Credit, hiện có ${Number(cur).toLocaleString()} Credit). Vui lòng nạp thêm Credit để tiếp tục.`
+          `Số dư Credit không đủ để tạo giải đấu: còn thiếu ${Number(missing).toLocaleString()} Credit (cần ${need.toLocaleString()}, hiện có ${Number(cur).toLocaleString()}). Vui lòng nạp thêm Credit để tiếp tục.`
         );
       } else if (httpStatus === 401) {
         setServerError("Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại để tiếp tục.");
       } else if (httpStatus === 403 || e.errors === "FORBIDDEN" || e.code === "FORBIDDEN") {
-        setServerError("Bạn không có quyền thực hiện thao tác này trên cuộc thi.");
+        setServerError(
+          isEditing ? "Bạn không có quyền thực hiện thao tác này trên cuộc thi." : "Chỉ Ban tổ chức mới được tạo cuộc thi."
+        );
       } else if (e.errors && typeof e.errors === "object" && !Array.isArray(e.errors)) {
         const firstErr = Object.values(e.errors)
           .flat()
@@ -320,6 +349,11 @@ const CompetitionFormModal: React.FC<Props> = ({
         {serverError && (
           <div className="p-3 bg-rose-50 border border-rose-200 text-rose-700 font-semibold rounded-xl text-xs">
             {serverError}
+            {needsTopUp && (
+              <Link to={topUpPath} onClick={onClose} className="mt-2 block font-bold text-[#0B5ED7] underline">
+                Nạp thêm Credit
+              </Link>
+            )}
           </div>
         )}
 
@@ -435,10 +469,11 @@ const CompetitionFormModal: React.FC<Props> = ({
         {/* Registration Dates */}
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <div>
-            <label className="block font-bold text-slate-700 mb-1">
-              Bắt đầu đăng ký <span className="text-rose-500">*</span>
+            <label htmlFor="comp-reg-start" className="block font-bold text-slate-700 mb-1">
+              Mở đăng ký (dự kiến) <span className="text-rose-500">*</span>
             </label>
             <input
+              id="comp-reg-start"
               type="datetime-local"
               required
               className={`w-full px-3 py-2 border rounded-xl focus:ring-2 focus:ring-[#0B5ED7] focus:outline-hidden ${
@@ -456,10 +491,11 @@ const CompetitionFormModal: React.FC<Props> = ({
           </div>
 
           <div>
-            <label className="block font-bold text-slate-700 mb-1">
-              Kết thúc đăng ký <span className="text-rose-500">*</span>
+            <label htmlFor="comp-reg-end" className="block font-bold text-slate-700 mb-1">
+              Hạn đăng ký <span className="text-rose-500">*</span>
             </label>
             <input
+              id="comp-reg-end"
               type="datetime-local"
               required
               className={`w-full px-3 py-2 border rounded-xl focus:ring-2 focus:ring-[#0B5ED7] focus:outline-hidden ${
@@ -480,11 +516,13 @@ const CompetitionFormModal: React.FC<Props> = ({
         {/* Competition Dates */}
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <div>
-            <label className="block font-bold text-slate-700 mb-1">
-              Bắt đầu thi đấu <span className="text-rose-500">*</span>
+            <label htmlFor="comp-start" className="block font-bold text-slate-700 mb-1">
+              Bắt đầu dự kiến <span className="text-rose-500">*</span>
             </label>
             <input
+              id="comp-start"
               type="datetime-local"
+              aria-describedby="comp-planned-hint"
               required
               className={`w-full px-3 py-2 border rounded-xl focus:ring-2 focus:ring-[#0B5ED7] focus:outline-hidden ${
                 fieldErrors.startDate ? "border-rose-400 bg-rose-50/20" : "border-slate-200"
@@ -501,9 +539,11 @@ const CompetitionFormModal: React.FC<Props> = ({
           </div>
 
           <div>
-            <label className="block font-bold text-slate-700 mb-1">Dự kiến kết thúc</label>
+            <label htmlFor="comp-end" className="block font-bold text-slate-700 mb-1">Kết thúc dự kiến</label>
             <input
+              id="comp-end"
               type="datetime-local"
+              aria-describedby="comp-planned-hint"
               className={`w-full px-3 py-2 border rounded-xl focus:ring-2 focus:ring-[#0B5ED7] focus:outline-hidden ${
                 fieldErrors.endDate ? "border-rose-400 bg-rose-50/20" : "border-slate-200"
               }`}
@@ -517,6 +557,42 @@ const CompetitionFormModal: React.FC<Props> = ({
               <p className="text-rose-600 text-[11px] font-medium mt-1">{fieldErrors.endDate}</p>
             )}
           </div>
+        </div>
+
+        <p id="comp-planned-hint" className="-mt-2 text-[11px] text-slate-500">
+          Ban tổ chức có thể bắt đầu sớm hoặc muộn hơn
+        </p>
+
+        {/* Forfeit after absence */}
+        <div>
+          <label htmlFor="comp-forfeit" className="block font-bold text-slate-700 mb-1">
+            Xử thua nếu vắng sau (phút) <span className="text-rose-500">*</span>
+          </label>
+          <input
+            id="comp-forfeit"
+            type="number"
+            inputMode="numeric"
+            min={1}
+            max={120}
+            step={1}
+            required
+            aria-describedby="comp-forfeit-hint"
+            aria-invalid={Boolean(fieldErrors.forfeitAfterMinutes)}
+            className={`w-full px-3 py-2 border rounded-xl focus:ring-2 focus:ring-[#0B5ED7] focus:outline-hidden sm:w-40 ${
+              fieldErrors.forfeitAfterMinutes ? "border-rose-400 bg-rose-50/20" : "border-slate-200"
+            }`}
+            value={forfeitAfterMinutes}
+            onChange={(e) => {
+              setForfeitAfterMinutes(e.target.value === "" ? "" : Number(e.target.value));
+              if (fieldErrors.forfeitAfterMinutes) setFieldErrors((prev) => ({ ...prev, forfeitAfterMinutes: undefined }));
+            }}
+          />
+          <p id="comp-forfeit-hint" className="mt-1 text-[11px] text-slate-500">
+            Quá giờ thi đấu + {forfeitAfterMinutes === "" ? "X" : forfeitAfterMinutes} phút mà một bên chưa có mặt sẽ bị xử thua
+          </p>
+          {fieldErrors.forfeitAfterMinutes && (
+            <p className="text-rose-600 text-[11px] font-medium mt-1">{fieldErrors.forfeitAfterMinutes}</p>
+          )}
         </div>
 
         {/* Public Toggle */}

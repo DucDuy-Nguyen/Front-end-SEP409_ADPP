@@ -1,34 +1,22 @@
 import React, { useState, useEffect, useCallback } from "react";
-import { useNavigate } from "react-router-dom";
+import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
+import AppToast from "../../../components/common/AppToast";
 import {
   Trophy,
-  Calendar,
   ChevronRight,
   Search,
   RefreshCw,
   Clock,
-  Plus,
-  Edit,
-  Eye,
-  Settings,
-  DoorOpen,
-  DoorClosed,
-  Play,
-  CheckCheck,
-  Ban,
-  CheckCircle2,
   AlertCircle,
-  Swords,
 } from "lucide-react";
 import { useAuth } from "../../../hooks/useAuth";
 import competitionApi from "../../../api/competitionApi";
-import { CompetitionDetail, CompetitionListItem } from "../../../types";
+import { CompetitionListItem, MyCompetition, MyMatch } from "../../../types";
 import CompetitionStatusBadge from "../../../components/competition/CompetitionStatusBadge";
 import CompetitionTypeBadge from "../../../components/competition/CompetitionTypeBadge";
-import CompetitionDetailModal from "../../../components/competition/CompetitionDetailModal";
-import CompetitionAdminDetailModal from "../../../components/competition/CompetitionAdminDetailModal";
-import CompetitionFormModal from "../../../components/competition/CompetitionFormModal";
-import Button from "../../../components/common/Button";
+import MyCompetitionsPanel from "./MyCompetitionsPanel";
+import { useCompetitionStarted, useMyMatchEvents } from "../../../hooks/useCompetitionStarted";
+import CompetitionTime from "../../../components/competition/common/CompetitionTime";
 import { formatDate } from "../../../utils/formatDate";
 
 // ── Leaderboard empty state ──────────────────────────────────────────
@@ -36,39 +24,50 @@ import { formatDate } from "../../../utils/formatDate";
 const Competitions: React.FC = () => {
   const navigate = useNavigate();
   const { user } = useAuth();
-  const currentUserId = user?.userId ? Number(user.userId) : null;
 
-  const [mainTab, setMainTab] = useState<"competitions" | "my-competitions" | "leaderboard">("competitions");
+  const location = useLocation();
+  const [searchParams] = useSearchParams();
+  // ?tab=mine opens "Cuộc thi của tôi" (e.g. after leaving a match)
+  const [mainTab, setMainTab] = useState<"competitions" | "my-competitions" | "leaderboard">(() =>
+    searchParams.get("tab") === "mine" ? "my-competitions" : "competitions"
+  );
+  // A message handed over by the page we came from (e.g. "Bạn đã rời trận đấu ... nên bị xử thua.")
+  const [notice, setNotice] = useState<string | null>(() => (location.state as { notice?: string } | null)?.notice ?? null);
 
   // Real backend competitions state
   const [competitions, setCompetitions] = useState<CompetitionListItem[]>([]);
-  const [detailedCompMap, setDetailedCompMap] = useState<Record<number, CompetitionDetail>>({});
   const [loading, setLoading] = useState(false);
-  const [actionLoading, setActionLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
-  const [successMsg, setSuccessMsg] = useState<string | null>(null);
 
   // Filters
   const [keyword, setKeyword] = useState("");
   const [typeFilter, setTypeFilter] = useState<string>("all");
   const [statusFilter, setStatusFilter] = useState<string>("all");
 
-  // Modals
-  const [showCreateModal, setShowCreateModal] = useState(false);
-  const [competitionToEdit, setCompetitionToEdit] = useState<CompetitionDetail | null>(null);
-  const [selectedCompetitionId, setSelectedCompetitionId] = useState<number | null>(null);
-  const [selectedAdminCompId, setSelectedAdminCompId] = useState<number | null>(null);
+  // Competitions I take part in (active ones; the count is the tab badge)
+  const [myActive, setMyActive] = useState<MyCompetition[]>([]);
+  const [myActiveLoading, setMyActiveLoading] = useState(true);
+  const [myActiveError, setMyActiveError] = useState("");
 
-  const showNotification = (msg: string, isError = false) => {
-    if (isError) {
-      setErrorMsg(msg);
-      setSuccessMsg(null);
-    } else {
-      setSuccessMsg(msg);
-      setErrorMsg(null);
-      setTimeout(() => setSuccessMsg(null), 4000);
+  const fetchMyActive = useCallback(async () => {
+    setMyActiveLoading(true);
+    setMyActiveError("");
+    try {
+      const res = await competitionApi.getMyCompetitions("active");
+      if (res?.success) setMyActive(Array.isArray(res.data) ? res.data : []);
+      else setMyActiveError(res?.message || "Không tải được cuộc thi của bạn.");
+    } catch (err: unknown) {
+      setMyActiveError((err as { message?: string })?.message || "Không tải được cuộc thi của bạn.");
+    } finally {
+      setMyActiveLoading(false);
     }
-  };
+  }, []);
+
+  const myUserId = user?.userId ?? user?.id ?? null;
+  useEffect(() => {
+    if (myUserId != null) void fetchMyActive();
+    else setMyActiveLoading(false);
+  }, [myUserId, fetchMyActive]);
 
   const fetchCompetitions = useCallback(async () => {
     setLoading(true);
@@ -82,24 +81,6 @@ const Competitions: React.FC = () => {
       if (res.success && res.data) {
         setCompetitions(res.data);
 
-        // Fetch details in background to identify creator (CreatedBy) for "Cuộc thi của tôi"
-        const entries = await Promise.all(
-          res.data.map(async (item) => {
-            try {
-              const d = await competitionApi.getCompetitionById(item.competitionId);
-              return d.data ? [item.competitionId, d.data] as const : null;
-            } catch {
-              return null;
-            }
-          })
-        );
-        const map: Record<number, CompetitionDetail> = {};
-        for (const entry of entries) {
-          if (entry) {
-            map[entry[0]] = entry[1];
-          }
-        }
-        setDetailedCompMap(map);
       } else {
         setCompetitions([]);
       }
@@ -115,142 +96,48 @@ const Competitions: React.FC = () => {
     fetchCompetitions();
   }, [fetchCompetitions]);
 
-  // Lifecycle actions
-  const handleOpenRegistration = async (id: number) => {
-    setActionLoading(true);
-    try {
-      const res = await competitionApi.openRegistration(id);
-      if (res.success) {
-        showNotification("Đã mở đăng ký cho cuộc thi!");
-        await fetchCompetitions();
-      } else {
-        showNotification(res.message || "Mở đăng ký thất bại.", true);
-      }
-    } catch (err: unknown) {
-      const e = err as { message?: string };
-      showNotification(e.message || "Mở đăng ký thất bại.", true);
-    } finally {
-      setActionLoading(false);
-    }
+  // A competition started (SignalR): statuses and "my competitions" change
+  const [myRefresh, setMyRefresh] = useState(0);
+  useCompetitionStarted(() => {
+    void fetchCompetitions();
+    void fetchMyActive();
+    setMyRefresh((k) => k + 1);
+  });
+  // A match of mine got a room or a time: reload /api/me/competitions
+  const reloadMine = () => {
+    void fetchMyActive();
+    setMyRefresh((k) => k + 1);
   };
-
-  const handleCloseRegistration = async (id: number) => {
-    setActionLoading(true);
-    try {
-      const res = await competitionApi.closeRegistration(id);
-      if (res.success) {
-        showNotification("Đã đóng đăng ký cuộc thi.");
-        await fetchCompetitions();
-      } else {
-        showNotification(res.message || "Đóng đăng ký thất bại.", true);
-      }
-    } catch (err: unknown) {
-      const e = err as { message?: string };
-      showNotification(e.message || "Đóng đăng ký thất bại.", true);
-    } finally {
-      setActionLoading(false);
-    }
-  };
-
-  const handleStartCompetition = async (id: number) => {
-    try {
-      const detail = detailedCompMap[id];
-      if (detail) {
-        if (detail.competitionType === "INDIVIDUAL") {
-          const regRes = await competitionApi.getRegistrations(id);
-          const approvedCount = regRes.data?.filter((r) => r.status === "Approved")?.length ?? 0;
-          if (approvedCount === 0) {
-            const confirmStart = window.confirm(
-              "Cảnh báo: Hiện chưa có thí sinh nào được Ban tổ chức phê duyệt (Approved) trong danh sách!\n\nBạn có chắc chắn muốn chuyển cuộc thi sang trạng thái Đang diễn ra không?"
-            );
-            if (!confirmStart) return;
-          }
-        } else {
-          const teamRes = await competitionApi.getTeams(id);
-          const approvedCount = teamRes.data?.length ?? 0;
-          if (approvedCount === 0) {
-            const confirmStart = window.confirm(
-              "Cảnh báo: Hiện chưa có đội thi nào trong danh sách!\n\nBạn có chắc chắn muốn chuyển cuộc thi sang trạng thái Đang diễn ra không?"
-            );
-            if (!confirmStart) return;
-          }
-        }
-      }
-    } catch {
-      // Ignore validation pre-check errors
-    }
-
-    setActionLoading(true);
-    try {
-      const res = await competitionApi.startCompetition(id);
-      if (res.success) {
-        showNotification("Cuộc thi đã bắt đầu diễn ra!");
-        await fetchCompetitions();
-      } else {
-        showNotification(res.message || "Bắt đầu cuộc thi thất bại.", true);
-      }
-    } catch (err: unknown) {
-      const e = err as { message?: string };
-      showNotification(e.message || "Bắt đầu cuộc thi thất bại.", true);
-    } finally {
-      setActionLoading(false);
-    }
-  };
-
-  const handleCompleteCompetition = async (id: number) => {
-    if (!window.confirm("Bạn có chắc chắn muốn hoàn thành giải đấu này?")) return;
-    setActionLoading(true);
-    try {
-      const res = await competitionApi.completeCompetition(id);
-      if (res.success) {
-        showNotification("Cuộc thi đã kết thúc thành công.");
-        await fetchCompetitions();
-      } else {
-        showNotification(res.message || "Hoàn thành cuộc thi thất bại.", true);
-      }
-    } catch (err: unknown) {
-      const e = err as { message?: string };
-      showNotification(e.message || "Hoàn thành cuộc thi thất bại.", true);
-    } finally {
-      setActionLoading(false);
-    }
-  };
-
-  const handleCancelCompetition = async (id: number) => {
-    if (!window.confirm("Bạn có chắc chắn muốn HỦY cuộc thi này?")) return;
-    setActionLoading(true);
-    try {
-      const res = await competitionApi.cancelCompetition(id);
-      if (res.success) {
-        showNotification("Cuộc thi đã bị hủy.");
-        await fetchCompetitions();
-      } else {
-        showNotification(res.message || "Hủy cuộc thi thất bại.", true);
-      }
-    } catch (err: unknown) {
-      const e = err as { message?: string };
-      showNotification(e.message || "Hủy cuộc thi thất bại.", true);
-    } finally {
-      setActionLoading(false);
-    }
-  };
-
-  const handleOpenEdit = async (id: number) => {
-    try {
-      const res = await competitionApi.getCompetitionById(id);
-      if (res.success && res.data) {
-        setCompetitionToEdit(res.data);
-      }
-    } catch (err: unknown) {
-      const e = err as { message?: string };
-      showNotification(e.message || "Không thể tải chi tiết để sửa.", true);
-    }
-  };
-
-  // My competitions: where user is the creator
-  const myCompetitions = competitions.filter((comp) => {
-    const detail = detailedCompMap[comp.competitionId];
-    return detail && currentUserId && detail.createdBy === currentUserId;
+  useMyMatchEvents({
+    onReady: reloadMine,
+    onScheduled: reloadMine,
+    onForfeited: reloadMine,
+    // A match changed state: its badge now, then my competitions again (result, next match)
+    onStatusChanged: (e) => {
+      setMyActive((list) =>
+        list.map((c) =>
+          c.currentMatch?.matchId === e.matchId
+            ? { ...c, currentMatch: { ...c.currentMatch, status: e.status as MyMatch["status"], evaluationStatus: e.evaluationStatus ?? c.currentMatch.evaluationStatus } }
+            : c
+        )
+      );
+      reloadMine();
+    },
+    // Marks update at once, without a reload
+    onCheckIn: (e) =>
+      setMyActive((list) =>
+        list.map((c) =>
+          c.currentMatch?.matchId === e.matchId
+            ? {
+                ...c,
+                currentMatch: {
+                  ...c.currentMatch,
+                  checkIn: { ...(c.currentMatch.checkIn ?? { proReady: false, conReady: false }), proReady: e.proReady, conReady: e.conReady },
+                },
+              }
+            : c
+        )
+      ),
   });
 
   const fieldClass =
@@ -259,18 +146,9 @@ const Competitions: React.FC = () => {
   const emptyBox = `${surface} space-y-(--s-3) px-(--s-6) py-(--s-8) text-center`;
   const textAction =
     "inline-flex min-h-11 cursor-pointer items-center gap-(--s-2) text-(length:--text-callout) font-medium text-accent hover:underline focus-visible:outline-none focus-visible:underline";
-  // The actions of an organiser's card: quiet pills, the colour only says what the action does
-  const pill =
-    "inline-flex min-h-9 cursor-pointer items-center gap-(--s-2) rounded-full px-(--s-4) text-(length:--text-callout) font-medium transition-colors duration-(--t-fast) focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-accent/30 disabled:cursor-not-allowed disabled:opacity-50";
-  const pillNeutral = `${pill} bg-canvas-secondary text-label-secondary hover:text-label`;
-  const pillAccent = `${pill} bg-accent-soft text-accent hover:bg-accent/15`;
-  const pillWarn = `${pill} bg-ap-warning/15 text-label hover:bg-ap-warning/25`;
-  const cancelIcon =
-    "inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded-full text-label-tertiary transition-colors hover:bg-ap-danger/10 hover:text-ap-danger focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-accent/30 disabled:opacity-50";
-
   const mainTabs = [
     { id: "competitions" as const, label: "Cuộc thi & Giải đấu" },
-    { id: "my-competitions" as const, label: "Cuộc thi của tôi", count: myCompetitions.length },
+    { id: "my-competitions" as const, label: "Cuộc thi của tôi", count: myActive.length },
     { id: "leaderboard" as const, label: "Bảng xếp hạng" },
   ];
 
@@ -307,22 +185,6 @@ const Competitions: React.FC = () => {
           </p>
         </div>
 
-        {/* Bất kỳ Authenticated user nào cũng có thể tạo cuộc thi (Creator tự động thành Judge). */}
-        <button
-          type="button"
-          onClick={() => {
-            if (!user) {
-              navigate("/login");
-              return;
-            }
-            setShowCreateModal(true);
-          }}
-          className="inline-flex h-12 shrink-0 cursor-pointer items-center gap-(--s-2) self-start rounded-ap-pill bg-accent px-(--s-6) text-(length:--text-body) font-medium text-accent-contrast transition-[background-color,transform] duration-(--t-fast) ease-ap hover:bg-accent-hover active:scale-[0.97] motion-reduce:active:scale-100 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-accent/40 sm:self-auto"
-          title="Khởi tạo cuộc thi mới"
-        >
-          <Plus size={18} aria-hidden="true" />
-          <span>Tạo cuộc thi</span>
-        </button>
       </section>
 
       {/* Notifications */}
@@ -330,12 +192,6 @@ const Competitions: React.FC = () => {
         <div role="alert" className="flex items-center gap-(--s-3) rounded-ap-md bg-ap-danger/10 p-(--s-3) text-(length:--text-callout) text-label animate-fade-in">
           <AlertCircle size={18} className="shrink-0 text-ap-danger" aria-hidden="true" />
           <span>{errorMsg}</span>
-        </div>
-      )}
-      {successMsg && (
-        <div role="status" className="flex items-center gap-(--s-3) rounded-ap-md bg-accent-soft p-(--s-3) text-(length:--text-callout) text-label animate-fade-in">
-          <CheckCircle2 size={18} className="shrink-0 text-accent" aria-hidden="true" />
-          <span>{successMsg}</span>
         </div>
       )}
 
@@ -449,11 +305,11 @@ const Competitions: React.FC = () => {
                     key={comp.competitionId}
                     role="button"
                     tabIndex={0}
-                    onClick={() => setSelectedCompetitionId(comp.competitionId)}
+                    onClick={() => navigate(`/debater/competitions/${comp.competitionId}`)}
                     onKeyDown={(e) => {
                       if (e.key === "Enter" || e.key === " ") {
                         e.preventDefault();
-                        setSelectedCompetitionId(comp.competitionId);
+                        navigate(`/debater/competitions/${comp.competitionId}`);
                       }
                     }}
                     className={`${surface} group flex cursor-pointer flex-col gap-(--s-4) p-(--s-6) transition-[transform,box-shadow] duration-(--t-base) ease-ap hover:-translate-y-0.5 hover:shadow-ap-md motion-reduce:transform-none focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-accent/30 sm:flex-row sm:items-center`}
@@ -473,10 +329,7 @@ const Competitions: React.FC = () => {
                           <Clock size={14} aria-hidden="true" />
                           Đăng ký: {formatDate(comp.registrationStart)} – {formatDate(comp.registrationEnd)}
                         </span>
-                        <span className="inline-flex items-center gap-(--s-2)">
-                          <Calendar size={14} aria-hidden="true" />
-                          Thi đấu: {formatDate(comp.startDate)}
-                        </span>
+                        <CompetitionTime times={comp} />
                       </div>
                     </div>
 
@@ -502,166 +355,15 @@ const Competitions: React.FC = () => {
         </div>
       )}
 
-      {/* ── Tab 2: My Competitions (Organizer / Manager View) ── */}
+      {/* ── Tab 2: Competitions I take part in ── */}
       {mainTab === "my-competitions" && (
-        <div id="comp-panel-my-competitions" role="tabpanel" aria-labelledby="comp-tab-my-competitions" className="space-y-(--s-5)">
-          <div className="flex flex-col gap-(--s-3) rounded-ap-xl bg-canvas-secondary p-(--s-5) sm:flex-row sm:items-center sm:justify-between">
-            <div>
-              <h3 className="text-(length:--text-callout) font-semibold">Cuộc thi do bạn khởi tạo &amp; quản lý</h3>
-              <p className="mt-0.5 text-(length:--text-callout) leading-(--leading-body) text-label-secondary">
-                Quản lý vòng đời giải đấu, xét duyệt đơn đăng ký của thí sinh/đội thi và phân công giám khảo.
-              </p>
-            </div>
-            <button type="button" onClick={() => setShowCreateModal(true)} className={`${pillAccent} shrink-0`}>
-              <Plus size={15} aria-hidden="true" />
-              <span>Tạo thêm cuộc thi</span>
-            </button>
-          </div>
-
-          {loading ? (
-            loadingBox("Đang tải cuộc thi của bạn...")
-          ) : myCompetitions.length === 0 ? (
-            <div className={emptyBox}>
-              <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-ap-lg bg-canvas-secondary text-label-tertiary">
-                <Trophy size={26} aria-hidden="true" />
-              </div>
-              <h3 className="text-(length:--text-headline) font-semibold">Bạn chưa tạo cuộc thi nào</h3>
-              <p className="mx-auto max-w-sm text-(length:--text-callout) text-label-secondary">
-                Nhấn nút &ldquo;Tạo cuộc thi&rdquo; để khởi tạo và tổ chức giải đấu đầu tiên của bạn trên nền tảng.
-              </p>
-              <Button variant="primary" size="sm" onClick={() => setShowCreateModal(true)} className="mt-2">
-                <Plus size={14} className="mr-1" />
-                Tạo cuộc thi ngay
-              </Button>
-            </div>
-          ) : (
-            <div className="space-y-(--s-4)">
-              {myCompetitions.map((comp) => {
-                const detail = detailedCompMap[comp.competitionId];
-
-                return (
-                  <article key={comp.competitionId} className={`${surface} space-y-(--s-4) p-(--s-6)`}>
-                    <div className="flex flex-col justify-between gap-(--s-4) lg:flex-row lg:items-center">
-                      <div className="min-w-0 space-y-(--s-2)">
-                        <div className="flex flex-wrap items-center gap-(--s-2)">
-                          <span className="text-(length:--text-caption) tabular-nums text-label-tertiary">#{comp.competitionId}</span>
-                          <h4 className="text-(length:--text-headline) font-semibold leading-(--leading-snug)">{comp.title}</h4>
-                          <CompetitionStatusBadge status={comp.status} />
-                          <CompetitionTypeBadge type={comp.competitionType} />
-                        </div>
-                        <div className="flex flex-wrap gap-x-(--s-5) gap-y-1 text-(length:--text-callout) text-label-secondary">
-                          <span className="inline-flex items-center gap-(--s-2)">
-                            <Clock size={14} aria-hidden="true" />
-                            Đăng ký: {formatDate(comp.registrationStart)} – {formatDate(comp.registrationEnd)}
-                          </span>
-                          <span className="inline-flex items-center gap-(--s-2)">
-                            <Calendar size={14} aria-hidden="true" />
-                            Thi đấu: {formatDate(comp.startDate)}
-                          </span>
-                          {detail?.maxParticipants && (
-                            <span className="font-medium text-label">
-                              Tối đa: {detail.maxParticipants} {comp.competitionType === "TEAM" ? "đội" : "thí sinh"}
-                            </span>
-                          )}
-                        </div>
-                      </div>
-
-                      {/* Operation actions */}
-                      <div className="flex flex-wrap items-center gap-(--s-2) lg:justify-end">
-                        <button
-                          type="button"
-                          onClick={() => setSelectedCompetitionId(comp.competitionId)}
-                          className={pillNeutral}
-                          title="Xem chi tiết giải đấu"
-                        >
-                          <Eye size={14} aria-hidden="true" />
-                          <span>Xem</span>
-                        </button>
-
-                        <button
-                          type="button"
-                          onClick={() => handleOpenEdit(comp.competitionId)}
-                          className={pillNeutral}
-                          title="Chỉnh sửa thông tin"
-                        >
-                          <Edit size={14} aria-hidden="true" />
-                          <span>Sửa</span>
-                        </button>
-
-                        <button
-                          type="button"
-                          onClick={() => setSelectedAdminCompId(comp.competitionId)}
-                          className={pillAccent}
-                          title="Quản lý thí sinh, đội thi & giám khảo"
-                        >
-                          <Settings size={14} aria-hidden="true" />
-                          <span>Quản lý</span>
-                        </button>
-
-                        {/* Lifecycle quick buttons */}
-                        {comp.status === "Draft" && (
-                          <>
-                            <button type="button" onClick={() => handleOpenRegistration(comp.competitionId)} disabled={actionLoading} className={pillAccent} title="Mở đăng ký">
-                              <DoorOpen size={14} aria-hidden="true" />
-                              <span>Mở ĐK</span>
-                            </button>
-                            <button type="button" onClick={() => handleCancelCompetition(comp.competitionId)} disabled={actionLoading} className={cancelIcon} title="Hủy cuộc thi" aria-label="Hủy cuộc thi">
-                              <Ban size={15} aria-hidden="true" />
-                            </button>
-                          </>
-                        )}
-
-                        {comp.status === "OpenRegistration" && (
-                          <>
-                            <button type="button" onClick={() => handleCloseRegistration(comp.competitionId)} disabled={actionLoading} className={pillWarn} title="Đóng đăng ký">
-                              <DoorClosed size={14} aria-hidden="true" />
-                              <span>Đóng ĐK</span>
-                            </button>
-                            <button type="button" onClick={() => handleCancelCompetition(comp.competitionId)} disabled={actionLoading} className={cancelIcon} title="Hủy cuộc thi" aria-label="Hủy cuộc thi">
-                              <Ban size={15} aria-hidden="true" />
-                            </button>
-                          </>
-                        )}
-
-                        {comp.status === "RegistrationClosed" && (
-                          <>
-                            <button type="button" onClick={() => handleStartCompetition(comp.competitionId)} disabled={actionLoading} className={pillAccent} title="Bắt đầu thi đấu">
-                              <Play size={14} aria-hidden="true" />
-                              <span>Bắt đầu</span>
-                            </button>
-                            <button type="button" onClick={() => handleCancelCompetition(comp.competitionId)} disabled={actionLoading} className={cancelIcon} title="Hủy cuộc thi" aria-label="Hủy cuộc thi">
-                              <Ban size={15} aria-hidden="true" />
-                            </button>
-                          </>
-                        )}
-
-                        {comp.status === "Ongoing" && (
-                          <>
-                            <button
-                              type="button"
-                              onClick={() => setSelectedAdminCompId(comp.competitionId)}
-                              className={pillAccent}
-                              title="Xem cây thi đấu và điều phối các trận"
-                            >
-                              <Swords size={14} aria-hidden="true" />
-                              <span>Cây thi đấu</span>
-                            </button>
-                            <button type="button" onClick={() => handleCompleteCompetition(comp.competitionId)} disabled={actionLoading} className={pillNeutral} title="Hoàn thành giải đấu">
-                              <CheckCheck size={14} aria-hidden="true" />
-                              <span>Hoàn thành</span>
-                            </button>
-                            <button type="button" onClick={() => handleCancelCompetition(comp.competitionId)} disabled={actionLoading} className={cancelIcon} title="Hủy cuộc thi" aria-label="Hủy cuộc thi">
-                              <Ban size={15} aria-hidden="true" />
-                            </button>
-                          </>
-                        )}
-                      </div>
-                    </div>
-                  </article>
-                );
-              })}
-            </div>
-          )}
+        <div id="comp-panel-my-competitions" role="tabpanel" aria-labelledby="comp-tab-my-competitions">
+          <MyCompetitionsPanel
+            active={{ items: myActive, loading: myActiveLoading, error: myActiveError, reload: () => void fetchMyActive() }}
+            onViewCompetition={(id) => navigate(`/debater/competitions/${id}`)}
+            onBrowse={() => setMainTab("competitions")}
+            refreshKey={myRefresh}
+          />
         </div>
       )}
 
@@ -678,59 +380,7 @@ const Competitions: React.FC = () => {
         </div>
       )}
 
-      {/* Modal: Create Competition */}
-      {showCreateModal && (
-        <CompetitionFormModal
-          isOpen={showCreateModal}
-          onClose={() => setShowCreateModal(false)}
-          onSuccess={(createdComp) => {
-            showNotification("Đã tạo cuộc thi mới thành công (trạng thái: Bản nháp)!");
-            fetchCompetitions();
-            if (createdComp?.competitionId) {
-              setSelectedCompetitionId(createdComp.competitionId);
-            }
-          }}
-        />
-      )}
-
-      {/* Modal: Edit Competition */}
-      {competitionToEdit && (
-        <CompetitionFormModal
-          isOpen={Boolean(competitionToEdit)}
-          onClose={() => setCompetitionToEdit(null)}
-          competitionToEdit={competitionToEdit}
-          onSuccess={() => {
-            showNotification("Đã cập nhật thông tin cuộc thi thành công!");
-            fetchCompetitions();
-          }}
-        />
-      )}
-
-      {/* Modal: Interactive Competition Detail for Debater */}
-      {selectedCompetitionId && (
-        <CompetitionDetailModal
-          competitionId={selectedCompetitionId}
-          isOpen={Boolean(selectedCompetitionId)}
-          onClose={() => setSelectedCompetitionId(null)}
-          currentUser={user}
-          onStatusChanged={fetchCompetitions}
-          onOpenManage={(compId) => setSelectedAdminCompId(compId)}
-        />
-      )}
-
-      {/* Modal: Organizer / Admin Management (Registrations review, Teams, Judges) */}
-      {selectedAdminCompId && (
-        <CompetitionAdminDetailModal
-          competitionId={selectedAdminCompId}
-          isOpen={Boolean(selectedAdminCompId)}
-          onClose={() => setSelectedAdminCompId(null)}
-          onEdit={(comp) => {
-            setSelectedAdminCompId(null);
-            setCompetitionToEdit(comp);
-          }}
-          onUpdated={fetchCompetitions}
-        />
-      )}
+      {notice && <AppToast message={notice} duration={6000} onClose={() => setNotice(null)} />}
     </div>
   );
 };

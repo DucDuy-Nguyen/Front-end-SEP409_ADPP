@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo } from "react";
+import CompetitionTime from "../../../components/competition/common/CompetitionTime";
 import { Link } from "react-router-dom";
 import {
   BarChart2,
@@ -6,7 +7,6 @@ import {
   ArrowRight,
   ChevronRight,
   Trophy,
-  Calendar,
   CalendarDays,
   User,
   Settings,
@@ -23,7 +23,6 @@ import { readActiveDebateSession } from "../../../hooks/useDebateNavigationGuard
 import competitionApi from "../../../api/competitionApi";
 import { debateApi } from "../../../api";
 import { CompetitionListItem } from "../../../types";
-import { formatDate } from "../../../utils/formatDate";
 import { countCompletedDebates } from "../../../utils/debateStats";
 
 
@@ -293,10 +292,7 @@ const DebaterDashboard: React.FC = () => {
                           <CompetitionStatusBadge status={comp.status} />
                         </div>
                         <h3 className="line-clamp-2 text-(length:--text-headline) font-semibold leading-(--leading-snug)">{comp.title}</h3>
-                        <div className="flex items-center gap-(--s-2) text-(length:--text-callout) text-label-secondary">
-                          <Calendar size={15} aria-hidden="true" />
-                          <span>Bắt đầu: {formatDate(comp.startDate)}</span>
-                        </div>
+                        <CompetitionTime times={comp} className="text-(length:--text-callout) text-label-secondary" />
                       </div>
                       <div className="mt-(--s-5)">
                         <Link

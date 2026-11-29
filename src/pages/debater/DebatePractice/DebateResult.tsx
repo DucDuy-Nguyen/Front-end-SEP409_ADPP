@@ -5,6 +5,9 @@ import EvidenceCheckPanel from "../../../components/debate/EvidenceCheckPanel";
 import DeliveryEvaluationPanel from "../../../components/debate/grading/DeliveryEvaluationPanel";
 import GradingOverlay from "../../../components/debate/GradingOverlay";
 import { CheckCircle2, AlertCircle, RotateCcw, ArrowRight, FileText } from "lucide-react";
+import CompetitionMatchEnded from "../../../components/competition/common/CompetitionMatchEnded";
+import { getCompetitionMatchEnded, type CompetitionMatchEndedInfo } from "../../../utils/debateErrors";
+import type { CompetitionMatchContext } from "../../../types";
 import { debateApi } from "../../../api";
 import { useAuth } from "../../../hooks/useAuth";
 import { isSameUserId } from "../../../utils/debateSpeaker";
@@ -120,6 +123,17 @@ const MatchOutcomeBanner: React.FC<{ outcome: MatchOutcome }> = ({ outcome }) =>
   );
 };
 
+/**
+ * The competition match of this room (GET /debate/{id}/competition-match), or null for any other debate.
+ * Fails closed: an error is thrown (the page offers "Thử lại"), so a competition debater never sees AI scores.
+ */
+async function loadCompetitionMatch(sessionId: number): Promise<CompetitionMatchContext | null> {
+  if (typeof debateApi.getCompetitionMatch !== "function") return null;
+  const res = await debateApi.getCompetitionMatch(sessionId);
+  if (!res?.success) throw new Error(res?.message || "không kiểm tra được loại phiên");
+  return res.data ?? null;
+}
+
 const DebateResult: React.FC = () => {
   const navigate = useNavigate();
   const location = useLocation();
@@ -133,6 +147,8 @@ const DebateResult: React.FC = () => {
   const [loadedResult, setLoadedResult] = useState<DebateResultViewData | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(canLoad);
   const [loadError, setLoadError] = useState<string | null>(null);
+  // A competition match: its debaters only get the way to the official result (or "waiting"), never the AI scores
+  const [competitionEnded, setCompetitionEnded] = useState<CompetitionMatchEndedInfo | null>(null);
 
   // Number of the latest load; 0 once the page is gone. An answer of an older load (or after leaving) is ignored.
   const latestLoadRef = useRef(0);
@@ -144,12 +160,30 @@ const DebateResult: React.FC = () => {
   const fetchResult = useCallback(async () => {
     const load = ++latestLoadRef.current;
     try {
+      // A competition match: its debaters only get a thank-you, never the AI scores or feedback
+      const match = await loadCompetitionMatch(numSessionId);
+      if (match) {
+        if (load !== latestLoadRef.current) return;
+        const matchStatus = String(match.status ?? "");
+        setCompetitionEnded({ competitionId: match.competitionId, matchId: match.matchId, matchStatus, hasResult: matchStatus === "Completed" });
+        setLoadError(null);
+        setIsLoading(false);
+        return;
+      }
       const loaded = await loadOfficialResult(numSessionId, currentUserId);
       if (load !== latestLoadRef.current) return;
       setLoadedResult(loaded);
       setLoadError(null);
     } catch (err) {
       if (load !== latestLoadRef.current) return;
+      // A player of a finished competition match: GET /debate/{id} answers 409 with where the result is
+      const ended = getCompetitionMatchEnded(err);
+      if (ended) {
+        setCompetitionEnded(ended);
+        setLoadError(null);
+        setIsLoading(false);
+        return;
+      }
       console.error("Error loading the debate result:", err);
       setLoadError(`${LOAD_ERROR} (${getErrorMessage(err, "lỗi không xác định")})`);
     }
@@ -167,6 +201,8 @@ const DebateResult: React.FC = () => {
   }, [canLoad, fetchResult]);
 
   const result = stateResult ?? loadedResult;
+
+  if (competitionEnded) return <CompetitionMatchEnded info={competitionEnded} />;
 
   if (!result && isLoading) {
     // Right after the last turn the Backend is still grading: GET /evaluation waits for it (15-30 s)

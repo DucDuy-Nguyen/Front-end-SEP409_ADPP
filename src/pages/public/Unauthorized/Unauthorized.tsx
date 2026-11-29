@@ -10,14 +10,14 @@ const Unauthorized: React.FC = () => {
 
   const getFallbackPath = () => {
     if (role === ROLES.ADMIN) return "/admin/dashboard";
-    if (role === ROLES.ORGANIZER) return "/organizer/dashboard";
+    if (role === ROLES.ORGANIZER) return "/organizer/competitions";
     if (role === ROLES.DEBATER) return "/debater/dashboard";
     return "/";
   };
 
   const getRoleLabel = () => {
     if (role === ROLES.ADMIN) return "Quản trị viên (Administrator)";
-    if (role === ROLES.ORGANIZER) return "Giảng viên (Organizer)";
+    if (role === ROLES.ORGANIZER) return "Ban tổ chức (Organizer)";
     if (role === ROLES.DEBATER) return "Học viên (Debater)";
     return "Chưa xác định";
   };

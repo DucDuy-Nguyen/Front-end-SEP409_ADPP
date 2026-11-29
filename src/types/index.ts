@@ -9,3 +9,4 @@ export * from "./payment.types";
 export * from "./admin.types";
 export * from "./learner.types";
 export * from "./knowledgeBase.types";
+export * from "./organizer.types";

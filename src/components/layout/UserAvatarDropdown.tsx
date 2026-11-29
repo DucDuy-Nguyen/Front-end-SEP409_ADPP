@@ -55,7 +55,7 @@ const UserAvatarDropdown: React.FC<UserAvatarDropdownProps> = ({ className = "" 
       return "Quản trị viên";
     }
     if (userRole === "Organizer" || userRole === ROLES.ORGANIZER) {
-      return "Giảng viên";
+      return "Ban tổ chức";
     }
     return "Học viên";
   };
@@ -153,7 +153,7 @@ const UserAvatarDropdown: React.FC<UserAvatarDropdownProps> = ({ className = "" 
 
           {/* Nav Items */}
           <div className="py-1">
-            {(String(role) === "Administrator" || user?.roles?.some((r) => r.toLowerCase() === "admin")) && (
+            {(user?.roles?.length ? user.roles : [String(role)]).some((r) => ["admin", "administrator"].includes(r.toLowerCase())) && (
               <Link
                 to="/admin/dashboard"
                 onClick={() => setIsOpen(false)}
@@ -165,7 +165,7 @@ const UserAvatarDropdown: React.FC<UserAvatarDropdownProps> = ({ className = "" 
             )}
 
             <Link
-              to="/debater/payments"
+              to={String(role) === ROLES.ORGANIZER ? "/organizer/payments" : "/debater/payments"}
               onClick={() => setIsOpen(false)}
               className="flex items-center gap-2.5 px-4 py-2.5 text-xs sm:text-sm font-semibold text-slate-700 dark:text-[#F8FAFC] hover:bg-slate-50 dark:hover:bg-[#131D30] hover:text-[#0B5ED7] dark:hover:text-[#60A5FA] transition-colors"
             >

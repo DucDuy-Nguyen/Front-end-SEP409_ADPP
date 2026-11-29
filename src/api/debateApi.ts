@@ -1,6 +1,7 @@
 import axiosClient from "./axiosClient";
 import {
   ApiResponse,
+  CompetitionMatchContext,
   DebateSession,
   DebateTurn,
   CreateDebateSessionDto,
@@ -26,6 +27,7 @@ import {
   DebateEvaluationResponse,
   SingleArgumentEvaluationResponse,
   IceServersResponse,
+  DebateRecording,
 } from "../types";
 
 /**
@@ -163,6 +165,10 @@ const debateApi = {
    * GET /api/Debate/{sessionId} [Authorized]
    * Retrieves debate session details, participants and turns.
    */
+  /** GET /api/debate/{sessionId}/competition-match: the competition match of this room, data null otherwise. */
+  getCompetitionMatch: (sessionId: number | string): Promise<ApiResponse<CompetitionMatchContext | null>> =>
+    axiosClient.get(`/debate/${sessionId}/competition-match`),
+
   getSessionDetails: (
     sessionId: number | string
   ): Promise<ApiResponse<DebateSessionResponse>> =>
@@ -194,6 +200,10 @@ const debateApi = {
    */
   getIceServers: (sessionId: number | string): Promise<ApiResponse<IceServersResponse>> =>
     axiosClient.get(`/debate/${sessionId}/ice-servers`),
+
+  /** GET /api/debate/{sessionId}/video/ice-servers: for the room video (403 when not allowed to watch the room). */
+  getRoomVideoIceServers: (sessionId: number | string): Promise<ApiResponse<IceServersResponse>> =>
+    axiosClient.get(`/debate/${sessionId}/video/ice-servers`),
 
   // Alias for getSessionDetails
   getSessionById: (
@@ -361,6 +371,37 @@ const debateApi = {
 
   getProgressStats: (): Promise<ApiResponse<{ totalDebates: number; averageScore: number; scoreTrends: unknown[] }>> =>
     axiosClient.get("/debate/progress"),
+
+  /** POST the recording of my argument (multipart: file, kind, durationSeconds). */
+  uploadArgumentRecording: (
+    sessionId: number | string,
+    argumentId: number | string,
+    file: Blob,
+    kind: "video" | "audio",
+    durationSeconds?: number
+  ): Promise<ApiResponse<DebateRecording>> => {
+    const form = new FormData();
+    const ext = file.type.startsWith("audio") ? "audio.webm" : "video.webm";
+    form.append("file", file, `argument-${argumentId}-${ext}`);
+    form.append("kind", kind);
+    if (durationSeconds != null) form.append("durationSeconds", String(Math.round(durationSeconds)));
+    return axiosClient.post(`/debate/${sessionId}/arguments/${argumentId}/recording`, form, {
+      headers: { "Content-Type": "multipart/form-data" },
+      timeout: 5 * 60_000,
+    });
+  },
+
+  /** GET the recordings of a session, in speaking order. */
+  getRecordings: (sessionId: number | string): Promise<ApiResponse<DebateRecording[]>> =>
+    axiosClient.get(`/debate/${sessionId}/recordings`),
+
+  /** The file of a recording (its contentUrl needs the bearer token, so it is read through axios). */
+  getRecordingBlob: (contentUrl: string): Promise<Blob> =>
+    // contentUrl is "/api/debate/..."; axiosClient already prefixes "/api"
+    axiosClient.get(/^https?:\/\//i.test(contentUrl) ? contentUrl : contentUrl.replace(/^\/api(?=\/)/, ""), {
+      responseType: "blob",
+      timeout: 5 * 60_000,
+    }),
 };
 
 export default debateApi;

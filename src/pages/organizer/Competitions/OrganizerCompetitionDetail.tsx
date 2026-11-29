@@ -1,0 +1,185 @@
+import React, { useCallback, useEffect, useMemo, useState } from "react";
+import { Link, useParams } from "react-router-dom";
+import { AlertCircle, ChevronLeft, RefreshCw } from "lucide-react";
+import competitionApi from "../../../api/competitionApi";
+import organizerApi from "../../../api/organizerApi";
+import { useAuth } from "../../../hooks/useAuth";
+import { CompetitionDetail, CompetitionJudge, OrganizerRole } from "../../../types";
+import { badge, errorMessage, roleLabel, statusLabel, surface, typeLabel } from "../shared/organizerUi";
+import OverviewTab from "./tabs/OverviewTab";
+import RegistrationsTab from "./tabs/RegistrationsTab";
+import JudgesTab from "./tabs/JudgesTab";
+import BracketTab from "./tabs/BracketTab";
+import MatchScheduleList from "../../../components/competition/bracket/MatchScheduleList";
+import SessionsBoard from "../Sessions/SessionsBoard";
+
+type TabId = "overview" | "registrations" | "judges" | "bracket" | "schedule" | "sessions";
+
+/** /organizer/competitions/:id. Management tabs are for the owner only. */
+const OrganizerCompetitionDetail: React.FC = () => {
+  const { id = "" } = useParams<{ id: string }>();
+  const { user } = useAuth();
+  const [competition, setCompetition] = useState<CompetitionDetail | null>(null);
+  const [myRole, setMyRole] = useState<OrganizerRole | null>(null);
+  const [judges, setJudges] = useState<CompetitionJudge[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [tab, setTab] = useState<TabId>("overview");
+
+  const loadJudges = useCallback(async () => {
+    try {
+      const res = await competitionApi.getJudges(id);
+      setJudges(res?.success && Array.isArray(res.data) ? res.data : []);
+    } catch {
+      setJudges([]);
+    }
+  }, [id]);
+
+  const loadCompetition = useCallback(async () => {
+    setError("");
+    try {
+      const res = await competitionApi.getCompetitionById(id);
+      if (res?.success && res.data) setCompetition(res.data);
+      else setError(res?.message || "Không tải được giải.");
+    } catch (err) {
+      setError(errorMessage(err, "Không tải được giải."));
+    }
+  }, [id]);
+
+  useEffect(() => {
+    let cancelled = false;
+    setLoading(true);
+    const roleReq = organizerApi
+      .getMyCompetitions()
+      .then((res) => {
+        const mine = res?.success && Array.isArray(res.data) ? res.data.find((c) => String(c.competitionId) === id) : undefined;
+        if (!cancelled) setMyRole(mine?.myRole ?? null);
+      })
+      .catch(() => {
+        if (!cancelled) setMyRole(null);
+      });
+    Promise.all([loadCompetition(), loadJudges(), roleReq]).finally(() => {
+      if (!cancelled) setLoading(false);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [id, loadCompetition, loadJudges]);
+
+  const userId = user?.userId ?? (user?.id != null ? Number(user.id) : undefined);
+  // The organizer list is the source of the role; the creator is the owner if the list has no entry.
+  const role: OrganizerRole | null = myRole ?? (competition && userId != null && competition.createdBy === userId ? "Owner" : null);
+  const isOwner = role === "Owner";
+
+  const tabs = useMemo(
+    () =>
+      [
+        { id: "overview" as const, label: "Tổng quan", show: true },
+        { id: "registrations" as const, label: "Người đăng ký", show: isOwner },
+        { id: "judges" as const, label: "Giám khảo", show: isOwner },
+        { id: "bracket" as const, label: "Bracket", show: true },
+        { id: "schedule" as const, label: "Lịch thi đấu", show: true },
+        // Owner or judge: the live sessions board
+        { id: "sessions" as const, label: "Phiên thi đấu", show: role != null },
+      ].filter((t) => t.show),
+    [isOwner, role]
+  );
+
+  const onTabKeyDown = (event: React.KeyboardEvent<HTMLButtonElement>, index: number) => {
+    let next = -1;
+    if (event.key === "ArrowRight") next = (index + 1) % tabs.length;
+    else if (event.key === "ArrowLeft") next = (index - 1 + tabs.length) % tabs.length;
+    if (next >= 0) {
+      event.preventDefault();
+      setTab(tabs[next].id);
+      document.getElementById(`org-tab-${tabs[next].id}`)?.focus();
+    }
+  };
+
+  if (loading) {
+    return (
+      <div role="status" className={`${surface} mx-auto mt-(--s-6) flex max-w-6xl items-center justify-center gap-(--s-2) py-(--s-8) text-label-secondary`}>
+        <RefreshCw size={18} className="animate-spin motion-reduce:animate-none" aria-hidden="true" />
+        Đang tải giải...
+      </div>
+    );
+  }
+
+  if (!competition) {
+    return (
+      <div className="mx-auto max-w-6xl space-y-(--s-4) pt-(--s-6)">
+        <Link to="/organizer" className="inline-flex items-center gap-1 text-(length:--text-callout) text-accent hover:underline">
+          <ChevronLeft size={16} aria-hidden="true" /> Ban tổ chức
+        </Link>
+        <div role="alert" className="flex items-center gap-(--s-2) rounded-ap-md bg-ap-danger/10 p-(--s-3) text-(length:--text-callout)">
+          <AlertCircle size={16} className="shrink-0 text-ap-danger" aria-hidden="true" />
+          {error || "Không tìm thấy giải."}
+        </div>
+      </div>
+    );
+  }
+
+  const activeTab = tabs.some((t) => t.id === tab) ? tab : "overview";
+
+  return (
+    <div className="mx-auto max-w-6xl space-y-(--s-6) pb-(--s-8)">
+      <section className="space-y-(--s-3) pt-(--s-4)">
+        <Link to="/organizer" className="inline-flex min-h-9 items-center gap-1 text-(length:--text-callout) text-accent hover:underline">
+          <ChevronLeft size={16} aria-hidden="true" /> Ban tổ chức
+        </Link>
+        <div className="flex flex-wrap items-center gap-(--s-2)">
+          {role && <span className={`${badge} ${isOwner ? "bg-accent-soft text-accent" : "bg-canvas-secondary text-label-secondary"}`}>{roleLabel(role)}</span>}
+          <span className={`${badge} bg-canvas-secondary text-label-secondary`}>{typeLabel(competition.competitionType)}</span>
+          <span className={`${badge} bg-canvas-secondary text-label-secondary`}>{statusLabel(competition.status)}</span>
+        </div>
+        <h1 className="text-(length:--text-title) font-bold leading-(--leading-tight) tracking-(--tracking-display)">{competition.title}</h1>
+      </section>
+
+      <div role="tablist" aria-label="Quản lý giải" className="flex gap-1 overflow-x-auto rounded-ap-pill bg-canvas-secondary p-1">
+        {tabs.map((t, i) => (
+          <button
+            key={t.id}
+            id={`org-tab-${t.id}`}
+            type="button"
+            role="tab"
+            aria-selected={activeTab === t.id}
+            aria-controls={`org-panel-${t.id}`}
+            tabIndex={activeTab === t.id ? 0 : -1}
+            onClick={() => setTab(t.id)}
+            onKeyDown={(e) => onTabKeyDown(e, i)}
+            className={`min-h-10 shrink-0 cursor-pointer whitespace-nowrap rounded-ap-pill px-(--s-5) text-(length:--text-callout) font-medium transition-[background-color,box-shadow,color] duration-(--t-base) ease-ap focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-accent/30 ${
+              activeTab === t.id ? "bg-elevated text-label shadow-ap-sm" : "text-label-secondary hover:text-label"
+            }`}
+          >
+            {t.label}
+          </button>
+        ))}
+      </div>
+
+      <div id={`org-panel-${activeTab}`} role="tabpanel" aria-labelledby={`org-tab-${activeTab}`}>
+        {activeTab === "overview" && <OverviewTab competition={competition} isOwner={isOwner} onChanged={loadCompetition} />}
+        {activeTab === "registrations" && <RegistrationsTab competition={competition} />}
+        {activeTab === "judges" && <JudgesTab competitionId={competition.competitionId} judges={judges} onChanged={loadJudges} />}
+        {activeTab === "sessions" && (
+          <div className="space-y-(--s-3)">
+            <div className="flex justify-end">
+              <Link
+                to={`/organizer/competitions/${competition.competitionId}/sessions`}
+                className="inline-flex min-h-10 items-center rounded-ap-pill px-(--s-3) text-(length:--text-callout) font-medium text-accent hover:bg-accent-soft focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-accent/30"
+              >
+                Mở trang Quản lý phiên ›
+              </Link>
+            </div>
+            <SessionsBoard competitionId={competition.competitionId} embedded />
+          </div>
+        )}
+        {activeTab === "schedule" && <MatchScheduleList competitionId={competition.competitionId} canSchedule={isOwner} />}
+        {activeTab === "bracket" && (
+          <BracketTab competition={competition} judges={judges} isOwner={isOwner} isJudge={role === "Judge"} onChanged={loadCompetition} />
+        )}
+      </div>
+    </div>
+  );
+};
+
+export default OrganizerCompetitionDetail;

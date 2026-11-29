@@ -23,7 +23,82 @@ export interface CreditTransactionCreatedEvent {
   createdAt: string;
 }
 
+/** A competition went from RegistrationClosed to Ongoing. */
+export interface CompetitionStartedEvent {
+  competitionId: number;
+  title: string;
+  plannedStartDate?: string | null;
+  startedAt: string;
+  startedEarly: boolean;
+}
+
+/** A match room is ready (session prepared). */
+export interface CompetitionMatchReadyEvent {
+  competitionId: number;
+  matchId: number;
+  debateSessionId: number;
+  topicTitle: string;
+  scheduledAt?: string | null;
+}
+
+/** A match of mine got a time (or lost it). */
+export interface CompetitionMatchScheduledEvent {
+  competitionId: number;
+  competitionTitle: string;
+  matchId: number;
+  roundName: string;
+  scheduledAt?: string | null;
+}
+
+/** A side checked in for a match. */
+export interface CompetitionMatchCheckInEvent {
+  /** Not always sent: listeners match on matchId. */
+  competitionId?: number;
+  matchId: number;
+  /** Who pressed "ready". */
+  userId?: number;
+  proReady: boolean;
+  conReady: boolean;
+  side?: "PRO" | "CON";
+}
+
+/** A side was declared absent. */
+export interface CompetitionMatchForfeitedEvent {
+  competitionId: number;
+  matchId: number;
+  forfeitSide: "PRO" | "CON";
+  competitionTitle?: string;
+  roundName?: string;
+  reason?: string;
+}
+
+/** Who is in the room of a match now. */
+export interface CompetitionMatchPresenceEvent {
+  competitionId?: number;
+  matchId: number;
+  onlineUserIds: number[];
+}
+
+/** Both sides pressed "ready". */
+export interface CompetitionMatchBothReadyEvent {
+  competitionId?: number;
+  matchId: number;
+  debateSessionId?: number;
+}
+
+/** A match changed state (Ongoing, Evaluating, Completed, ...). */
+export interface CompetitionMatchStatusChangedEvent {
+  competitionId: number;
+  matchId: number;
+  debateSessionId?: number | null;
+  status: string;
+  evaluationStatus?: string | null;
+  winnerUserId?: number | null;
+  winnerTeamId?: number | null;
+}
+
 type BalanceListener = (event: CreditBalanceUpdatedEvent) => void;
+type CompetitionStartedListener = (event: CompetitionStartedEvent) => void;
 type TransactionListener = (event: CreditTransactionCreatedEvent) => void;
 type ReconnectListener = () => void;
 
@@ -32,6 +107,14 @@ class CreditHubService {
   private balanceListeners = new Set<BalanceListener>();
   private transactionListeners = new Set<TransactionListener>();
   private reconnectListeners = new Set<ReconnectListener>();
+  private competitionStartedListeners = new Set<CompetitionStartedListener>();
+  private matchReadyListeners = new Set<(event: CompetitionMatchReadyEvent) => void>();
+  private matchScheduledListeners = new Set<(event: CompetitionMatchScheduledEvent) => void>();
+  private matchCheckInListeners = new Set<(event: CompetitionMatchCheckInEvent) => void>();
+  private matchForfeitedListeners = new Set<(event: CompetitionMatchForfeitedEvent) => void>();
+  private matchPresenceListeners = new Set<(event: CompetitionMatchPresenceEvent) => void>();
+  private matchBothReadyListeners = new Set<(event: CompetitionMatchBothReadyEvent) => void>();
+  private matchStatusListeners = new Set<(event: CompetitionMatchStatusChangedEvent) => void>();
   private startPromise: Promise<void> | null = null;
   private opQueue: Promise<void> = Promise.resolve();
 
@@ -92,6 +175,15 @@ class CreditHubService {
 
     conn.on("CreditTransactionCreated", dispatchTransaction);
 
+    conn.on("CompetitionStarted", (data: CompetitionStartedEvent) => this.emitCompetitionStarted(data));
+    conn.on("CompetitionMatchReady", (data: CompetitionMatchReadyEvent) => this.emitMatchReady(data));
+    conn.on("CompetitionMatchScheduled", (data: CompetitionMatchScheduledEvent) => this.emitMatchScheduled(data));
+    conn.on("CompetitionMatchCheckIn", (data: CompetitionMatchCheckInEvent) => this.emitMatchCheckIn(data));
+    conn.on("CompetitionMatchForfeited", (data: CompetitionMatchForfeitedEvent) => this.emitMatchForfeited(data));
+    conn.on("CompetitionMatchPresence", (data: CompetitionMatchPresenceEvent) => this.emitMatchPresence(data));
+    conn.on("CompetitionMatchBothReady", (data: CompetitionMatchBothReadyEvent) => this.emitMatchBothReady(data));
+    conn.on("CompetitionMatchStatusChanged", (data: CompetitionMatchStatusChangedEvent) => this.emitMatchStatusChanged(data));
+
     conn.onreconnected(() => {
       this.reconnectListeners.forEach((listener) => {
         try {
@@ -151,6 +243,111 @@ class CreditHubService {
     this.transactionListeners.add(listener);
     return () => {
       this.transactionListeners.delete(listener);
+    };
+  }
+
+  /** Also called by tests; every listener gets the event even if one throws. */
+  public emitCompetitionStarted(event: CompetitionStartedEvent) {
+    this.competitionStartedListeners.forEach((listener) => {
+      try {
+        listener(event);
+      } catch (e) {
+        console.error("Error in CompetitionStarted listener:", e);
+      }
+    });
+  }
+
+  private emit<T>(listeners: Set<(event: T) => void>, event: T, name: string) {
+    listeners.forEach((listener) => {
+      try {
+        listener(event);
+      } catch (e) {
+        console.error(`Error in ${name} listener:`, e);
+      }
+    });
+  }
+
+  public emitMatchReady(event: CompetitionMatchReadyEvent) {
+    this.emit(this.matchReadyListeners, event, "CompetitionMatchReady");
+  }
+
+  public emitMatchScheduled(event: CompetitionMatchScheduledEvent) {
+    this.emit(this.matchScheduledListeners, event, "CompetitionMatchScheduled");
+  }
+
+  public emitMatchCheckIn(event: CompetitionMatchCheckInEvent) {
+    this.emit(this.matchCheckInListeners, event, "CompetitionMatchCheckIn");
+  }
+
+  public emitMatchForfeited(event: CompetitionMatchForfeitedEvent) {
+    this.emit(this.matchForfeitedListeners, event, "CompetitionMatchForfeited");
+  }
+
+  public emitMatchPresence(event: CompetitionMatchPresenceEvent) {
+    this.emit(this.matchPresenceListeners, event, "CompetitionMatchPresence");
+  }
+
+  public emitMatchBothReady(event: CompetitionMatchBothReadyEvent) {
+    this.emit(this.matchBothReadyListeners, event, "CompetitionMatchBothReady");
+  }
+
+  public emitMatchStatusChanged(event: CompetitionMatchStatusChangedEvent) {
+    this.emit(this.matchStatusListeners, event, "CompetitionMatchStatusChanged");
+  }
+
+  public onMatchStatusChanged(listener: (event: CompetitionMatchStatusChangedEvent) => void): () => void {
+    this.matchStatusListeners.add(listener);
+    return () => {
+      this.matchStatusListeners.delete(listener);
+    };
+  }
+
+  public onMatchPresence(listener: (event: CompetitionMatchPresenceEvent) => void): () => void {
+    this.matchPresenceListeners.add(listener);
+    return () => {
+      this.matchPresenceListeners.delete(listener);
+    };
+  }
+
+  public onMatchBothReady(listener: (event: CompetitionMatchBothReadyEvent) => void): () => void {
+    this.matchBothReadyListeners.add(listener);
+    return () => {
+      this.matchBothReadyListeners.delete(listener);
+    };
+  }
+
+  public onMatchCheckIn(listener: (event: CompetitionMatchCheckInEvent) => void): () => void {
+    this.matchCheckInListeners.add(listener);
+    return () => {
+      this.matchCheckInListeners.delete(listener);
+    };
+  }
+
+  public onMatchForfeited(listener: (event: CompetitionMatchForfeitedEvent) => void): () => void {
+    this.matchForfeitedListeners.add(listener);
+    return () => {
+      this.matchForfeitedListeners.delete(listener);
+    };
+  }
+
+  public onMatchReady(listener: (event: CompetitionMatchReadyEvent) => void): () => void {
+    this.matchReadyListeners.add(listener);
+    return () => {
+      this.matchReadyListeners.delete(listener);
+    };
+  }
+
+  public onMatchScheduled(listener: (event: CompetitionMatchScheduledEvent) => void): () => void {
+    this.matchScheduledListeners.add(listener);
+    return () => {
+      this.matchScheduledListeners.delete(listener);
+    };
+  }
+
+  public onCompetitionStarted(listener: CompetitionStartedListener): () => void {
+    this.competitionStartedListeners.add(listener);
+    return () => {
+      this.competitionStartedListeners.delete(listener);
     };
   }
 

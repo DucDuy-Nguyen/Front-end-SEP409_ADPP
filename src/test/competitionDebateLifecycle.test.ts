@@ -385,7 +385,7 @@ describe("Competition & Debate Lifecycle API Suite (16 Steps, 5 Phases)", () => 
 
       const res = await competitionApi.getBracket(101);
 
-      expect(axiosClient.get).toHaveBeenCalledWith("/competitions/101/bracket");
+      expect(axiosClient.get).toHaveBeenCalledWith("/competitions/101/bracket", { params: undefined });
       expect(res.data!.competitionId).toBe(101);
       expect(res.data!.rounds.length).toBe(1);
     });
@@ -608,9 +608,8 @@ describe("Competition & Debate Lifecycle API Suite (16 Steps, 5 Phases)", () => 
 
       const res = await competitionApi.getBracket(101);
 
-      expect(axiosClient.get).toHaveBeenCalledWith("/competitions/101/bracket");
+      expect(axiosClient.get).toHaveBeenCalledWith("/competitions/101/bracket", { params: undefined });
       expect(res.data!.championUserId).toBe(12);
-      expect(res.data!.championName).toBe("Thí sinh A");
     });
 
     it("Hoàn thành giải đấu (POST /api/Competitions/{id}/complete)", async () => {

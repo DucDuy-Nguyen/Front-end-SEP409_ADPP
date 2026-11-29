@@ -28,6 +28,9 @@ export interface CompetitionListItem {
   registeredCount?: number;
   maxParticipants?: number;
   format?: string;
+  /** Real start/end (UTC ISO); startDate/endDate are only planned. */
+  startedAt?: string | null;
+  completedAt?: string | null;
 }
 
 export interface CompetitionDetail {
@@ -51,6 +54,11 @@ export interface CompetitionDetail {
   championUserId?: number | null;
   championTeamId?: number | null;
   championName?: string | null;
+  /** Real start/end (UTC ISO); startDate/endDate are only planned. */
+  startedAt?: string | null;
+  completedAt?: string | null;
+  /** A side not here this many minutes after the match time forfeits. */
+  forfeitAfterMinutes?: number | null;
 }
 
 export interface CreateCompetitionDto {
@@ -64,6 +72,7 @@ export interface CreateCompetitionDto {
   startDate: string;
   endDate?: string | null;
   isPublic?: boolean;
+  forfeitAfterMinutes?: number;
 }
 
 export interface PatchCompetitionDto {
@@ -76,6 +85,7 @@ export interface PatchCompetitionDto {
   startDate?: string;
   endDate?: string | null;
   isPublic?: boolean;
+  forfeitAfterMinutes?: number;
 }
 
 export interface CompetitionQueryFilter {
@@ -200,6 +210,7 @@ export interface TournamentMatch {
   assignedJudgeName?: string | null;
   nextMatchId?: number | null;
   status: MatchStatus;
+  scheduledAt?: string | null;
   proUserId?: number | null;
   proTeamId?: number | null;
   conUserId?: number | null;
@@ -297,4 +308,283 @@ export interface FinalizeMatchRequest {
   scores: JudgeScoreItem[];
   winnerMatchParticipantId: number;
   decisionReason?: string;
+}
+
+// ── Check-in before a match ──────────────────────────────────
+export interface MatchCheckIn {
+  proReady: boolean;
+  conReady: boolean;
+  /** Check-in opens (UTC ISO). */
+  opensAt?: string | null;
+  /** After this a side that is not here forfeits (UTC ISO). */
+  deadline?: string | null;
+  /** The viewer may check in now. */
+  canCheckIn?: boolean;
+  /** The viewer already checked in. */
+  myCheckedIn?: boolean;
+}
+
+export type MatchDecisionType = "AI" | "ACCEPT" | "OVERRIDE" | "MANUAL_FINALIZE" | "FORFEIT" | string;
+
+// ── My competitions (GET /api/me/competitions) ────────────────
+export type MyMatchOutcome = "Won" | "Lost" | "Bye" | "Pending";
+
+export interface MyMatch {
+  matchId: number;
+  roundNumber: number;
+  roundName: string;
+  side: "PRO" | "CON";
+  opponentName?: string | null;
+  status: MatchStatus;
+  /** AI evaluation while Evaluating. */
+  evaluationStatus?: string | null;
+  outcome: MyMatchOutcome | string;
+  myScore?: number | null;
+  opponentScore?: number | null;
+  debateSessionId?: number | null;
+  completedAt?: string | null;
+  /** Planned time of the match (UTC ISO). */
+  scheduledAt?: string | null;
+  checkIn?: MatchCheckIn | null;
+  /** FORFEIT: won or lost because a side was absent. */
+  decisionType?: MatchDecisionType | null;
+  /** The official result is published (GET .../matches/{id}/result works). */
+  hasResult?: boolean;
+}
+
+/** Pending/Active while taking part; the rest are history. */
+export type MyCompetitionResult =
+  | "Pending"
+  | "Active"
+  | "Champion"
+  | "Eliminated"
+  | "Completed"
+  | "Rejected"
+  | "Cancelled"
+  | "Withdrawn";
+
+export interface MyCompetition {
+  competitionId: number;
+  title: string;
+  competitionType: CompetitionType;
+  competitionStatus: CompetitionLifecycleStatus | string;
+  registrationEnd: string;
+  startDate: string;
+  endDate?: string | null;
+  startedAt?: string | null;
+  completedAt?: string | null;
+  entryStatus: string;
+  joinedAt: string;
+  teamId?: number | null;
+  teamName?: string | null;
+  isCaptain: boolean;
+  result: MyCompetitionResult | string;
+  isHistory: boolean;
+  matchesPlayed: number;
+  wins: number;
+  losses: number;
+  reachedRound: number;
+  totalRounds: number;
+  currentMatch?: MyMatch | null;
+  matches: MyMatch[];
+}
+
+export type MyCompetitionScope = "active" | "history";
+
+// ── Bracket view (GET /api/competitions/{id}/bracket?preview=true) ──
+export interface BracketEntrant {
+  userId?: number | null;
+  teamId?: number | null;
+  displayName: string;
+  avatarUrl?: string | null;
+  seed?: number | null;
+  /** TEAM: members[0] is the captain. */
+  members: { userId: number; displayName: string }[];
+}
+
+export type BracketSlotKind = "Entrant" | "Bye" | "TBD" | "Draw";
+
+export interface BracketSlot {
+  kind: BracketSlotKind | string;
+  seed?: number | null;
+  entrant?: BracketEntrant | null;
+  score?: number | null;
+  isWinner: boolean;
+}
+
+export type BracketMatchStatus =
+  | "Preview"
+  | "Scheduled"
+  | "Ready"
+  | "Ongoing"
+  | "Evaluating"
+  | "Completed"
+  | "Bye"
+  | "Cancelled";
+
+export interface BracketMatch {
+  /** 0 in a preview. */
+  matchId: number;
+  bracketPosition: number;
+  nextMatchId?: number | null;
+  status: BracketMatchStatus | string;
+  debateSessionId?: number | null;
+  /** "Waiting" | "InProgress" | "Completed" … */
+  debateSessionStatus?: string | null;
+  assignedJudgeUserId?: number | null;
+  /** Planned time of the match (UTC ISO). */
+  scheduledAt?: string | null;
+  checkIn?: MatchCheckIn | null;
+  decisionType?: MatchDecisionType | null;
+  /** AI evaluation while Evaluating: Pending | Processing | Completed | Failed | TimedOut. */
+  evaluationStatus?: string | null;
+  pro: BracketSlot;
+  con: BracketSlot;
+}
+
+export interface BracketRound {
+  roundNumber: number;
+  roundName: string;
+  status: string;
+  matches: BracketMatch[];
+}
+
+export interface Bracket {
+  competitionId: number;
+  isPreview: boolean;
+  competitionType: CompetitionType;
+  competitionStatus: CompetitionLifecycleStatus | string;
+  bracketSize: number;
+  entrantCount: number;
+  /** Empty when there is no bracket (and not a preview). */
+  rounds: BracketRound[];
+  entrants: BracketEntrant[];
+  champion?: BracketEntrant | null;
+  championUserId?: number | null;
+  championTeamId?: number | null;
+}
+
+/** GET /api/debate/{sessionId}/competition-match (null when the session is not a competition match). */
+export interface CompetitionMatchContext {
+  competitionId: number;
+  competitionTitle?: string | null;
+  matchId: number;
+  roundNumber?: number | null;
+  roundName?: string | null;
+  bracketPosition?: number | null;
+  scheduledAt?: string | null;
+  checkInOpensAt?: string | null;
+  checkInDeadline?: string | null;
+  /** My side as a player; null when I am not a player of this match. */
+  mySide?: "PRO" | "CON" | null;
+  /** Owner or judge of the competition. */
+  isStaff?: boolean;
+  /** I may press "Tôi đã sẵn sàng" now. */
+  canReady?: boolean;
+  /** I already pressed it. */
+  myReady?: boolean;
+  checkIn?: {
+    proReady: boolean;
+    conReady: boolean;
+    /** Check-in opens (UTC ISO); same as checkInOpensAt. */
+    opensAt?: string | null;
+    /** After this a side that is not here forfeits (UTC ISO); same as checkInDeadline. */
+    deadline?: string | null;
+  } | null;
+  /** Match status (check-in only while "Ready"). */
+  status?: string | null;
+  /** Competition status (check-in only while "Ongoing"). */
+  competitionStatus?: string | null;
+  proName?: string | null;
+  conName?: string | null;
+}
+
+// ── Match result for players (GET /api/competitions/{id}/matches/{matchId}/result; 409 until published) ──
+export type MatchScoreSource = "AI" | "JUDGE" | "NONE";
+export type MatchResultStage = "opening" | "rebuttal" | "closing";
+
+export interface MatchResultCriterion {
+  criteriaId: number;
+  name: string;
+  maxScore: number;
+  weight: number;
+  criterionCode?: string | null;
+}
+
+export interface MatchResultCriterionTotal {
+  criteriaId?: number;
+  criterionCode?: string | null;
+  name: string;
+  score: number;
+  maxScore: number;
+  weight: number;
+  weightedScore: number;
+}
+
+export interface MatchResultRoundCriterion {
+  criteriaId?: number;
+  criterionCode?: string | null;
+  name: string;
+  score: number;
+  maxScore: number;
+  feedback?: string | null;
+}
+
+export interface MatchResultRound {
+  debateRoundId?: number | null;
+  roundNumber: number;
+  stage: MatchResultStage | string;
+  weightedScore: number;
+  criteria: MatchResultRoundCriterion[];
+  aiRoundScore?: number | null;
+  consistencyNote?: string | null;
+  strengths: string[];
+  weaknesses: string[];
+  suggestions: string[];
+}
+
+export interface MatchResultAnalysis {
+  /** 0–10. */
+  overallScore: number;
+  stageBreakdown?: Record<string, number> | null;
+  skippedStages?: string[];
+  progressTrend?: string | null;
+  strengths: string[];
+  weaknesses: string[];
+  suggestions: string[];
+}
+
+export interface MatchResultSide {
+  side: "PRO" | "CON";
+  matchParticipantId?: number;
+  userId?: number | null;
+  teamId?: number | null;
+  displayName?: string | null;
+  members: { userId: number; displayName: string }[];
+  finalScore?: number | null;
+  isWinner: boolean;
+  isMe: boolean;
+  criteriaTotals: MatchResultCriterionTotal[];
+  rounds: MatchResultRound[];
+  aiAnalysis?: MatchResultAnalysis | null;
+}
+
+export interface MatchResult {
+  matchId: number;
+  competitionId?: number;
+  roundNumber: number;
+  roundName?: string | null;
+  status?: string;
+  decisionType?: "ACCEPT" | "OVERRIDE" | "MANUAL_FINALIZE" | "FORFEIT" | string | null;
+  decisionReason?: string | null;
+  completedAt?: string | null;
+  winnerSide?: "PRO" | "CON" | null;
+  scoreSource: MatchScoreSource | string;
+  debateSessionId?: number | null;
+  topic?: { title?: string | null } | null;
+  criteria: MatchResultCriterion[];
+  pro?: MatchResultSide | null;
+  con?: MatchResultSide | null;
+  aiSummary?: string | null;
+  aiOverallFeedback?: string | null;
 }

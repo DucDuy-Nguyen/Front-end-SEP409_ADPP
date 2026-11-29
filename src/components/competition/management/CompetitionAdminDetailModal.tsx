@@ -936,9 +936,10 @@ const CompetitionAdminDetailModal: React.FC<Props> = ({
               {activeTab === "bracket" && (
                 <div className="pt-2">
                   <CompetitionBracketView
-                    competition={competition}
-                    isOrganizer={true}
+                    competitionId={competition.competitionId}
+                    startDate={competition.startDate}
                     judges={judges}
+                    matchLink={() => null}
                   />
                 </div>
               )}

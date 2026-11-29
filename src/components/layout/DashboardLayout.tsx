@@ -2,6 +2,7 @@ import React, { useState } from "react";
 import { Outlet, useLocation } from "react-router-dom";
 import Sidebar from "./Sidebar";
 import DashboardHeader from "./DashboardHeader";
+import CompetitionStartedToast from "../competition/common/CompetitionStartedToast";
 
 const DashboardLayout: React.FC = () => {
   const location = useLocation();
@@ -59,6 +60,7 @@ const DashboardLayout: React.FC = () => {
           }`}
         >
           <Outlet />
+          <CompetitionStartedToast />
         </main>
       </div>
     </div>

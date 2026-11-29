@@ -226,6 +226,35 @@ describe("the preparation between rounds is counted from the end of the AI's rea
     vi.clearAllMocks();
   });
 
+  it("the AI's turn has no preparation: right after the learner's speech the AI writes, with no minute and no countdown", async () => {
+    render(
+      <MemoryRouter initialEntries={["/debater/debate/123?role=PRO"]}>
+        <Routes>
+          <Route path="/debater/debate/:sessionId" element={<DebateRoom />} />
+        </Routes>
+      </MemoryRouter>
+    );
+    await flush();
+    // The learner (PRO) opens: their own minute first
+    expect(screen.getByTestId("round-clock-label")).toHaveTextContent("Chuẩn bị · PRO");
+    await advance(60_000);
+
+    mockSubmitArgument.mockImplementation(async () => {
+      nextTurnIndex = 1; // the AI's turn: the server starts no minute for it
+      return { success: true, data: session() };
+    });
+    fireEvent.change(screen.getByLabelText("Lập luận của bạn"), { target: { value: "Luận điểm của mình." } });
+    await act(async () => {
+      fireEvent.click(screen.getByLabelText("Gửi lập luận"));
+    });
+    await flush();
+
+    expect(mockStreamOpponentTurn).toHaveBeenCalledTimes(1); // at once, no time passed
+    expect(screen.queryByTestId("preparation-countdown")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("preparation-panel")).not.toBeInTheDocument();
+    expect(mockRestartPreparation).not.toHaveBeenCalled();
+  });
+
   it("restarts once when the 90-second reading ends by itself, and counts down from the new end", async () => {
     await playRoundOneUntilAiHasWritten();
 
@@ -613,6 +642,9 @@ describe("the preparation between rounds is counted from the end of the AI's rea
       endSpeech();
     });
     await flush();
+    // Each turn has its own minute: the learner prepares a reply to the AI's opening (restarted after the reading)
+    expect(mockRestartPreparation).toHaveBeenCalled();
+    await advance(60_000);
 
     fireEvent.change(screen.getByLabelText("Lập luận của bạn"), { target: { value: "Phản bác của mình." } });
     await act(async () => {
@@ -636,13 +668,14 @@ describe("the preparation between rounds is counted from the end of the AI's rea
     });
     await flush();
     expect(screen.getByTestId("preparation-ai-presenting")).toBeInTheDocument(); // recorded, still being read
-    expect(mockRestartPreparation).not.toHaveBeenCalled();
+    // Once already, after the opening; not again while turn 2 is read
+    expect(mockRestartPreparation).toHaveBeenCalledTimes(1);
 
     await act(async () => {
       endSpeech();
     });
     await flush();
-    expect(mockRestartPreparation).toHaveBeenCalledTimes(1);
+    expect(mockRestartPreparation).toHaveBeenCalledTimes(2);
     expect(screen.getByTestId("preparation-countdown")).toHaveTextContent("01:00");
   });
 

@@ -34,3 +34,34 @@ export function getDebateErrorMessage(error: unknown, fallback: string): string 
 /** 409 PREPARATION_IN_PROGRESS: a speech was sent before Round 1 began. Not a network error: the room just resyncs. */
 export const isPreparationInProgressError = (error: unknown): boolean =>
   getDebateErrorCode(error) === "PREPARATION_IN_PROGRESS";
+
+// ── A competition match that is over (409 COMPETITION_MATCH_ENDED) ──
+export const COMPETITION_MATCH_ENDED = "COMPETITION_MATCH_ENDED";
+
+/** errors of a 409 COMPETITION_MATCH_ENDED: where the result is and whether it is published yet. */
+export interface CompetitionMatchEndedInfo {
+  competitionId: number;
+  matchId: number;
+  /** "Evaluating" (being scored) | "Completed". */
+  matchStatus: string;
+  hasResult: boolean;
+}
+
+/** GET /debate/{id} answered 409 COMPETITION_MATCH_ENDED (a player opening a finished match): its details, else null. */
+export const getCompetitionMatchEnded = (error: unknown): CompetitionMatchEndedInfo | null => {
+  if (getDebateErrorCode(error) !== COMPETITION_MATCH_ENDED) return null;
+  const e = (error as { errors: Record<string, unknown> }).errors;
+  const matchStatus = String(e.matchStatus ?? "");
+  return {
+    competitionId: Number(e.competitionId),
+    matchId: Number(e.matchId),
+    matchStatus,
+    hasResult: typeof e.hasResult === "boolean" ? e.hasResult : matchStatus === "Completed",
+  };
+};
+
+/** SignalR JoinRoom refused because the match is over (HubException with the same message as the 409). */
+export const isCompetitionMatchEndedHubError = (error: unknown): boolean => {
+  const message = String((error as { message?: unknown } | null)?.message ?? error ?? "");
+  return message.includes("Trận đấu đã kết thúc") || message.includes(COMPETITION_MATCH_ENDED);
+};
