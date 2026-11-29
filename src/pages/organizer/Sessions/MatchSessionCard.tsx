@@ -7,6 +7,7 @@ import { badge, primaryBtn, secondaryBtn } from "../shared/organizerUi";
 import { MATCH_TONE_CLASS } from "../../../components/competition/matchStatus";
 import MatchPresence, { SessionStatusBanner } from "./MatchPresence";
 import { countdown, isWaitingRoom, sessionBanner, sessionStatusInfo } from "./sessionLogic";
+import { reviewPath, useFromHere, watchPath } from "../shared/organizerNav";
 
 interface Props {
   competitionId: number;
@@ -26,6 +27,7 @@ const linkAction =
 
 /** One match of the sessions board: time, countdowns, PRO | CON presence, status banner and the allowed actions. */
 const MatchSessionCard: React.FC<Props> = ({ competitionId, match: m, now, highlighted, onPrepare, onStart, onForfeit, competitionStatus }) => {
+  const fromHere = useFromHere();
   const banner = sessionBanner(m, now);
   const info = sessionStatusInfo(m, competitionStatus);
   const waiting = isWaitingRoom(m);
@@ -88,12 +90,12 @@ const MatchSessionCard: React.FC<Props> = ({ competitionId, match: m, now, highl
         )}
         {m.canStart && !startInBanner && startButton}
         {m.canWatch && m.debateSessionId && (
-          <Link to={`/organizer/sessions/${m.debateSessionId}/watch`} className={linkAction}>
+          <Link to={watchPath(m.debateSessionId)} state={fromHere} className={linkAction}>
             <Eye size={15} aria-hidden="true" /> Quan sát
           </Link>
         )}
         {m.status === "Evaluating" && (
-          <Link to={`/organizer/competitions/${competitionId}/matches/${m.matchId}/review`} className={linkAction}>
+          <Link to={reviewPath(competitionId, m.matchId)} state={fromHere} className={linkAction}>
             Chấm điểm
           </Link>
         )}

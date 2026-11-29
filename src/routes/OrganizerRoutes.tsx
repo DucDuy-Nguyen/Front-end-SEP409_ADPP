@@ -6,8 +6,6 @@ import OrganizerCompetitions from "../pages/organizer/Competitions/OrganizerComp
 import OrganizerCompetitionDetail from "../pages/organizer/Competitions/OrganizerCompetitionDetail";
 import JudgingQueue from "../pages/organizer/Judging/JudgingQueue";
 import MatchReview from "../pages/organizer/Review/MatchReview";
-import CompetitionSessions from "../pages/organizer/Sessions/CompetitionSessions";
-import SessionsIndex from "../pages/organizer/Sessions/SessionsIndex";
 import MatchWatch from "../pages/organizer/Sessions/MatchWatch";
 import Payments from "../pages/debater/Payments/Payments";
 import DebaterSettings from "../pages/debater/Settings/Settings";
@@ -20,11 +18,14 @@ const OrganizerRoutes: React.FC = () => {
       {/* Competition workspace: open to every signed-in user (owners, judges), the API checks rights */}
       <Route index element={<Navigate to="competitions" replace />} />
       <Route path="competitions" element={<OrganizerCompetitions />} />
+      {/* One competition = one workspace; each tab has its URL (…/sessions is its live sessions board) */}
       <Route path="competitions/:id" element={<OrganizerCompetitionDetail />} />
+      <Route path="competitions/:id/:tab" element={<OrganizerCompetitionDetail />} />
       <Route path="competitions/:id/matches/:mid/review" element={<MatchReview />} />
-      <Route path="competitions/:id/sessions" element={<CompetitionSessions />} />
-      <Route path="sessions" element={<SessionsIndex />} />
+      {/* Sessions are run inside each competition ("Phiên thi đấu" tab); the old list redirects there */}
+      <Route path="sessions" element={<Navigate to="/organizer/competitions" replace />} />
       <Route path="sessions/:sessionId/watch" element={<MatchWatch />} />
+      {/* "Chấm điểm": waiting matches and the history of graded ones (?view=done) */}
       <Route path="judging" element={<JudgingQueue />} />
 
       {/* Organizer only. Payments and settings: an Organizer has no /debater access,

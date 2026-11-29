@@ -116,11 +116,11 @@ describe("BracketTab match footer", () => {
 
     const f2 = await footer(2);
     await waitFor(() => expect(f2.getByRole("button", { name: /Bắt đầu trận/ })).toBeInTheDocument());
-    expect(f2.getByRole("link", { name: "Mở phòng" })).toHaveAttribute("href", "/debater/debate/702");
+    expect(f2.getByRole("link", { name: "Quan sát" })).toHaveAttribute("href", "/organizer/sessions/702/watch"); // staff watch, not the players' room
     expect(f2.getByText(formatMatchTime(FUTURE))).toBeInTheDocument();
     expect(f2.getByRole("button", { name: "Đổi lịch trận 2" })).toBeInTheDocument();
 
-    expect((await footer(3)).getByRole("link", { name: "Xem trận" })).toHaveAttribute("href", "/debater/debate/703");
+    expect((await footer(3)).getByRole("link", { name: "Xem trận" })).toHaveAttribute("href", "/organizer/sessions/703/watch");
     expect((await footer(4)).getByRole("link", { name: "Chấm điểm" })).toHaveAttribute("href", "/organizer/competitions/5/matches/104/review");
   });
 

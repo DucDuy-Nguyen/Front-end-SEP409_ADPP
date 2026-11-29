@@ -102,8 +102,8 @@ describe("organizer access", () => {
       </MemoryRouter>
     );
     expect(screen.getByRole("link", { name: "Tổng quan" })).toHaveAttribute("href", "/organizer/dashboard");
-    expect(screen.getByRole("link", { name: "Giải đấu của tôi" })).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Hàng chờ chấm" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Quản lý giải đấu" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Chấm điểm" })).toBeInTheDocument();
     expect(screen.queryByText("Quản lý chủ đề")).not.toBeInTheDocument();
     expect(screen.queryByText("Kho tri thức & Dẫn chứng")).not.toBeInTheDocument();
     expect(getMine).not.toHaveBeenCalled();
@@ -118,7 +118,7 @@ describe("organizer access", () => {
     );
     expect(screen.getByRole("link", { name: "Quản lý chủ đề" })).toHaveAttribute("href", "/admin/topics");
     expect(screen.queryByText("BAN TỔ CHỨC")).not.toBeInTheDocument();
-    expect(screen.queryByRole("link", { name: "Hàng chờ chấm" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Chấm điểm" })).not.toBeInTheDocument();
   });
 
   it("Debater sees the organizer group only when the organizer list is not empty", async () => {
@@ -129,7 +129,7 @@ describe("organizer access", () => {
         <Sidebar />
       </MemoryRouter>
     );
-    expect(await screen.findByRole("link", { name: "Giải đấu của tôi" })).toBeInTheDocument();
+    expect(await screen.findByRole("link", { name: "Quản lý giải đấu" })).toBeInTheDocument();
     unmount();
 
     getMine.mockResolvedValue(ok([]));
@@ -139,6 +139,6 @@ describe("organizer access", () => {
       </MemoryRouter>
     );
     await waitFor(() => expect(getMine).toHaveBeenCalledTimes(2));
-    expect(screen.queryByRole("link", { name: "Giải đấu của tôi" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Quản lý giải đấu" })).not.toBeInTheDocument();
   });
 });

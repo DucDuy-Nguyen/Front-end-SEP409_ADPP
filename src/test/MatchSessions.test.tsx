@@ -66,6 +66,46 @@ const card = (m: MatchSession) =>
     </MemoryRouter>
   );
 
+describe("sessions board: a finished match lights its winner", () => {
+  it("Completed: the winning side is lit with 'Thắng' and its score, the other steps back", () => {
+    card(
+      session({
+        status: "Completed",
+        debateSessionStatus: "Completed",
+        pro: { ...side("PRO", 11, "An"), isWinner: false, finalScore: 30 },
+        con: { ...side("CON", 12, "Bình"), isWinner: true, finalScore: 42.5 },
+      })
+    );
+    const con = screen.getByTestId("side-CON");
+    const pro = screen.getByTestId("side-PRO");
+    expect(con).toHaveAttribute("data-winner", "true");
+    expect(within(con).getByTestId("winner-badge")).toHaveTextContent("Thắng");
+    expect(within(con).getByTestId("score-CON")).toHaveTextContent("42,5");
+    expect(pro).not.toHaveAttribute("data-winner");
+    expect(within(pro).queryByTestId("winner-badge")).toBeNull();
+    expect(pro.className).toContain("opacity-60");
+  });
+
+  it("a forfeit: the winner is lit without a score", () => {
+    card(
+      session({
+        status: "Completed",
+        decisionType: "FORFEIT",
+        pro: { ...side("PRO", 11, "An"), isWinner: true, finalScore: null },
+        con: { ...side("CON", 12, "Bình"), isWinner: false, finalScore: null },
+      })
+    );
+    expect(within(screen.getByTestId("side-PRO")).getByTestId("winner-badge")).toBeInTheDocument();
+    expect(screen.queryByTestId("score-PRO")).toBeNull();
+  });
+
+  it("not finished yet (Evaluating): nobody is lit", () => {
+    card(session({ status: "Evaluating", pro: { ...side("PRO", 11, "An"), isWinner: false }, con: { ...side("CON", 12, "Bình"), isWinner: false } }));
+    expect(screen.queryByTestId("winner-badge")).toBeNull();
+    expect(screen.getByTestId("side-PRO")).not.toHaveAttribute("data-winner");
+  });
+});
+
 describe("sessions board: banner by state", () => {
   it("nobody in → wait for players; one side in → wait for the other; both in → wait for ready", () => {
     expect(sessionBanner(session())?.text).toBe("Chờ thí sinh vào phòng");
@@ -335,7 +375,8 @@ describe("watch mode", () => {
     );
     expect(await screen.findByRole("heading", { name: /Đang quan sát · An vs Bình/ })).toBeInTheDocument();
     expect(await screen.findByText("Luận điểm mở đầu")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Quay lại Quản lý phiên" })).toHaveAttribute("href", "/organizer/competitions/5/sessions");
+    // Opened directly: back to the competition's "Phiên thi đấu" tab
+    expect(screen.getByRole("link", { name: "Quay lại Phiên thi đấu" })).toHaveAttribute("href", "/organizer/competitions/5/sessions");
     expect(container.querySelectorAll("input, textarea, select, [contenteditable=true]")).toHaveLength(0);
     expect(screen.queryByRole("button", { name: /Gửi|Nói|Ghi âm/ })).not.toBeInTheDocument();
     // Cameras of both debaters, watch only: no switch of my own

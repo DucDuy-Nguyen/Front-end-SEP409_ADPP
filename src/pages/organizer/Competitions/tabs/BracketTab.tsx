@@ -19,6 +19,7 @@ import { isBefore } from "../../../../utils/competitionTime";
 import StartMatchSheet, { type StartMatchTarget } from "../../shared/StartMatchSheet";
 import { slotText } from "../../../../components/competition/bracket/BracketMatchCard";
 import { Link } from "react-router-dom";
+import { reviewPath, useFromHere, watchPath } from "../../shared/organizerNav";
 import { CalendarClock } from "lucide-react";
 import { formatMatchTime } from "../../../../utils/competitionTime";
 import type { OrganizerMatchItem } from "../../../../types";
@@ -40,6 +41,7 @@ const topicIdOf = (t: Topic) => Number(t.topicId ?? t.id);
 
 const BracketTab: React.FC<Props> = ({ competition, judges, isOwner, isJudge = false, onChanged }) => {
   const id = competition.competitionId;
+  const fromHere = useFromHere();
   const [reloadKey, setReloadKey] = useState(0);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState("");
@@ -309,8 +311,8 @@ const BracketTab: React.FC<Props> = ({ competition, judges, isOwner, isJudge = f
             <Play size={14} aria-hidden="true" /> Bắt đầu trận
           </button>
           {canStart ? (
-            <Link to={`/debater/debate/${sessionId}`} className={linkBtn}>
-              Mở phòng
+            <Link to={watchPath(sessionId)} state={fromHere} className={linkBtn}>
+              Quan sát
             </Link>
           ) : (
             <span id={`start-note-${m.matchId}`} className="text-(length:--text-caption) text-label-secondary">
@@ -321,13 +323,13 @@ const BracketTab: React.FC<Props> = ({ competition, judges, isOwner, isJudge = f
       );
     } else if (status === "Ongoing" && sessionId) {
       step = (
-        <Link to={`/debater/debate/${sessionId}`} className={softBtn}>
+        <Link to={watchPath(sessionId)} state={fromHere} className={softBtn}>
           Xem trận
         </Link>
       );
     } else if (status === "Evaluating") {
       step = (
-        <Link to={`/organizer/competitions/${id}/matches/${m.matchId}/review`} className={softBtn}>
+        <Link to={reviewPath(id, m.matchId)} state={fromHere} className={softBtn}>
           Chấm điểm
         </Link>
       );
@@ -445,7 +447,7 @@ const BracketTab: React.FC<Props> = ({ competition, judges, isOwner, isJudge = f
         renderMatchFooter={isOwner || isJudge ? renderMatchFooter : undefined}
         footerHeight={isOwner ? 150 : 84}
         matchLink={(m) =>
-          m.matchId > 0 && (m.status === "Evaluating" || m.status === "Completed") ? `/organizer/competitions/${id}/matches/${m.matchId}/review` : null
+          m.matchId > 0 && (m.status === "Evaluating" || m.status === "Completed") ? reviewPath(id, m.matchId) : null
         }
       />
       )}

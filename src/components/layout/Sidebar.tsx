@@ -25,7 +25,6 @@ import {
   PanelLeftOpen,
   Database,
   Gavel,
-  Radio,
   LucideIcon,
 } from "lucide-react";
 
@@ -76,9 +75,9 @@ const Sidebar: React.FC<SidebarProps> = ({
     };
   }, [user, isDebater]);
   const organizerItems: NavItem[] = [
-    { label: "Giải đấu của tôi", path: "/organizer/competitions", icon: Trophy },
-    { label: "Phiên thi đấu", path: "/organizer/sessions", icon: Radio },
-    { label: "Hàng chờ chấm", path: "/organizer/judging", icon: Gavel },
+    // Two places: each competition (its tabs run the matches) and grading (waiting + history)
+    { label: "Quản lý giải đấu", path: "/organizer/competitions", icon: Trophy },
+    { label: "Chấm điểm", path: "/organizer/judging", icon: Gavel },
   ];
 
   useEffect(() => {

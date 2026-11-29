@@ -1,11 +1,12 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, fireEvent, within } from "@testing-library/react";
-import { MemoryRouter, Route, Routes } from "react-router-dom";
+import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import OrganizerCompetitions from "../pages/organizer/Competitions/OrganizerCompetitions";
 import OrganizerCompetitionDetail from "../pages/organizer/Competitions/OrganizerCompetitionDetail";
 import organizerApi from "../api/organizerApi";
 import competitionApi from "../api/competitionApi";
 import { errorMessage } from "../pages/organizer/shared/organizerUi";
+import { backLabel, competitionPath } from "../pages/organizer/shared/organizerNav";
 
 vi.mock("../hooks/useAuth", () => ({
   useAuth: () => ({ user: { userId: 7, id: 7, fullName: "Owner", role: "Debater" }, isAuthenticated: true }),
@@ -73,11 +74,12 @@ const detail = (over: Record<string, unknown> = {}) => ({
   ...over,
 });
 
-const renderDetail = () =>
+const renderDetail = (entry = "/organizer/competitions/5") =>
   render(
-    <MemoryRouter initialEntries={["/organizer/competitions/5"]}>
+    <MemoryRouter initialEntries={[entry]}>
       <Routes>
         <Route path="/organizer/competitions/:id" element={<OrganizerCompetitionDetail />} />
+        <Route path="/organizer/competitions/:id/:tab" element={<OrganizerCompetitionDetail />} />
       </Routes>
     </MemoryRouter>
   );
@@ -108,7 +110,7 @@ describe("Organizer pages", () => {
     comp.getCompetitionById.mockResolvedValue(ok(detail()) as never);
     renderDetail();
     expect(await screen.findByRole("tab", { name: "Tổng quan" })).toBeInTheDocument();
-    expect(screen.getByRole("tab", { name: "Bracket" })).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "Sơ đồ thi đấu" })).toBeInTheDocument();
     expect(screen.queryByRole("tab", { name: "Người đăng ký" })).not.toBeInTheDocument();
     expect(screen.queryByRole("tab", { name: "Giám khảo" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Mở đăng ký" })).not.toBeInTheDocument();
@@ -129,6 +131,62 @@ describe("Organizer pages", () => {
     fireEvent.click(within(sheet).getByRole("button", { name: "Mở đăng ký" }));
     expect(await within(sheet).findByText("Giải không ở trạng thái Nháp.")).toBeInTheDocument();
     expect(comp.openRegistration).toHaveBeenCalledWith(5);
+  });
+
+  it("a tab has its URL: opening …/judges shows that tab, a click changes the URL (replace), a hidden tab falls back to Tổng quan", async () => {
+    const LocationProbe = () => <p data-testid="location">{useLocation().pathname}</p>;
+    org.getMyCompetitions.mockResolvedValue(ok([item()]) as never);
+    comp.getCompetitionById.mockResolvedValue(ok(detail()) as never);
+    render(
+      <MemoryRouter initialEntries={["/organizer/competitions/5/judges"]}>
+        <Routes>
+          <Route path="/organizer/competitions/:id" element={<><OrganizerCompetitionDetail /><LocationProbe /></>} />
+          <Route path="/organizer/competitions/:id/:tab" element={<><OrganizerCompetitionDetail /><LocationProbe /></>} />
+        </Routes>
+      </MemoryRouter>
+    );
+    expect(await screen.findByRole("tab", { name: "Giám khảo", selected: true })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("tab", { name: "Tổng quan" }));
+    expect(await screen.findByRole("tab", { name: "Tổng quan", selected: true })).toBeInTheDocument();
+    expect(screen.getByTestId("location")).toHaveTextContent(/^\/organizer\/competitions\/5$/);
+    // Tabs in the order a competition is run
+    expect(screen.getAllByRole("tab").map((t) => t.textContent)).toEqual([
+      "Tổng quan",
+      "Người đăng ký",
+      "Giám khảo",
+      "Sơ đồ thi đấu",
+      "Lịch thi đấu",
+      "Phiên thi đấu",
+    ]);
+  });
+
+  it("a judge opening an owner-only tab by URL gets Tổng quan", async () => {
+    org.getMyCompetitions.mockResolvedValue(ok([item({ myRole: "Judge" })]) as never);
+    comp.getCompetitionById.mockResolvedValue(ok(detail()) as never);
+    const LocationProbe = () => <p data-testid="location">{useLocation().pathname}</p>;
+    render(
+      <MemoryRouter initialEntries={["/organizer/competitions/5/registrations"]}>
+        <Routes>
+          <Route path="/organizer/competitions/:id" element={<><OrganizerCompetitionDetail /><LocationProbe /></>} />
+          <Route path="/organizer/competitions/:id/:tab" element={<><OrganizerCompetitionDetail /><LocationProbe /></>} />
+        </Routes>
+      </MemoryRouter>
+    );
+    expect(await screen.findByRole("tab", { name: "Tổng quan", selected: true })).toBeInTheDocument();
+    // The URL follows: no "registrations" left in it
+    expect(await screen.findByText("/organizer/competitions/5")).toBeInTheDocument();
+    expect(screen.queryByRole("tab", { name: "Người đăng ký" })).not.toBeInTheDocument();
+  });
+
+  it("back links name the place they return to", () => {
+    expect(competitionPath(5, "sessions")).toBe("/organizer/competitions/5/sessions");
+    expect(competitionPath(5)).toBe("/organizer/competitions/5");
+    expect(backLabel("/organizer/competitions/5/sessions")).toBe("Phiên thi đấu");
+    expect(backLabel("/organizer/competitions/5/bracket")).toBe("Sơ đồ thi đấu");
+    expect(backLabel("/organizer/competitions/5")).toBe("Trang giải");
+    expect(backLabel("/organizer/judging?competitionId=5")).toBe("Chấm điểm");
+    expect(backLabel("/organizer/competitions")).toBe("Quản lý giải đấu");
   });
 
   it("maps 403 to a no-permission message", () => {

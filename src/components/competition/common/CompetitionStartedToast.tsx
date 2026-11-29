@@ -20,7 +20,8 @@ const CompetitionStartedToast: React.FC = () => {
   const { role } = useAuth();
   const [toast, setToast] = useState<ToastState | null>(null);
   const isOrganizer = role === ROLES.ORGANIZER;
-  const competitionLink = (id: number, tab: string) => (isOrganizer ? `/organizer/competitions/${id}` : `/debater/competitions/${id}?tab=${tab}`);
+  const competitionLink = (id: number, tab: "bracket" | "schedule") =>
+    isOrganizer ? `/organizer/competitions/${id}/${tab}` : `/debater/competitions/${id}?tab=${tab}`;
 
   useCompetitionStarted((e) =>
     setToast({

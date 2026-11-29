@@ -48,6 +48,11 @@ export interface OrganizerMatchItem {
   checkIn?: MatchCheckIn | null;
   /** The judge may declare a forfeit. */
   canForfeit?: boolean;
+  /** Once Completed (history of graded matches). */
+  completedAt?: string | null;
+  winnerSide?: "PRO" | "CON" | null;
+  proScore?: number | null;
+  conScore?: number | null;
 }
 
 export type ForfeitSide = "PRO" | "CON";
@@ -171,6 +176,10 @@ export interface MatchSessionSide {
   teamId?: number | null;
   ready: boolean;
   online: boolean;
+  /** The match is Completed and this side won. */
+  isWinner?: boolean;
+  /** Official total once Completed (null for a forfeit). */
+  finalScore?: number | null;
   players: MatchSessionPlayer[];
 }
 

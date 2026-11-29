@@ -1,67 +1,101 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
-import { Link, useSearchParams } from "react-router-dom";
-import { AlertCircle, ChevronLeft, RefreshCw } from "lucide-react";
+import { Link, useLocation, useSearchParams } from "react-router-dom";
+import { AlertCircle, ChevronRight, Gavel, RefreshCw, Trophy } from "lucide-react";
 import organizerApi from "../../../api/organizerApi";
-import { OrganizerCompetitionItem, OrganizerMatchItem } from "../../../types";
-import { badge, errorMessage, fieldClass, primaryBtn, roleLabel, secondaryBtn, statusLabel, surface } from "../shared/organizerUi";
-import StartMatchSheet, { type StartMatchTarget } from "../shared/StartMatchSheet";
-import ForfeitSheet from "../shared/ForfeitSheet";
-import CheckInStatus from "../../../components/competition/common/CheckInStatus";
-import { useMyMatchEvents } from "../../../hooks/useCompetitionStarted";
+import type { OrganizerCompetitionItem, OrganizerMatchItem } from "../../../types";
+import { badge, errorMessage, fieldClass, primaryBtn, roleLabel, surface } from "../shared/organizerUi";
+import { reviewPath, useFromHere } from "../shared/organizerNav";
+import { DECISION_LABEL } from "../Review/reviewLogic";
 import { MatchStatusBadge } from "../../../components/competition/bracket/BracketMatchCard";
-import { matchStatusInfo } from "../../../components/competition/matchStatus";
-import { isBefore } from "../../../utils/competitionTime";
-import AppToast from "../../../components/common/AppToast";
-import { formatMatchTime, localDay } from "../../../utils/competitionTime";
+import { useMyMatchEvents } from "../../../hooks/useCompetitionStarted";
+import { formatMatchTime } from "../../../utils/competitionTime";
 import { parseApiDate } from "../../../utils/formatDate";
+import AppToast from "../../../components/common/AppToast";
 
-const WHEN = [
-  { id: "today", label: "Hôm nay" },
-  { id: "upcoming", label: "Sắp tới" },
-  { id: "all", label: "Tất cả" },
-] as const;
-type When = (typeof WHEN)[number]["id"];
+type View = "pending" | "done";
 
-const MATCH_STATUSES = ["", "Scheduled", "Ready", "Ongoing", "Evaluating", "Completed"];
+const VIEWS: { id: View; label: string }[] = [
+  { id: "pending", label: "Chờ chấm" },
+  { id: "done", label: "Đã chấm" },
+];
 
-/** /organizer/judging: matches waiting for me to finalize. */
+const score = (n?: number | null) => (n == null ? null : Number(n).toLocaleString("vi-VN", { maximumFractionDigits: 1 }));
+const timeOf = (iso?: string | null) => parseApiDate(iso ?? null)?.getTime() ?? 0;
+
+/** Names of a match, the winner (when known) in bold with a trophy. */
+const MatchNames: React.FC<{ m: OrganizerMatchItem }> = ({ m }) => {
+  const name = (side: "PRO" | "CON") => {
+    const won = m.winnerSide === side;
+    return (
+      <span className={`inline-flex items-center gap-1 ${side === "PRO" ? "text-accent" : "text-ap-danger"} ${won ? "font-semibold" : ""}`} data-winner={won || undefined}>
+        {won && <Trophy size={13} className="text-ap-warning" aria-label="Thắng" />}
+        {(side === "PRO" ? m.proName : m.conName) || "?"}
+      </span>
+    );
+  };
+  return (
+    <span className="inline-flex flex-wrap items-center gap-x-1">
+      {name("PRO")}
+      <span className="text-label-tertiary">vs</span>
+      {name("CON")}
+    </span>
+  );
+};
+
+/**
+ * /organizer/judging ("Chấm điểm"): the matches I grade.
+ * - Chờ chấm: debates over, waiting for the decision (AI grading, AI done, AI failed).
+ * - Đã chấm: the history of decided matches: winner, scores, how it was decided; each opens its grading page.
+ * Starting matches, check-in and forfeits are run from the competition ("Phiên thi đấu" tab), not here.
+ */
 const JudgingQueue: React.FC = () => {
   const [searchParams, setSearchParams] = useSearchParams();
+  const location = useLocation();
+  const fromHere = useFromHere();
+  const view: View = searchParams.get("view") === "done" ? "done" : "pending";
   const competitionId = searchParams.get("competitionId") ?? "";
-  const status = searchParams.get("status") ?? "";
-  const [matches, setMatches] = useState<OrganizerMatchItem[]>([]);
-  const [competitions, setCompetitions] = useState<OrganizerCompetitionItem[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
-  const [when, setWhen] = useState<When>("all");
-  const [starting, setStarting] = useState<StartMatchTarget | null>(null);
-  const [forfeiting, setForfeiting] = useState<OrganizerMatchItem | null>(null);
-  const [toast, setToast] = useState("");
 
-  const setFilter = (key: "competitionId" | "status", value: string) => {
+  const [pending, setPending] = useState<OrganizerMatchItem[] | null>(null);
+  const [done, setDone] = useState<OrganizerMatchItem[] | null>(null);
+  const [competitions, setCompetitions] = useState<OrganizerCompetitionItem[]>([]);
+  const [error, setError] = useState("");
+  // Just finalized on the grading page (it comes back here with the match id)
+  const [toast, setToast] = useState(() =>
+    (location.state as { finalizedMatchId?: number } | null)?.finalizedMatchId ? "Đã chốt kết quả trận" : ""
+  );
+
+  const setParam = (key: "view" | "competitionId", value: string) => {
     const next = new URLSearchParams(searchParams);
     if (value) next.set(key, value);
     else next.delete(key);
     setSearchParams(next, { replace: true });
   };
 
-  // silent: a live refresh keeps the table on screen
-  const load = useCallback(async (silent = false) => {
-    if (!silent) setLoading(true);
-    setError("");
-    try {
-      const res = await organizerApi.getMatches({
-        competitionId: competitionId ? Number(competitionId) : undefined,
-        status: status || undefined,
-      });
-      if (res?.success) setMatches(Array.isArray(res.data) ? res.data : []);
-      else setError(res?.message || "Không tải được hàng chờ chấm.");
-    } catch (err) {
-      setError(errorMessage(err, "Không tải được hàng chờ chấm."));
-    } finally {
-      setLoading(false);
-    }
-  }, [competitionId, status]);
+  // Both lists at once: the "Chờ chấm" count shows on its tab while the history is open
+  const load = useCallback(
+    async (silent = false) => {
+      if (!silent) {
+        setPending(null);
+        setDone(null);
+      }
+      setError("");
+      const cid = competitionId ? Number(competitionId) : undefined;
+      try {
+        const [p, d] = await Promise.all([
+          organizerApi.getMatches({ competitionId: cid, status: "Evaluating" }),
+          organizerApi.getMatches({ competitionId: cid, status: "Completed" }),
+        ]);
+        if (!p?.success || !d?.success) setError(p?.message || d?.message || "Không tải được danh sách trận.");
+        setPending(p?.success && Array.isArray(p.data) ? p.data : []);
+        setDone(d?.success && Array.isArray(d.data) ? d.data : []);
+      } catch (err) {
+        setError(errorMessage(err, "Không tải được danh sách trận."));
+        setPending((v) => v ?? []);
+        setDone((v) => v ?? []);
+      }
+    },
+    [competitionId]
+  );
 
   useEffect(() => {
     void load();
@@ -74,77 +108,58 @@ const JudgingQueue: React.FC = () => {
       .catch(() => setCompetitions([]));
   }, []);
 
-  // Live: check-in marks update at once; a forfeit reloads the list
+  // A debate ended (now to grade) or a match was decided (now in the history)
   useMyMatchEvents({
-    onCheckIn: (e) => {
-      setMatches((prev) =>
-        prev.map((m) =>
-          m.matchId === e.matchId
-            ? {
-                ...m,
-                checkIn: { ...(m.checkIn ?? { proReady: false, conReady: false }), proReady: e.proReady, conReady: e.conReady },
-                canStart: e.proReady && e.conReady ? m.canStart : false,
-              }
-            : m
-        )
-      );
-      // Both here: the server decides canStart
-      if (e.proReady && e.conReady) void load();
+    onStatusChanged: (e) => {
+      if (e.status === "Evaluating" || e.status === "Completed") void load(true);
+      else if (e.evaluationStatus) {
+        setPending((prev) => prev?.map((m) => (m.matchId === e.matchId ? { ...m, evaluationStatus: e.evaluationStatus } : m)) ?? prev);
+      }
     },
     onForfeited: () => void load(true),
-    // A match changed state: the badge changes now, then the list is read again (winner, next match)
-    onStatusChanged: (e) => {
-      setMatches((prev) =>
-        prev.map((m) => (m.matchId === e.matchId ? { ...m, status: e.status, evaluationStatus: e.evaluationStatus ?? m.evaluationStatus } : m))
-      );
-      void load(true);
-    },
   });
 
-  // Time filter is local: "today" = same local day, "upcoming" = from now on
-  const shown = useMemo(() => {
-    if (when === "all") return matches;
-    const now = Date.now();
-    const today = localDay(new Date().toISOString())?.key;
-    return matches.filter((m) => {
-      const t = parseApiDate(m.scheduledAt ?? null)?.getTime();
-      if (t == null) return false;
-      return when === "today" ? localDay(m.scheduledAt)?.key === today : t >= now;
-    });
-  }, [matches, when]);
+  // Waiting longest first; history newest first
+  const pendingSorted = useMemo(() => [...(pending ?? [])].sort((a, b) => timeOf(a.scheduledAt) - timeOf(b.scheduledAt)), [pending]);
+  const doneSorted = useMemo(() => [...(done ?? [])].sort((a, b) => timeOf(b.completedAt) - timeOf(a.completedAt)), [done]);
+  const list = view === "pending" ? pendingSorted : doneSorted;
+  const loading = (view === "pending" ? pending : done) === null;
+  const toGrade = (pending ?? []).filter((m) => m.canFinalize).length;
 
   return (
-    <div className="mx-auto max-w-6xl space-y-(--s-6) pb-(--s-8)">
+    <div className="mx-auto max-w-5xl space-y-(--s-6) pb-(--s-8)">
       <section className="space-y-(--s-2) pt-(--s-4)">
-        <Link to="/organizer" className="inline-flex min-h-9 items-center gap-1 text-(length:--text-callout) text-accent hover:underline">
-          <ChevronLeft size={16} aria-hidden="true" /> Ban tổ chức
-        </Link>
-        <h1 className="text-(length:--text-hero) font-bold leading-(--leading-tight) tracking-(--tracking-display)">Hàng chờ chấm</h1>
+        <h1 className="text-(length:--text-hero) font-bold leading-(--leading-tight) tracking-(--tracking-display)">Chấm điểm</h1>
         <p className="text-(length:--text-body) text-label-secondary">Các trận bạn được giao chấm hoặc thuộc giải bạn làm chủ.</p>
       </section>
 
-      <div role="group" aria-label="Thời gian" className="inline-flex gap-1 rounded-ap-pill bg-canvas-secondary p-1">
-        {WHEN.map((w) => (
-          <button
-            key={w.id}
-            type="button"
-            aria-pressed={when === w.id}
-            onClick={() => setWhen(w.id)}
-            className={`min-h-10 cursor-pointer rounded-ap-pill px-(--s-5) text-(length:--text-callout) font-medium transition-[background-color,box-shadow,color] duration-(--t-base) ease-ap focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-accent/30 ${
-              when === w.id ? "bg-elevated text-label shadow-ap-sm" : "text-label-secondary hover:text-label"
-            }`}
-          >
-            {w.label}
-          </button>
-        ))}
-      </div>
-
-      <div className="flex flex-col gap-(--s-3) sm:flex-row">
-        <div className="flex-1 space-y-1">
+      <div className="flex flex-col gap-(--s-3) sm:flex-row sm:items-end sm:justify-between">
+        <div role="tablist" aria-label="Danh sách" className="inline-flex gap-1 self-start rounded-ap-pill bg-canvas-secondary p-1">
+          {VIEWS.map((v) => (
+            <button
+              key={v.id}
+              type="button"
+              role="tab"
+              aria-selected={view === v.id}
+              onClick={() => setParam("view", v.id === "pending" ? "" : v.id)}
+              className={`inline-flex min-h-10 cursor-pointer items-center gap-(--s-2) rounded-ap-pill px-(--s-5) text-(length:--text-callout) font-medium transition-[background-color,box-shadow,color] duration-(--t-base) ease-ap focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-accent/30 ${
+                view === v.id ? "bg-elevated text-label shadow-ap-sm" : "text-label-secondary hover:text-label"
+              }`}
+            >
+              {v.label}
+              {v.id === "pending" && toGrade > 0 && (
+                <span className="min-w-5 rounded-full bg-ap-danger px-1.5 text-(length:--text-caption) font-semibold leading-5 text-white" aria-label={`${toGrade} trận cần bạn chấm`}>
+                  {toGrade}
+                </span>
+              )}
+            </button>
+          ))}
+        </div>
+        <div className="space-y-1 sm:w-72">
           <label htmlFor="filter-competition" className="text-(length:--text-caption) text-label-secondary">
             Giải đấu
           </label>
-          <select id="filter-competition" value={competitionId} onChange={(e) => setFilter("competitionId", e.target.value)} className={`${fieldClass} cursor-pointer`}>
+          <select id="filter-competition" value={competitionId} onChange={(e) => setParam("competitionId", e.target.value)} className={`${fieldClass} cursor-pointer`}>
             <option value="">Tất cả giải</option>
             {competitions.map((c) => (
               <option key={c.competitionId} value={c.competitionId}>
@@ -153,162 +168,89 @@ const JudgingQueue: React.FC = () => {
             ))}
           </select>
         </div>
-        <div className="space-y-1 sm:w-56">
-          <label htmlFor="filter-status" className="text-(length:--text-caption) text-label-secondary">
-            Trạng thái trận
-          </label>
-          <select id="filter-status" value={status} onChange={(e) => setFilter("status", e.target.value)} className={`${fieldClass} cursor-pointer`}>
-            {MATCH_STATUSES.map((s) => (
-              <option key={s} value={s}>
-                {s ? matchStatusInfo(s).label : "Tất cả"}
-              </option>
-            ))}
-          </select>
-        </div>
       </div>
 
       {error && (
-        <div role="alert" className="flex items-center gap-(--s-2) rounded-ap-md bg-ap-danger/10 p-(--s-3) text-(length:--text-callout)">
-          <AlertCircle size={16} className="shrink-0 text-ap-danger" aria-hidden="true" />
-          {error}
+        <div role="alert" className="flex items-center justify-between gap-(--s-3) rounded-ap-md bg-ap-danger/10 p-(--s-3) text-(length:--text-callout)">
+          <span className="flex items-center gap-(--s-2)">
+            <AlertCircle size={16} className="shrink-0 text-ap-danger" aria-hidden="true" />
+            {error}
+          </span>
+          <button type="button" onClick={() => void load()} className="min-h-10 cursor-pointer font-medium text-accent hover:underline">
+            Thử lại
+          </button>
         </div>
       )}
 
-      <div className={`${surface} overflow-hidden`}>
+      <section className={`${surface} overflow-hidden`} aria-live="polite">
         {loading ? (
           <div role="status" className="flex items-center justify-center gap-(--s-2) py-(--s-8) text-label-secondary">
             <RefreshCw size={18} className="animate-spin motion-reduce:animate-none" aria-hidden="true" />
             Đang tải...
           </div>
-        ) : shown.length === 0 ? (
-          <p className="py-(--s-8) text-center text-label-secondary">Không có trận nào.</p>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-(length:--text-callout)">
-              <thead>
-                <tr className="border-b border-separator text-(length:--text-caption) uppercase tracking-wider text-label-secondary">
-                  <th className="px-(--s-4) py-(--s-3) font-medium">Giờ đấu</th>
-                  <th className="px-(--s-4) py-(--s-3) font-medium">Giải / Vòng</th>
-                  <th className="px-(--s-4) py-(--s-3) font-medium">Trận</th>
-                  <th className="px-(--s-4) py-(--s-3) font-medium">Trạng thái</th>
-                  <th className="px-(--s-4) py-(--s-3) font-medium">AI chấm</th>
-                  <th className="px-(--s-4) py-(--s-3) font-medium">Giám khảo</th>
-                  <th className="px-(--s-4) py-(--s-3) font-medium">
-                    <span className="sr-only">Thao tác</span>
-                  </th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-separator">
-                {shown.map((m) => (
-                  <tr key={m.matchId}>
-                    <td className="whitespace-nowrap px-(--s-4) py-(--s-3) tabular-nums">
-                      {m.scheduledAt ? formatMatchTime(m.scheduledAt) : <span className="text-label-tertiary">Chưa xếp lịch</span>}
-                    </td>
-                    <td className="px-(--s-4) py-(--s-3)">
-                      <p className="font-medium">{m.competitionTitle}</p>
-                      <p className="text-(length:--text-caption) text-label-secondary">{m.roundName}</p>
-                    </td>
-                    <td className="px-(--s-4) py-(--s-3)">
-                      <span className="text-accent">{m.proName || "?"}</span>
-                      <span className="px-1 text-label-tertiary">vs</span>
-                      <span className="text-ap-danger">{m.conName || "?"}</span>
-                      {m.status === "Ready" && m.checkIn && (
-                        <div className="mt-1" data-testid={`queue-check-in-${m.matchId}`}>
-                          {!m.checkIn.proReady && !m.checkIn.conReady && m.checkIn.deadline && !isBefore(m.checkIn.deadline) ? (
-                            <span role="status" className="rounded-ap-sm bg-ap-warning/15 px-(--s-2) py-0.5 text-(length:--text-caption) font-medium">
-                              Cả hai bên vắng mặt – giám khảo quyết định
-                            </span>
-                          ) : (
-                            <CheckInStatus checkIn={m.checkIn} compact />
-                          )}
-                        </div>
-                      )}
-                    </td>
-                    <td className="whitespace-nowrap px-(--s-4) py-(--s-3)">
-                      <MatchStatusBadge
-                        status={m.status}
-                        evaluationStatus={m.evaluationStatus}
-                        decisionType={m.decisionType}
-                        context={{ bothSides: Boolean(m.proName && m.conName) }}
-                      />
-                    </td>
-                    <td className="whitespace-nowrap px-(--s-4) py-(--s-3)">{statusLabel(m.evaluationStatus)}</td>
-                    <td className="px-(--s-4) py-(--s-3)">
-                      <p>{m.assignedJudgeName || "Chủ giải"}</p>
-                      {m.myRole && <span className={`${badge} mt-1 bg-canvas-secondary text-label-secondary`}>{roleLabel(m.myRole)}</span>}
-                    </td>
-                    <td className="space-x-(--s-2) whitespace-nowrap px-(--s-4) py-(--s-3) text-right">
-                      {m.status === "Ready" && m.debateSessionId && (m.debateSessionStatus == null || m.debateSessionStatus === "Waiting") && (
-                        <button
-                          type="button"
-                          disabled={!m.canStart}
-                          title={m.canStart ? undefined : "Chờ cả hai bên có mặt"}
-                          aria-describedby={m.canStart ? undefined : `queue-start-note-${m.matchId}`}
-                          onClick={() =>
-                            setStarting({
-                              debateSessionId: m.debateSessionId as number,
-                              scheduledAt: m.scheduledAt,
-                              proName: m.proName || "PRO",
-                              conName: m.conName || "CON",
-                            })
-                          }
-                          className={`${secondaryBtn} min-h-10`}
-                        >
-                          Bắt đầu
-                        </button>
-                      )}
-                      {m.status === "Ready" && m.debateSessionId && !m.canStart && (
-                        <span id={`queue-start-note-${m.matchId}`} className="text-(length:--text-caption) text-label-secondary">
-                          Chờ cả hai bên có mặt
-                        </span>
-                      )}
-                      {m.canForfeit && (
-                        <button
-                          type="button"
-                          onClick={() => setForfeiting(m)}
-                          className="min-h-10 cursor-pointer rounded-ap-pill px-(--s-3) text-(length:--text-callout) font-medium text-ap-danger hover:bg-ap-danger/10 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-ap-danger/30"
-                        >
-                          Xử thua…
-                        </button>
-                      )}
-                      {m.canFinalize && (
-                        <Link to={`/organizer/competitions/${m.competitionId}/matches/${m.matchId}/review`} className={`${primaryBtn} min-h-10`}>
-                          Chấm
-                        </Link>
-                      )}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+        ) : list.length === 0 ? (
+          <div className="flex flex-col items-center gap-(--s-2) px-(--s-6) py-(--s-8) text-center">
+            <Gavel size={26} className="text-label-tertiary" aria-hidden="true" />
+            <p className="text-(length:--text-headline) font-semibold">{view === "pending" ? "Không có trận nào chờ chấm" : "Chưa có trận nào đã chấm"}</p>
+            {view === "pending" && <p className="text-(length:--text-callout) text-label-secondary">Trận đấu xong sẽ hiện ở đây để bạn chốt kết quả.</p>}
           </div>
+        ) : (
+          <ul className="divide-y divide-separator" data-testid={`judging-${view}`}>
+            {list.map((m) => (
+              <li key={m.matchId} data-testid={`judging-row-${m.matchId}`} className="flex flex-wrap items-center gap-x-(--s-5) gap-y-(--s-2) px-(--s-5) py-(--s-4)">
+                <div className="min-w-0 flex-1 space-y-1">
+                  <p className="text-(length:--text-body)">
+                    <MatchNames m={m} />
+                  </p>
+                  <p className="text-(length:--text-caption) text-label-secondary">
+                    {[m.competitionTitle, m.roundName, view === "done" ? (m.completedAt ? `Chốt ${formatMatchTime(m.completedAt)}` : null) : m.scheduledAt ? formatMatchTime(m.scheduledAt) : null]
+                      .filter(Boolean)
+                      .join(" · ")}
+                  </p>
+                </div>
+
+                {view === "pending" ? (
+                  <MatchStatusBadge status={m.status} evaluationStatus={m.evaluationStatus} decisionType={m.decisionType} />
+                ) : (
+                  <div className="flex items-center gap-(--s-3)">
+                    {m.proScore != null && m.conScore != null && (
+                      <span className="text-(length:--text-headline) font-semibold tabular-nums" aria-label={`Điểm ${score(m.proScore)} – ${score(m.conScore)}`}>
+                        {score(m.proScore)}
+                        <span className="px-1 text-label-tertiary">–</span>
+                        {score(m.conScore)}
+                      </span>
+                    )}
+                    {m.decisionType && (
+                      <span className={`${badge} bg-canvas-secondary text-label-secondary`}>{DECISION_LABEL[m.decisionType] ?? m.decisionType}</span>
+                    )}
+                  </div>
+                )}
+
+                <div className="flex w-full items-center justify-between gap-(--s-3) sm:w-auto sm:justify-end">
+                  <span className="text-(length:--text-caption) text-label-secondary">
+                    {m.assignedJudgeName || "Chủ giải"}
+                    {m.myRole && <span className={`${badge} ml-(--s-2) bg-canvas-secondary`}>{roleLabel(m.myRole)}</span>}
+                  </span>
+                  {view === "pending" && m.canFinalize ? (
+                    <Link to={reviewPath(m.competitionId, m.matchId)} state={fromHere} className={`${primaryBtn} min-h-10`}>
+                      Chấm
+                    </Link>
+                  ) : (
+                    <Link
+                      to={reviewPath(m.competitionId, m.matchId)}
+                      state={fromHere}
+                      className="inline-flex min-h-10 items-center gap-1 rounded-ap-pill px-(--s-3) text-(length:--text-callout) font-medium text-accent transition-colors duration-(--t-fast) hover:bg-accent-soft focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-accent/30"
+                    >
+                      Xem <ChevronRight size={15} aria-hidden="true" />
+                    </Link>
+                  )}
+                </div>
+              </li>
+            ))}
+          </ul>
         )}
-      </div>
-      {forfeiting && (
-        <ForfeitSheet
-          competitionId={forfeiting.competitionId}
-          matchId={forfeiting.matchId}
-          proName={forfeiting.proName || "PRO"}
-          conName={forfeiting.conName || "CON"}
-          onDone={(message) => {
-            setForfeiting(null);
-            setToast(message);
-            void load();
-          }}
-          onClose={() => setForfeiting(null)}
-        />
-      )}
-      {starting && (
-        <StartMatchSheet
-          target={starting}
-          onStarted={() => {
-            setStarting(null);
-            setToast("Đã bắt đầu trận");
-            void load();
-          }}
-          onCancel={() => setStarting(null)}
-        />
-      )}
+      </section>
+
       {toast && <AppToast message={toast} onClose={() => setToast("")} />}
     </div>
   );

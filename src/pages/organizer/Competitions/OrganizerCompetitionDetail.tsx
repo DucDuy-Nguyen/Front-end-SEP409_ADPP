@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
-import { Link, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams } from "react-router-dom";
 import { AlertCircle, ChevronLeft, RefreshCw } from "lucide-react";
 import competitionApi from "../../../api/competitionApi";
 import organizerApi from "../../../api/organizerApi";
@@ -12,19 +12,26 @@ import JudgesTab from "./tabs/JudgesTab";
 import BracketTab from "./tabs/BracketTab";
 import MatchScheduleList from "../../../components/competition/bracket/MatchScheduleList";
 import SessionsBoard from "../Sessions/SessionsBoard";
+import { COMPETITIONS_PATH, COMPETITION_TABS, competitionPath, isCompetitionTab, type CompetitionTab } from "../shared/organizerNav";
 
-type TabId = "overview" | "registrations" | "judges" | "bracket" | "schedule" | "sessions";
+type TabId = CompetitionTab;
 
-/** /organizer/competitions/:id. Management tabs are for the owner only. */
+/**
+ * /organizer/competitions/:id[/:tab]: one competition as a workspace. The tab is in the URL, so coming back from a
+ * match (grading, watching) or reloading lands on the same tab. Management tabs are for the owner only.
+ */
 const OrganizerCompetitionDetail: React.FC = () => {
-  const { id = "" } = useParams<{ id: string }>();
+  const { id = "", tab: tabParam } = useParams<{ id: string; tab?: string }>();
+  const navigate = useNavigate();
   const { user } = useAuth();
   const [competition, setCompetition] = useState<CompetitionDetail | null>(null);
   const [myRole, setMyRole] = useState<OrganizerRole | null>(null);
   const [judges, setJudges] = useState<CompetitionJudge[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
-  const [tab, setTab] = useState<TabId>("overview");
+  const tab: TabId = isCompetitionTab(tabParam) ? tabParam : "overview";
+  // Switching tabs replaces the entry: "back" leaves the competition instead of walking through its tabs
+  const setTab = (t: TabId) => navigate(competitionPath(id, t), { replace: true });
 
   const loadJudges = useCallback(async () => {
     try {
@@ -71,19 +78,20 @@ const OrganizerCompetitionDetail: React.FC = () => {
   const role: OrganizerRole | null = myRole ?? (competition && userId != null && competition.createdBy === userId ? "Owner" : null);
   const isOwner = role === "Owner";
 
+  // Registrations and judges: owner only; the live sessions board: owner or judge
   const tabs = useMemo(
     () =>
-      [
-        { id: "overview" as const, label: "Tổng quan", show: true },
-        { id: "registrations" as const, label: "Người đăng ký", show: isOwner },
-        { id: "judges" as const, label: "Giám khảo", show: isOwner },
-        { id: "bracket" as const, label: "Bracket", show: true },
-        { id: "schedule" as const, label: "Lịch thi đấu", show: true },
-        // Owner or judge: the live sessions board
-        { id: "sessions" as const, label: "Phiên thi đấu", show: role != null },
-      ].filter((t) => t.show),
+      COMPETITION_TABS.filter((t) =>
+        t.id === "registrations" || t.id === "judges" ? isOwner : t.id === "sessions" ? role != null : true
+      ),
     [isOwner, role]
   );
+
+  // A tab this person may not see (e.g. a judge on …/registrations): the URL goes back to the overview
+  const tabHidden = !loading && Boolean(competition) && !tabs.some((t) => t.id === tab);
+  useEffect(() => {
+    if (tabHidden) navigate(competitionPath(id, "overview"), { replace: true });
+  }, [tabHidden, id, navigate]);
 
   const onTabKeyDown = (event: React.KeyboardEvent<HTMLButtonElement>, index: number) => {
     let next = -1;
@@ -108,8 +116,8 @@ const OrganizerCompetitionDetail: React.FC = () => {
   if (!competition) {
     return (
       <div className="mx-auto max-w-6xl space-y-(--s-4) pt-(--s-6)">
-        <Link to="/organizer" className="inline-flex items-center gap-1 text-(length:--text-callout) text-accent hover:underline">
-          <ChevronLeft size={16} aria-hidden="true" /> Ban tổ chức
+        <Link to={COMPETITIONS_PATH} className="inline-flex items-center gap-1 text-(length:--text-callout) text-accent hover:underline">
+          <ChevronLeft size={16} aria-hidden="true" /> Quản lý giải đấu
         </Link>
         <div role="alert" className="flex items-center gap-(--s-2) rounded-ap-md bg-ap-danger/10 p-(--s-3) text-(length:--text-callout)">
           <AlertCircle size={16} className="shrink-0 text-ap-danger" aria-hidden="true" />
@@ -124,8 +132,8 @@ const OrganizerCompetitionDetail: React.FC = () => {
   return (
     <div className="mx-auto max-w-6xl space-y-(--s-6) pb-(--s-8)">
       <section className="space-y-(--s-3) pt-(--s-4)">
-        <Link to="/organizer" className="inline-flex min-h-9 items-center gap-1 text-(length:--text-callout) text-accent hover:underline">
-          <ChevronLeft size={16} aria-hidden="true" /> Ban tổ chức
+        <Link to={COMPETITIONS_PATH} className="inline-flex min-h-9 items-center gap-1 text-(length:--text-callout) text-accent hover:underline">
+          <ChevronLeft size={16} aria-hidden="true" /> Quản lý giải đấu
         </Link>
         <div className="flex flex-wrap items-center gap-(--s-2)">
           {role && <span className={`${badge} ${isOwner ? "bg-accent-soft text-accent" : "bg-canvas-secondary text-label-secondary"}`}>{roleLabel(role)}</span>}
@@ -160,19 +168,7 @@ const OrganizerCompetitionDetail: React.FC = () => {
         {activeTab === "overview" && <OverviewTab competition={competition} isOwner={isOwner} onChanged={loadCompetition} />}
         {activeTab === "registrations" && <RegistrationsTab competition={competition} />}
         {activeTab === "judges" && <JudgesTab competitionId={competition.competitionId} judges={judges} onChanged={loadJudges} />}
-        {activeTab === "sessions" && (
-          <div className="space-y-(--s-3)">
-            <div className="flex justify-end">
-              <Link
-                to={`/organizer/competitions/${competition.competitionId}/sessions`}
-                className="inline-flex min-h-10 items-center rounded-ap-pill px-(--s-3) text-(length:--text-callout) font-medium text-accent hover:bg-accent-soft focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-accent/30"
-              >
-                Mở trang Quản lý phiên ›
-              </Link>
-            </div>
-            <SessionsBoard competitionId={competition.competitionId} embedded />
-          </div>
-        )}
+        {activeTab === "sessions" && <SessionsBoard competitionId={competition.competitionId} embedded />}
         {activeTab === "schedule" && <MatchScheduleList competitionId={competition.competitionId} canSchedule={isOwner} />}
         {activeTab === "bracket" && (
           <BracketTab competition={competition} judges={judges} isOwner={isOwner} isJudge={role === "Judge"} onChanged={loadCompetition} />

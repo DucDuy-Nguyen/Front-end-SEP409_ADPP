@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
 import { Loader2, PlayCircle, X } from "lucide-react";
 import competitionApi from "../../../api/competitionApi";
 import type { BracketMatch, BracketSlot, CompetitionJudge, TournamentMatch } from "../../../types";
@@ -36,6 +36,7 @@ const SideBlock: React.FC<{ slot: BracketSlot; side: "PRO" | "CON"; isTeam: bool
 
 /** GET /api/competitions/{id}/matches/{matchId}, shown as a sheet over the bracket. */
 const BracketMatchSheet: React.FC<Props> = ({ competitionId, match, roundName, isTeam, judges, matchLink, onClose, competitionStatus }) => {
+  const location = useLocation();
   const [detail, setDetail] = useState<TournamentMatch | null>(null);
   const [loading, setLoading] = useState(true);
   const panelRef = useRef<HTMLDivElement>(null);
@@ -121,6 +122,7 @@ const BracketMatchSheet: React.FC<Props> = ({ competitionId, match, roundName, i
         {link && (
           <Link
             to={link}
+            state={{ from: `${location.pathname}${location.search}` }}
             className="inline-flex min-h-11 w-full items-center justify-center gap-(--s-2) rounded-ap-pill bg-accent px-(--s-5) text-(length:--text-callout) font-medium text-accent-contrast transition-[background-color,transform] duration-(--t-fast) ease-ap hover:bg-accent-hover active:scale-[0.97] motion-reduce:active:scale-100 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-accent/40"
           >
             <PlayCircle size={16} aria-hidden="true" /> Xem trận

@@ -19,6 +19,7 @@ import {
   type ScoreCell,
 } from "./reviewLogic";
 import MatchRecordings from "./MatchRecordings";
+import { JUDGING_PATH, useBackLink } from "../shared/organizerNav";
 
 type Mode = "ACCEPT" | "OVERRIDE" | "MANUAL_FINALIZE";
 
@@ -69,6 +70,8 @@ const AiScoreCell: React.FC<{ row?: RoundRubricRow; label: string }> = ({ row, l
 const MatchReview: React.FC = () => {
   const { id = "", mid = "" } = useParams<{ id: string; mid: string }>();
   const navigate = useNavigate();
+  // Back to where grading was opened from (queue, bracket, sessions board); a direct link goes to the queue
+  const back = useBackLink(JUDGING_PATH);
   const [review, setReview] = useState<MatchReviewDossier | null>(null);
   const [transcript, setTranscript] = useState<DebateTranscriptResponse | null>(null);
   const [loading, setLoading] = useState(true);
@@ -160,8 +163,8 @@ const MatchReview: React.FC = () => {
   if (!review) {
     return (
       <div className="mx-auto max-w-6xl space-y-(--s-4) pt-(--s-6)">
-        <Link to="/organizer/judging" className="inline-flex items-center gap-1 text-(length:--text-callout) text-accent hover:underline">
-          <ChevronLeft size={16} aria-hidden="true" /> Hàng chờ chấm
+        <Link to={back.to} className="inline-flex items-center gap-1 text-(length:--text-callout) text-accent hover:underline">
+          <ChevronLeft size={16} aria-hidden="true" /> {back.label}
         </Link>
         <div role="alert" className="flex items-center gap-(--s-2) rounded-ap-md bg-ap-danger/10 p-(--s-3) text-(length:--text-callout)">
           <AlertCircle size={16} className="shrink-0 text-ap-danger" aria-hidden="true" />
@@ -208,7 +211,7 @@ const MatchReview: React.FC = () => {
     setSubmitting(true);
     try {
       await organizerApi.finalizeMatch(id, mid, body);
-      navigate("/organizer/judging", { replace: true, state: { finalizedMatchId: Number(mid) } });
+      navigate(back.to, { replace: true, state: { finalizedMatchId: Number(mid) } });
     } catch (err) {
       setSubmitError(finalizeError(err));
     } finally {
@@ -221,8 +224,8 @@ const MatchReview: React.FC = () => {
   return (
     <div className="mx-auto max-w-7xl space-y-(--s-5) pb-(--s-8)">
       <section className="space-y-(--s-2) pt-(--s-4)">
-        <Link to="/organizer/judging" className="inline-flex min-h-9 items-center gap-1 text-(length:--text-callout) text-accent hover:underline">
-          <ChevronLeft size={16} aria-hidden="true" /> Hàng chờ chấm
+        <Link to={back.to} className="inline-flex min-h-9 items-center gap-1 text-(length:--text-callout) text-accent hover:underline">
+          <ChevronLeft size={16} aria-hidden="true" /> {back.label}
         </Link>
         <div className="flex flex-wrap items-center gap-(--s-3)">
           <h1 className="text-(length:--text-title) font-bold leading-(--leading-tight) tracking-(--tracking-display)">

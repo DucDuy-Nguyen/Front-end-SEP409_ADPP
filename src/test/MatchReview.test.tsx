@@ -127,6 +127,24 @@ describe("match review page", () => {
     expect(await screen.findByText("Hàng chờ")).toBeInTheDocument();
   });
 
+  it("opened from a competition's sessions tab: back and finalize return there", async () => {
+    org.getMatchReview.mockResolvedValue(ok(review()));
+    org.finalizeMatch.mockResolvedValue(ok({}));
+    render(
+      <MemoryRouter initialEntries={[{ pathname: "/organizer/competitions/5/matches/11/review", state: { from: "/organizer/competitions/5/sessions" } }]}>
+        <Routes>
+          <Route path="/organizer/competitions/:id/matches/:mid/review" element={<MatchReview />} />
+          <Route path="/organizer/competitions/:id/sessions" element={<p>Bảng phiên</p>} />
+          <Route path="/organizer/judging" element={<p>Hàng chờ</p>} />
+        </Routes>
+      </MemoryRouter>
+    );
+    const back = await screen.findByRole("link", { name: /Phiên thi đấu/ });
+    expect(back).toHaveAttribute("href", "/organizer/competitions/5/sessions");
+    fireEvent.click(await screen.findByRole("button", { name: "Chốt theo kết quả AI" }));
+    expect(await screen.findByText("Bảng phiên")).toBeInTheDocument();
+  });
+
   it("override: grid prefilled from aiScore, all 30 scores sent, no winner", async () => {
     org.getMatchReview.mockResolvedValue(ok(review()));
     org.finalizeMatch.mockResolvedValue(ok({}));

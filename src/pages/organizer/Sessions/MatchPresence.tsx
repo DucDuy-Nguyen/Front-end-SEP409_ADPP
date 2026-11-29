@@ -1,5 +1,5 @@
 import React from "react";
-import { Check } from "lucide-react";
+import { Check, Trophy } from "lucide-react";
 import type { MatchSession, MatchSessionPlayer, MatchSessionSide } from "../../../types";
 import { Avatar } from "../../../components/competition/bracket/BracketMatchCard";
 import { formatClock } from "../../../utils/competitionTime";
@@ -31,11 +31,34 @@ const PlayerRow: React.FC<{ player: MatchSessionPlayer }> = ({ player }) => (
   </li>
 );
 
-const SideColumn: React.FC<{ label: "PRO" | "CON"; side?: MatchSessionSide | null }> = ({ label, side }) => (
-  <div className="min-w-0 flex-1 rounded-ap-lg bg-canvas-secondary/60 p-(--s-3)">
+/** decided: the match is over; the winner is lit, the other side steps back. */
+const SideColumn: React.FC<{ label: "PRO" | "CON"; side?: MatchSessionSide | null; decided: boolean }> = ({ label, side, decided }) => {
+  const won = decided && Boolean(side?.isWinner);
+  const lost = decided && Boolean(side) && !side?.isWinner;
+  return (
+  <div
+    data-testid={`side-${label}`}
+    data-winner={won || undefined}
+    className={`min-w-0 flex-1 rounded-ap-lg p-(--s-3) transition-[background-color,box-shadow,opacity] duration-(--t-base) ease-ap ${
+      won ? "bg-ap-success/10 shadow-ap-sm ring-2 ring-ap-success/60" : "bg-canvas-secondary/60"
+    } ${lost ? "opacity-60" : ""}`}
+  >
     <div className="flex items-center justify-between gap-(--s-2)">
       <span className={`text-(length:--text-caption) font-semibold tracking-wide ${label === "PRO" ? "text-accent" : "text-ap-danger"}`}>{label}</span>
-      {side?.ready && (
+      {decided ? (
+        <span className="inline-flex items-center gap-(--s-2)">
+          {side?.finalScore != null && (
+            <span className={`text-(length:--text-headline) tabular-nums ${won ? "font-bold" : "font-medium text-label-secondary"}`} data-testid={`score-${label}`}>
+              {Number(side.finalScore).toLocaleString("vi-VN", { maximumFractionDigits: 1 })}
+            </span>
+          )}
+          {won && (
+            <span className="inline-flex items-center gap-1 rounded-full bg-ap-success px-2 py-0.5 text-(length:--text-caption) font-semibold text-white" data-testid="winner-badge">
+              <Trophy size={12} aria-hidden="true" /> Thắng
+            </span>
+          )}
+        </span>
+      ) : side?.ready && (
         <span className="inline-flex items-center gap-1 text-(length:--text-caption) font-medium text-ap-success">
           <Check size={12} strokeWidth={3} aria-hidden="true" /> Sẵn sàng
         </span>
@@ -56,7 +79,8 @@ const SideColumn: React.FC<{ label: "PRO" | "CON"; side?: MatchSessionSide | nul
       <p className="mt-2 text-(length:--text-callout) text-label-secondary">Chưa xác định</p>
     )}
   </div>
-);
+  );
+};
 
 const BANNER_TONE: Record<SessionBanner["tone"], string> = {
   neutral: "bg-canvas-secondary text-label-secondary",
@@ -84,12 +108,16 @@ export const SessionStatusBanner: React.FC<{ banner: SessionBanner; action?: Rea
   </div>
 );
 
-/** PRO | CON columns with every player's presence and "ready". */
-const MatchPresence: React.FC<{ match: Pick<MatchSession, "pro" | "con"> }> = ({ match }) => (
-  <div className="flex flex-col gap-(--s-3) sm:flex-row">
-    <SideColumn label="PRO" side={match.pro} />
-    <SideColumn label="CON" side={match.con} />
-  </div>
-);
+/** PRO | CON columns with every player's presence and "ready"; once Completed, the winner is lit with its score. */
+const MatchPresence: React.FC<{ match: Pick<MatchSession, "pro" | "con"> & Partial<Pick<MatchSession, "status">> }> = ({ match }) => {
+  // Decided: Completed and the server named a winner
+  const decided = match.status === "Completed" && Boolean(match.pro?.isWinner || match.con?.isWinner);
+  return (
+    <div className="flex flex-col gap-(--s-3) sm:flex-row">
+      <SideColumn label="PRO" side={match.pro} decided={decided} />
+      <SideColumn label="CON" side={match.con} decided={decided} />
+    </div>
+  );
+};
 
 export default MatchPresence;

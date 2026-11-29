@@ -49,7 +49,7 @@ const OrganizerCompetitions: React.FC = () => {
         <div className="flex flex-wrap gap-(--s-2)">
           <Link to="/organizer/judging" className={secondaryBtn}>
             <Gavel size={16} aria-hidden="true" />
-            Hàng chờ chấm
+            Chấm điểm
           </Link>
           {canCreate && (
             <button type="button" onClick={() => setCreateOpen(true)} className={primaryBtn}>

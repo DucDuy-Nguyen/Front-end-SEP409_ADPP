@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { parseApiDate } from "../../../utils/formatDate";
+import { COMPETITIONS_PATH, competitionPath, useBackLink } from "../shared/organizerNav";
 import { Link, useParams } from "react-router-dom";
 import { AlertCircle, ChevronLeft, Eye, Mic, Play, RefreshCw } from "lucide-react";
 import debateApi from "../../../api/debateApi";
@@ -172,7 +173,9 @@ const MatchWatch: React.FC = () => {
       .join(", ");
   const proName = context?.proName || match?.pro?.displayName || namesOf("PRO") || "PRO";
   const conName = context?.conName || match?.con?.displayName || namesOf("CON") || "CON";
-  const backTo = context ? `/organizer/competitions/${context.competitionId}/sessions` : "/organizer/sessions";
+  // Back to where the room was opened from; a direct link goes to the competition's sessions tab
+  const back = useBackLink(context ? competitionPath(context.competitionId, "sessions") : COMPETITIONS_PATH);
+  const backTo = back.to;
 
   const turn = session?.currentTurn;
   const turnSide = sideOf(turn?.side ?? session?.currentTurnSide);
@@ -247,7 +250,7 @@ const MatchWatch: React.FC = () => {
         <div className="flex min-w-0 items-center gap-(--s-3)">
           <Link
             to={backTo}
-            aria-label="Quay lại Quản lý phiên"
+            aria-label={`Quay lại ${back.label}`}
             className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-accent transition-colors duration-(--t-fast) hover:bg-accent-soft focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-accent/30"
           >
             <ChevronLeft size={20} aria-hidden="true" />
