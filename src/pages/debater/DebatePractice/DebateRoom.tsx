@@ -23,7 +23,9 @@ import { useCredit } from "../../../hooks/useCredit";
 import DebateHeader from "../../../components/debate/DebateHeader";
 import DebateChat from "../../../components/debate/DebateChat";
 import DebateComposer from "../../../components/debate/DebateComposer";
+import TeamTurnBoard from "../../../components/debate/room/TeamTurnBoard";
 import AiCameraPanel from "../../../components/debate/room/AiCameraPanel";
+import P2pCameraPanel, { type P2pPeerInfo } from "../../../components/debate/room/P2pCameraPanel";
 import DebateSidebar from "../../../components/debate/DebateSidebar";
 import { CoachingAdvice } from "../../../components/debate/AICoachingPanel";
 import LeaveDebateConfirmModal from "../../../components/debate/LeaveDebateConfirmModal";
@@ -60,6 +62,7 @@ import DebateNotesPanel from "../../../components/debate/room/DebateNotesPanel";
 import TaskGuidePanel from "../../../components/debate/room/TaskGuidePanel";
 import { useDebateNotes } from "../../../hooks/useDebateNotes";
 import { useTeamCall } from "./useTeamCall";
+import { useP2pVideoCall } from "./useP2pVideoCall";
 import {
   DEFAULT_TOTAL_ROUNDS,
   hasShownRoundBanner,
@@ -401,6 +404,8 @@ const DebateRoom: React.FC = () => {
     handleSignal: (e: TeamCallSignalEvent) => void;
     handleEnded: (e: TeamCallEndedEvent) => void;
   }>({ handleSignal: () => { }, handleEnded: () => { } });
+  // P2P live dual-camera WebRTC signaling handler ref
+  const p2pVideoSignalRef = useRef<(e: TeamCallSignalEvent) => void>(() => { });
   // While the call carries voice, the live transcript and the speaking status are not sent to the room
   const teamCallBusyRef = useRef(false);
   const readProgressFrameRef = useRef<number | null>(null);
@@ -1621,6 +1626,83 @@ const DebateRoom: React.FC = () => {
     sendSignal: (type, payload) => debateHubService.sendTeamCallSignal(type, payload),
   });
   teamCallHandlersRef.current = { handleSignal: teamCall.handleSignal, handleEnded: teamCall.handleEnded };
+
+  // Live WebRTC video + audio between human participants in P2P (1v1 & 2v2) rooms
+  const p2pPeers = useMemo<P2pPeerInfo[]>(() => {
+    if (!isP2pOr2v2 || !sessionDetails?.participants) return [];
+    const myNumId = typeof currentUserId === "number" ? currentUserId : Number(currentUserId);
+    return sessionDetails.participants
+      .filter((p) => !p.isAI && p.userId != null && Number(p.userId) !== myNumId)
+      .map((p) => {
+        const isProSide = p.side === 1 || String(p.side) === "PRO";
+        const isOpponent = mySide != null ? p.side !== mySide : true;
+        return {
+          userId: Number(p.userId),
+          name: p.speakerName || "Đối thủ",
+          sideLabel: isProSide ? "Ủng hộ (PRO)" : "Phản đối (CON)",
+          isOpponent,
+        };
+      });
+  }, [isP2pOr2v2, sessionDetails?.participants, currentUserId, mySide]);
+
+  const p2pPeerUserIds = useMemo(() => p2pPeers.map((p) => p.userId), [p2pPeers]);
+  const myNumericUserId = currentUserId != null && Number.isFinite(Number(currentUserId)) ? Number(currentUserId) : null;
+  // Auto-mute outbound WebRTC mic whenever it is NOT my turn or another player is speaking
+  const isP2pMicMutedByTurn =
+    isP2pOr2v2 &&
+    (!isMyP2pTurn || (remoteSpeakingUser !== null && !isSameUserId(remoteSpeakingUser.userId, currentUserId)));
+  // P2P mutual preparation ready state (when all human debaters click ready, Backend starts the round immediately)
+  const [prepReadyUserIds, setPrepReadyUserIds] = useState<number[]>([]);
+  const [isMarkingPrepReady, setIsMarkingPrepReady] = useState(false);
+
+  useEffect(() => {
+    if (!isPreparing) {
+      setPrepReadyUserIds([]);
+      setIsMarkingPrepReady(false);
+    }
+  }, [isPreparing, currentRound]);
+
+  const handleMarkPreparationReady = useCallback(async () => {
+    if (!isBackendSession || !isP2pOr2v2 || !isPreparing || isMarkingPrepReady) return;
+    setIsMarkingPrepReady(true);
+    try {
+      const res = await debateHubService.markPreparationReady();
+      if (res?.ok && myNumericUserId !== null) {
+        setPrepReadyUserIds((prev) => (prev.includes(myNumericUserId) ? prev : [...prev, myNumericUserId]));
+      }
+      if (res?.allReady) {
+        await loadBackendSession(numSessionId);
+      }
+    } finally {
+      setIsMarkingPrepReady(false);
+    }
+  }, [isBackendSession, isP2pOr2v2, isPreparing, isMarkingPrepReady, myNumericUserId, loadBackendSession, numSessionId]);
+
+  const p2pVideoCall = useP2pVideoCall({
+    enabled:
+      isP2pOr2v2 &&
+      !isWaitingInLobby &&
+      !isPreparing &&
+      !EffectiveDebateCompleted &&
+      !isTerminalBackendStatus &&
+      userRoleInRoom === "Debater" &&
+      myNumericUserId !== null,
+    // Keep local camera continuously ON throughout the entire P2P match (in 2v2, defer during private teammate call)
+    keepLocalCameraOn:
+      isP2pOr2v2 &&
+      !isWaitingInLobby &&
+      !(isPreparing && Boolean(callTeammate)) &&
+      !EffectiveDebateCompleted &&
+      !isTerminalBackendStatus &&
+      userRoleInRoom === "Debater" &&
+      myNumericUserId !== null,
+    sessionId: numSessionId,
+    myUserId: myNumericUserId,
+    peerUserIds: p2pPeerUserIds,
+    // Auto-mute during 2v2 preparation teammate call OR whenever it's opponent's turn/speaking
+    autoMuteAudio: teamCall.isActive || isP2pMicMutedByTurn,
+  });
+  p2pVideoSignalRef.current = p2pVideoCall.handleSignal;
   teamCallBusyRef.current = teamCall.isBusy;
   // When the call ends, tell the room the real speaking state again (it was not sent while the call was on)
   useEffect(() => {
@@ -2088,6 +2170,11 @@ const DebateRoom: React.FC = () => {
     },
     onTeamCallSignal: (data) => teamCallHandlersRef.current.handleSignal(data),
     onTeamCallEnded: (data) => teamCallHandlersRef.current.handleEnded(data),
+    onRoomVideoSignal: (data) => p2pVideoSignalRef.current(data),
+    onPreparationReadyUpdated: (data) => {
+      if (data.sessionId !== numSessionId) return;
+      setPrepReadyUserIds(Array.isArray(data.readyUserIds) ? data.readyUserIds : []);
+    },
     onSessionStarted: () => {
       loadBackendSession(numSessionId);
       setRoomFeedback({
@@ -2137,6 +2224,8 @@ const DebateRoom: React.FC = () => {
       onArgumentSubmitted: (d) => hubCallbacksRef.current.onArgumentSubmitted?.(d),
       onTeamCallSignal: (d) => hubCallbacksRef.current.onTeamCallSignal?.(d),
       onTeamCallEnded: (d) => hubCallbacksRef.current.onTeamCallEnded?.(d),
+      onRoomVideoSignal: (d) => hubCallbacksRef.current.onRoomVideoSignal?.(d),
+      onPreparationReadyUpdated: (d) => hubCallbacksRef.current.onPreparationReadyUpdated?.(d),
       onSessionStarted: (d) => hubCallbacksRef.current.onSessionStarted?.(d),
       onRoundStarted: (d) => hubCallbacksRef.current.onRoundStarted?.(d),
       onSessionStatusChanged: (d) => hubCallbacksRef.current.onSessionStatusChanged?.(d),
@@ -3789,7 +3878,7 @@ const DebateRoom: React.FC = () => {
     (finishEvaluationFailed ? FINISH_EVALUATION_ERROR : null);
 
   return (
-    <div className={`${!isP2pOr2v2 ? "w-full" : "max-w-6xl mx-auto"} flex flex-col h-[calc(100vh-5.5rem)] min-h-[580px] bg-white dark:bg-[#080F1B] rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-2xs overflow-hidden`}>
+    <div className="w-full flex flex-col h-[calc(100vh-5.5rem)] min-h-[580px] bg-white dark:bg-[#080F1B] rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-2xs overflow-hidden">
       {/* 1. COMPACT STICKY HEADER */}
       <DebateHeader
         motionText={motionText}
@@ -3831,6 +3920,17 @@ const DebateRoom: React.FC = () => {
           canSkipPreparation={Boolean(sessionDetails?.canSkipPreparation) && userRoleInRoom === "Debater"}
           isSkippingPreparation={isSkippingPreparation}
           onSkipPreparation={() => void handleSkipPreparation()}
+          p2pPreparationReady={
+            isP2pOr2v2 && userRoleInRoom === "Debater" && myNumericUserId !== null
+              ? {
+                  isReady: prepReadyUserIds.includes(myNumericUserId),
+                  isSubmitting: isMarkingPrepReady,
+                  readyCount: prepReadyUserIds.length,
+                  totalCount: Math.max(2, p2pPeers.length + 1),
+                  onReady: () => void handleMarkPreparationReady(),
+                }
+              : undefined
+          }
           readingPartName={
             !isP2pOr2v2 && isAiReadingAloud ? (readingStage ? STAGE_NAMES[readingStage] : "AI đọc") : null
           }
@@ -4241,7 +4341,7 @@ const DebateRoom: React.FC = () => {
       ) : (
         /* ── MAIN CONVERSATION + LEFT CAMERA SPLIT (AI) + COLLAPSIBLE AI ASSISTANCE PANEL ── */
         <div className="flex-1 flex flex-col lg:flex-row min-h-0 relative overflow-hidden">
-          {!isP2pOr2v2 && (
+          {!isP2pOr2v2 ? (
             <AiCameraPanel
               isRecording={isRecording}
               isAnalyzingMultimodal={isAnalyzingMultimodal}
@@ -4259,10 +4359,49 @@ const DebateRoom: React.FC = () => {
               overlayCanvasRef={overlayCanvasRef}
               onToggleRecording={handleToggleRecording}
             />
+          ) : (
+            <P2pCameraPanel
+              myName={user?.fullName || "Bạn"}
+              mySideLabel={debaterSide === "pro" ? "Ủng hộ (PRO)" : "Phản đối (CON)"}
+              peers={p2pPeers}
+              localStream={p2pVideoCall.localStream}
+              remoteStreams={p2pVideoCall.remoteStreams}
+              peerStates={p2pVideoCall.peerStates}
+              cameraEnabled={p2pVideoCall.cameraEnabled}
+              micEnabled={p2pVideoCall.micEnabled}
+              isMicLockedByTurn={isP2pMicMutedByTurn}
+              cameraError={p2pVideoCall.cameraError}
+              isRecording={isRecording}
+              isAnalyzingMultimodal={isAnalyzingMultimodal}
+              hasActiveCamera={hasActiveCamera}
+              remoteSpeakingUserId={remoteSpeakingUser?.userId ?? null}
+              liveFrameAnalysis={liveFrameAnalysis}
+              liveInterimTranscript={liveInterimTranscript}
+              liveSttStatus={liveSttStatus}
+              micLevel={micLevel}
+              micLabel={micLabel}
+              videoPreviewRef={videoPreviewRef}
+              overlayCanvasRef={overlayCanvasRef}
+              onToggleCamera={p2pVideoCall.toggleCamera}
+              onToggleMic={p2pVideoCall.toggleMic}
+              onRetryPeer={p2pVideoCall.retryPeer}
+            />
           )}
 
           {/* Primary Chat Column */}
           <div className="flex-1 flex flex-col min-w-0 min-h-0">
+            {is2v2 && !EffectiveDebateCompleted && (
+              <TeamTurnBoard
+                currentRound={currentRound}
+                currentTurnSide={sessionDetails?.currentTurnSide}
+                proParticipants={proParticipants}
+                conParticipants={conParticipants}
+                messages={messages}
+                currentUserId={currentUserId}
+                remoteSpeakingUser={remoteSpeakingUser}
+                isCurrentUserRecording={isRecording}
+              />
+            )}
             {(remoteSpeakingUser || remoteLiveTranscript) && (
               <div className="mx-4 mt-2 px-3.5 py-2 rounded-xl bg-purple-50 dark:bg-purple-950/30 border border-purple-200 dark:border-purple-800 space-y-1 text-xs text-purple-700 dark:text-purple-300">
                 <div className="flex items-center justify-between">
@@ -4480,7 +4619,7 @@ const DebateRoom: React.FC = () => {
               activeSidebarTab={isSidebarOpen ? sidebarTab : null}
               hasNewEvaluation={hasNewEvaluation}
               latestScore={evaluationResult?.overall_score ?? null}
-              hideRecordingBanner={!isP2pOr2v2}
+              hideRecordingBanner={true}
               onArgumentChange={setArgumentText}
               onSend={handleSendArgument}
               onPassTurn={handlePassTurn}

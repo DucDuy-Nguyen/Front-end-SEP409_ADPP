@@ -95,6 +95,22 @@ export interface TeamCallSignalResult {
   code: string | null;
 }
 
+export interface PreparationReadyEvent {
+  sessionId: number;
+  roundNumber: number;
+  readyUserIds: number[];
+  readyCount: number;
+  totalCount: number;
+}
+
+export interface PreparationReadyResult {
+  ok: boolean;
+  readyCount?: number;
+  totalCount?: number;
+  allReady?: boolean;
+  code?: string | null;
+}
+
 export type { RoundStartedEvent } from "../types/debate.types";
 
 export interface DebateHubCallbacks {
@@ -108,6 +124,8 @@ export interface DebateHubCallbacks {
   onSessionStatusChanged?: (data: SessionStatusEvent) => void;
   onTeamCallSignal?: (data: TeamCallSignalEvent) => void;
   onTeamCallEnded?: (data: TeamCallEndedEvent) => void;
+  onRoomVideoSignal?: (data: TeamCallSignalEvent) => void;
+  onPreparationReadyUpdated?: (data: PreparationReadyEvent) => void;
   onReconnecting?: () => void;
   onReconnected?: () => void;
 }
@@ -244,6 +262,47 @@ export class DebateHubService {
     }
   }
 
+  /** Sends a WebRTC signal for live P2P room video/audio to a specific participant in the room. */
+  public async sendRoomVideoSignal(
+    targetUserId: number,
+    type: TeamCallSignalType,
+    payload: string
+  ): Promise<TeamCallSignalResult> {
+    if (!this.connection || this.connection.state !== signalR.HubConnectionState.Connected || !this.currentSessionId) {
+      return { ok: false, code: "SEND_FAILED" };
+    }
+    try {
+      const result = await this.connection.invoke<TeamCallSignalResult | undefined>(
+        "RoomVideoSignal",
+        this.currentSessionId,
+        targetUserId,
+        type,
+        payload
+      );
+      return result ?? { ok: true, code: null };
+    } catch (err) {
+      console.warn("Failed to send a room video signal via SignalR", err);
+      return { ok: false, code: "SEND_FAILED" };
+    }
+  }
+
+  /** Marks this debater as ready during P2P preparation; when all human debaters are ready, the round starts immediately. */
+  public async markPreparationReady(): Promise<PreparationReadyResult> {
+    if (!this.connection || this.connection.state !== signalR.HubConnectionState.Connected || !this.currentSessionId) {
+      return { ok: false, code: "SEND_FAILED" };
+    }
+    try {
+      const result = await this.connection.invoke<PreparationReadyResult | undefined>(
+        "MarkPreparationReady",
+        this.currentSessionId
+      );
+      return result ?? { ok: true };
+    } catch (err) {
+      console.warn("Failed to mark preparation ready via SignalR", err);
+      return { ok: false, code: "SEND_FAILED" };
+    }
+  }
+
   public async sendLiveTranscript(
     text: string,
     isFinal: boolean,
@@ -358,6 +417,14 @@ export class DebateHubService {
 
     conn.on("TeamCallEnded", (data: TeamCallEndedEvent) => {
       this.callbacks.onTeamCallEnded?.(data);
+    });
+
+    conn.on("RoomVideoSignal", (data: TeamCallSignalEvent) => {
+      this.callbacks.onRoomVideoSignal?.(data);
+    });
+
+    conn.on("PreparationReadyUpdated", (data: PreparationReadyEvent) => {
+      this.callbacks.onPreparationReadyUpdated?.(data);
     });
 
     const onBalanceUpdate = (data: unknown) => {
