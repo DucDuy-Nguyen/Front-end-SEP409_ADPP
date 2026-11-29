@@ -1,0 +1,401 @@
+import React, { useEffect, useRef } from "react";
+import { Loader2, Mic, MicOff, RefreshCw, User, Video, VideoOff } from "lucide-react";
+import type { FrameAnalysisResult } from "../../../types";
+import type { P2pVideoCallState } from "../../../services/p2pVideoCall";
+import { emotionLabelVi } from "../../../utils/emotionLabels";
+
+export interface P2pPeerInfo {
+  userId: number;
+  name: string;
+  sideLabel: "Ủng hộ (PRO)" | "Phản đối (CON)";
+  isOpponent: boolean;
+}
+
+export interface P2pCameraPanelProps {
+  myName: string;
+  mySideLabel: "Ủng hộ (PRO)" | "Phản đối (CON)";
+  peers: P2pPeerInfo[];
+  localStream: MediaStream | null;
+  remoteStreams: Record<number, MediaStream>;
+  peerStates: Record<number, P2pVideoCallState>;
+  cameraEnabled: boolean;
+  micEnabled: boolean;
+  isMicLockedByTurn?: boolean;
+  cameraError: string | null;
+  isRecording: boolean;
+  isAnalyzingMultimodal: boolean;
+  hasActiveCamera: boolean;
+  remoteSpeakingUserId: number | null;
+  liveFrameAnalysis: FrameAnalysisResult | null;
+  liveInterimTranscript: string;
+  liveSttStatus: "idle" | "connecting" | "connected" | "closed" | "error";
+  micLevel: number;
+  micLabel: string;
+  videoPreviewRef: React.RefObject<HTMLVideoElement | null>;
+  overlayCanvasRef: React.RefObject<HTMLCanvasElement | null>;
+  onToggleCamera: () => void;
+  onToggleMic: () => void;
+  onRetryPeer: (userId: number) => void;
+}
+
+const RemoteVideoTile: React.FC<{
+  peer: P2pPeerInfo;
+  stream: MediaStream | undefined;
+  state: P2pVideoCallState | undefined;
+  isSpeaking: boolean;
+  onRetry: () => void;
+}> = ({ peer, stream, state, isSpeaking, onRetry }) => {
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+
+  useEffect(() => {
+    const el = videoRef.current;
+    if (!el) return;
+    if (el.srcObject !== (stream ?? null)) {
+      el.srcObject = stream ?? null;
+    }
+    if (stream) {
+      const p = el.play?.();
+      if (p && typeof p.catch === "function") void p.catch(() => {});
+    }
+  }, [stream]);
+
+  const hasVideoTrack = Boolean(stream && stream.getVideoTracks().some((t) => t.readyState === "live"));
+
+  return (
+    <div
+      data-testid={`p2p-remote-camera-${peer.userId}`}
+      className={`relative w-full h-full min-h-0 rounded-2xl overflow-hidden bg-slate-950 border transition-all flex items-center justify-center ${
+        isSpeaking
+          ? "border-[#0B5ED7] ring-2 ring-[#0B5ED7]/40 shadow-md"
+          : "border-slate-800"
+      }`}
+    >
+      <video
+        ref={videoRef}
+        autoPlay
+        playsInline
+        className={`w-full h-full object-cover ${hasVideoTrack ? "block" : "hidden"}`}
+      />
+
+      {!hasVideoTrack && (
+        <div className="flex flex-col items-center justify-center gap-2 p-4 text-center">
+          <div className="w-12 h-12 rounded-full bg-slate-800 border border-slate-700 text-slate-300 flex items-center justify-center">
+            <User size={22} />
+          </div>
+          <p className="text-xs font-bold text-slate-200 truncate max-w-[200px]">{peer.name}</p>
+          {state === "failed" ? (
+            <button
+              type="button"
+              onClick={onRetry}
+              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-[11px] font-semibold text-slate-200 cursor-pointer"
+            >
+              <RefreshCw size={11} />
+              <span>Kết nối lại</span>
+            </button>
+          ) : (
+            <p className="text-[11px] text-slate-400">
+              {state === "connected" ? "Đang tắt camera" : "Đang kết nối camera đối thủ..."}
+            </p>
+          )}
+        </div>
+      )}
+
+      {/* Top-left participant & side badge */}
+      <div className="absolute top-2.5 left-2.5 flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-slate-900/80 backdrop-blur-xs text-[11px] font-semibold text-white border border-white/10 max-w-[75%]">
+        <span
+          className={`w-2 h-2 rounded-full shrink-0 ${
+            isSpeaking
+              ? "bg-emerald-400 animate-ping"
+              : state === "connected"
+              ? "bg-emerald-400"
+              : "bg-amber-400 animate-pulse"
+          }`}
+        />
+        <span className="truncate">{peer.name}</span>
+        <span className="text-[10px] text-slate-300 shrink-0">· {peer.sideLabel}</span>
+      </div>
+
+      {isSpeaking && (
+        <div className="absolute top-2.5 right-2.5 px-2 py-0.5 rounded-full bg-[#0B5ED7] text-[10px] font-bold text-white uppercase tracking-wide">
+          Đang nói
+        </div>
+      )}
+    </div>
+  );
+};
+
+/**
+ * Left-hand dual live camera panel for P2P (1v1 & 2v2) debates:
+ * - Top: live WebRTC remote camera(s) of the opponent(s) / other players
+ * - Bottom: live local camera + DeepFace YuNet emotion overlay during recording + quick cam/mic controls
+ */
+const P2pCameraPanel: React.FC<P2pCameraPanelProps> = ({
+  myName,
+  mySideLabel,
+  peers,
+  localStream,
+  remoteStreams,
+  peerStates,
+  cameraEnabled,
+  micEnabled,
+  isMicLockedByTurn = false,
+  cameraError,
+  isRecording,
+  isAnalyzingMultimodal,
+  hasActiveCamera,
+  remoteSpeakingUserId,
+  liveFrameAnalysis,
+  liveInterimTranscript,
+  liveSttStatus,
+  micLevel,
+  micLabel,
+  videoPreviewRef,
+  overlayCanvasRef,
+  onToggleCamera,
+  onToggleMic,
+  onRetryPeer,
+}) => {
+  const localMirrorRef = useRef<HTMLVideoElement | null>(null);
+
+  useEffect(() => {
+    const el = localMirrorRef.current;
+    if (!el) return;
+    if (el.srcObject !== (localStream ?? null)) {
+      el.srcObject = localStream ?? null;
+    }
+    if (localStream) {
+      const p = el.play?.();
+      if (p && typeof p.catch === "function") void p.catch(() => {});
+    }
+  }, [localStream]);
+
+  const showRecordingVideo = isRecording && hasActiveCamera;
+  const hasLiveLocalStream = Boolean(
+    localStream && cameraEnabled && localStream.getVideoTracks().some((t) => t.readyState === "live" && t.enabled)
+  );
+  const showLocalMirror = !showRecordingVideo && hasLiveLocalStream;
+  const effectiveMicOn = micEnabled && !isMicLockedByTurn;
+
+  return (
+    <aside
+      data-testid="p2p-camera-panel"
+      className="w-full lg:w-[44%] lg:max-w-[520px] lg:min-w-[320px] shrink-0 border-b lg:border-b-0 lg:border-r border-slate-200/80 dark:border-slate-800 bg-slate-50/80 dark:bg-[#0A1322] p-3 sm:p-3.5 flex flex-col gap-2.5 lg:h-full lg:overflow-hidden"
+    >
+      {/* Header */}
+      <div className="flex items-center justify-between gap-2 shrink-0">
+        <div className="flex items-center gap-2">
+          <div className="w-7 h-7 rounded-lg bg-blue-500/10 text-[#0B5ED7] dark:text-[#60A5FA] flex items-center justify-center">
+            <Video size={15} />
+          </div>
+          <div>
+            <h2 className="text-xs sm:text-sm font-bold text-slate-800 dark:text-[#F8FAFC] leading-tight">
+              Camera Trực Tiếp 2 Bên
+            </h2>
+            <p className="text-[11px] text-slate-500 dark:text-slate-400">
+              {isMicLockedByTurn ? "Đang tắt mic (lượt đối thủ)" : "Kết nối WebRTC thời gian thực"}
+            </p>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-1.5">
+          <button
+            type="button"
+            onClick={onToggleCamera}
+            aria-label={cameraEnabled ? "Tắt camera" : "Bật camera"}
+            title={cameraEnabled ? "Tắt camera" : "Bật camera"}
+            className={`p-1.5 rounded-lg border text-xs transition-colors cursor-pointer ${
+              cameraEnabled
+                ? "bg-white dark:bg-[#111E33] border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100"
+                : "bg-rose-50 dark:bg-rose-950/40 border-rose-300 dark:border-rose-800 text-rose-600"
+            }`}
+          >
+            {cameraEnabled ? <Video size={14} /> : <VideoOff size={14} />}
+          </button>
+          <button
+            type="button"
+            onClick={onToggleMic}
+            disabled={isMicLockedByTurn}
+            aria-label={
+              isMicLockedByTurn
+                ? "Micro tự động tắt khi đến lượt đối thủ"
+                : effectiveMicOn
+                ? "Tắt micro gọi trực tiếp"
+                : "Bật micro gọi trực tiếp"
+            }
+            title={
+              isMicLockedByTurn
+                ? "Micro tự động tắt khi đối thủ đang nói / đến lượt đối thủ"
+                : effectiveMicOn
+                ? "Tắt tiếng gửi sang đối thủ"
+                : "Bật tiếng gửi sang đối thủ"
+            }
+            className={`p-1.5 rounded-lg border text-xs transition-colors ${
+              isMicLockedByTurn
+                ? "bg-slate-200/80 dark:bg-slate-800 border-slate-300 dark:border-slate-700 text-slate-400 cursor-not-allowed"
+                : effectiveMicOn
+                ? "bg-white dark:bg-[#111E33] border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 cursor-pointer"
+                : "bg-rose-50 dark:bg-rose-950/40 border-rose-300 dark:border-rose-800 text-rose-600 cursor-pointer"
+            }`}
+          >
+            {effectiveMicOn ? <Mic size={14} /> : <MicOff size={14} />}
+          </button>
+        </div>
+      </div>
+
+      {/* EQUAL 50/50 SPLIT: Top = Opponent(s), Bottom = You */}
+      <div className="flex-1 min-h-[380px] lg:min-h-0 grid grid-rows-2 gap-2.5">
+        {/* TOP HALF (50%): Opponent / Other Human Participants */}
+        <div
+          className={`min-h-0 h-full ${
+            peers.length > 1 ? "grid grid-cols-2 gap-2" : "flex"
+          }`}
+        >
+          {peers.length === 0 ? (
+            <div className="w-full h-full min-h-0 rounded-2xl bg-slate-950 border border-slate-800 flex flex-col items-center justify-center gap-2 p-4 text-center">
+              <User size={24} className="text-slate-500" />
+              <p className="text-xs font-semibold text-slate-300">Đang chờ đối thủ vào phòng...</p>
+            </div>
+          ) : (
+            peers.map((peer) => (
+              <RemoteVideoTile
+                key={peer.userId}
+                peer={peer}
+                stream={remoteStreams[peer.userId]}
+                state={peerStates[peer.userId]}
+                isSpeaking={remoteSpeakingUserId === peer.userId}
+                onRetry={() => onRetryPeer(peer.userId)}
+              />
+            ))
+          )}
+        </div>
+
+        {/* BOTTOM HALF (50%): My Camera (Local Stream + Recording YuNet Overlay) */}
+        <div
+          data-testid="p2p-local-camera"
+          className={`relative w-full h-full min-h-0 rounded-2xl overflow-hidden bg-slate-950 border transition-all flex items-center justify-center ${
+            isRecording
+              ? "border-rose-500/80 ring-2 ring-rose-500/30"
+              : "border-slate-800"
+          }`}
+        >
+        {/* Recording video + YuNet bounding-box canvas (always mounted so refs stay valid) */}
+        <video
+          ref={videoPreviewRef}
+          autoPlay
+          playsInline
+          muted
+          className={`w-full h-full object-cover ${showRecordingVideo ? "block" : "hidden"}`}
+        />
+        <canvas
+          ref={overlayCanvasRef}
+          width={320}
+          height={240}
+          className={`absolute inset-0 w-full h-full pointer-events-none ${showRecordingVideo ? "block" : "hidden"}`}
+        />
+
+        {/* Continuous local P2P video preview when not recording */}
+        <video
+          ref={localMirrorRef}
+          autoPlay
+          playsInline
+          muted
+          className={`w-full h-full object-cover ${showLocalMirror ? "block" : "hidden"}`}
+        />
+
+        {/* Placeholder when camera is off or unavailable */}
+        {!showRecordingVideo && !showLocalMirror && !isAnalyzingMultimodal && (
+          <div className="flex flex-col items-center justify-center gap-2 p-4 text-center">
+            <div className="w-12 h-12 rounded-full bg-slate-800 border border-slate-700 text-slate-400 flex items-center justify-center">
+              {cameraEnabled ? <Video size={20} /> : <VideoOff size={20} />}
+            </div>
+            <p className="text-xs font-semibold text-slate-200">
+              {!cameraEnabled ? "Bạn đã tắt camera" : cameraError || "Đang bật camera của bạn..."}
+            </p>
+          </div>
+        )}
+
+        {isAnalyzingMultimodal && (
+          <div className="absolute inset-0 bg-slate-950/75 backdrop-blur-xs flex flex-col items-center justify-center gap-2 p-4 text-center">
+            <Loader2 size={24} className="animate-spin text-blue-400" />
+            <p className="text-xs font-bold text-white">Đang phân tích giọng nói &amp; biểu cảm...</p>
+          </div>
+        )}
+
+        {/* Top-left my label */}
+        <div className="absolute top-2.5 left-2.5 flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-slate-900/80 backdrop-blur-xs text-[11px] font-semibold text-white border border-white/10 max-w-[65%]">
+          {isRecording && <span className="w-2 h-2 rounded-full bg-rose-500 animate-pulse shrink-0" />}
+          <span className="truncate">{myName} (Bạn)</span>
+          <span className="text-[10px] text-slate-300 shrink-0">· {mySideLabel}</span>
+        </div>
+
+        {/* Top-right auto-mute badge when it's opponent's turn */}
+        {!effectiveMicOn && (
+          <div className="absolute top-2.5 right-2.5 inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-slate-900/85 border border-rose-400/40 text-[10px] font-semibold text-rose-300">
+            <MicOff size={10} />
+            <span>{isMicLockedByTurn ? "Tắt mic (lượt đối thủ)" : "Mic tắt"}</span>
+          </div>
+        )}
+
+        {/* Bottom emotion / face-detection overlay while recording */}
+        {showRecordingVideo && (
+          liveFrameAnalysis && liveFrameAnalysis.face_detected ? (
+            <div className="absolute bottom-2.5 left-2.5 right-2.5 px-3 py-1.5 rounded-xl bg-slate-900/85 backdrop-blur-xs border border-white/10 text-[11px] text-white flex flex-wrap items-center justify-between gap-2">
+              <span>
+                Biểu cảm:{" "}
+                <strong className="text-emerald-300">
+                  {emotionLabelVi(liveFrameAnalysis.dominant_emotion)} ({liveFrameAnalysis.dominant_score}%)
+                </strong>
+              </span>
+              <span>
+                Điềm tĩnh:{" "}
+                <strong className="text-amber-300">{liveFrameAnalysis.composure_instant}%</strong>
+              </span>
+            </div>
+          ) : liveFrameAnalysis && !liveFrameAnalysis.face_detected ? (
+            <div
+              role="status"
+              className="absolute bottom-2.5 left-2.5 right-2.5 px-3 py-1.5 rounded-xl bg-amber-950/90 border border-amber-400/50 backdrop-blur-xs text-[11px] font-medium text-amber-200 text-center"
+            >
+              Không nhận diện được khuôn mặt — vui lòng di chuyển vào giữa khung hình.
+            </div>
+          ) : null
+        )}
+        </div>
+      </div>
+
+      {/* Live STT & Mic Meter Card during recording */}
+      {isRecording && (
+        <div className="shrink-0 rounded-xl bg-slate-900 text-slate-200 border border-slate-800 p-2.5 space-y-1.5 text-xs">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-emerald-400 font-semibold">
+              {liveSttStatus === "connecting" ? "Đang kết nối STT..." : "Live STT:"}
+            </span>
+            <div className="flex items-center gap-1.5 text-[11px] text-slate-400" title={micLabel || "Microphone"}>
+              <span>Mic</span>
+              <div className="w-20 h-1.5 bg-slate-700 rounded-full overflow-hidden">
+                <div
+                  className="h-full bg-emerald-400 transition-all duration-75"
+                  style={{ width: `${Math.min(100, Math.max(0, micLevel))}%` }}
+                />
+              </div>
+            </div>
+          </div>
+          <p className="text-xs leading-relaxed min-h-[20px]">
+            {liveInterimTranscript ? (
+              <span className="italic text-slate-200">{liveInterimTranscript}</span>
+            ) : (
+              <span className="text-slate-400">
+                {micLevel > 2
+                  ? "Đang nhận tín hiệu giọng nói..."
+                  : `Đang lắng nghe (${micLabel || "Mic mặc định"})...`}
+              </span>
+            )}
+          </p>
+        </div>
+      )}
+    </aside>
+  );
+};
+
+export default P2pCameraPanel;
+
