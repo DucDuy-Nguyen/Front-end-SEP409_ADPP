@@ -97,15 +97,25 @@ export interface CompetitionMatchStatusChangedEvent {
   winnerTeamId?: number | null;
 }
 
+export interface EntitlementUpdatedEvent {
+  userId?: number;
+  entitlementType?: string;
+  totalRemainingPasses?: number;
+  totalRemainingRights?: number;
+  occurredAt?: string;
+}
+
 type BalanceListener = (event: CreditBalanceUpdatedEvent) => void;
 type CompetitionStartedListener = (event: CompetitionStartedEvent) => void;
 type TransactionListener = (event: CreditTransactionCreatedEvent) => void;
+type EntitlementListener = (event: EntitlementUpdatedEvent) => void;
 type ReconnectListener = () => void;
 
 class CreditHubService {
   private connection: signalR.HubConnection | null = null;
   private balanceListeners = new Set<BalanceListener>();
   private transactionListeners = new Set<TransactionListener>();
+  private entitlementListeners = new Set<EntitlementListener>();
   private reconnectListeners = new Set<ReconnectListener>();
   private competitionStartedListeners = new Set<CompetitionStartedListener>();
   private matchReadyListeners = new Set<(event: CompetitionMatchReadyEvent) => void>();
@@ -151,7 +161,7 @@ class CreditHubService {
 
     this.connection = conn;
 
-    const dispatchBalance = (data: CreditBalanceUpdatedEvent) => {
+    conn.on("CreditBalanceUpdated", (data: CreditBalanceUpdatedEvent) => {
       this.balanceListeners.forEach((listener) => {
         try {
           listener(data);
@@ -159,11 +169,9 @@ class CreditHubService {
           console.error("Error in CreditBalanceUpdated listener:", e);
         }
       });
-    };
+    });
 
-    conn.on("CreditBalanceUpdated", dispatchBalance);
-
-    const dispatchTransaction = (data: CreditTransactionCreatedEvent) => {
+    conn.on("CreditTransactionCreated", (data: CreditTransactionCreatedEvent) => {
       this.transactionListeners.forEach((listener) => {
         try {
           listener(data);
@@ -171,9 +179,21 @@ class CreditHubService {
           console.error("Error in CreditTransactionCreated listener:", e);
         }
       });
-    };
+    });
 
-    conn.on("CreditTransactionCreated", dispatchTransaction);
+    conn.on("EntitlementUpdated", (data: EntitlementUpdatedEvent) => {
+      this.entitlementListeners.forEach((listener) => {
+        try {
+          listener(data);
+        } catch (e) {
+          console.error("Error in EntitlementUpdated listener:", e);
+        }
+      });
+    });
+
+    // Room-scoped events broadcast to user_{id} group; handled by debateHubService
+    conn.on("RoomVideoSignal", () => {});
+    conn.on("PreparationReadyUpdated", () => {});
 
     conn.on("CompetitionStarted", (data: CompetitionStartedEvent) => this.emitCompetitionStarted(data));
     conn.on("CompetitionMatchReady", (data: CompetitionMatchReadyEvent) => this.emitMatchReady(data));
@@ -351,6 +371,13 @@ class CreditHubService {
     };
   }
 
+  public onEntitlementUpdated(listener: EntitlementListener): () => void {
+    this.entitlementListeners.add(listener);
+    return () => {
+      this.entitlementListeners.delete(listener);
+    };
+  }
+
   public onReconnect(listener: ReconnectListener): () => void {
     this.reconnectListeners.add(listener);
     return () => {
@@ -360,4 +387,3 @@ class CreditHubService {
 }
 
 export const creditHub = new CreditHubService();
-export default creditHub;

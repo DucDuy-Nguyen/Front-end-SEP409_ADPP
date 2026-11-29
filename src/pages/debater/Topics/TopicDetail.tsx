@@ -10,12 +10,13 @@ import { readActiveDebateSession } from "../../../hooks/useDebateNavigationGuard
 import AiVoicePicker from "../../../components/debate/AiVoicePicker";
 import { topicCategoryLabel } from "../../../constants/topicCategories";
 import TopicGuides from "../../../components/topic/TopicGuides";
+import { getCategoryTheme, resolveTopicIllustration, TOPIC_FALLBACK_IMAGE } from "../../../utils/topicIllustration";
 
 const TopicDetail: React.FC = () => {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const location = useLocation();
-  const { setBalance } = useCredit();
+  const { setBalance, refreshEntitlements } = useCredit();
 
   const [topic, setTopic] = useState<Topic | null>(
     (location.state as { topic?: Topic })?.topic || null
@@ -108,12 +109,24 @@ const TopicDetail: React.FC = () => {
       if (typeof res?.data?.currentUserBalance === "number") {
         setBalance(res.data.currentUserBalance);
       }
+      void refreshEntitlements();
       navigate(
         `/debater/debate/${sessionId}?role=${role}&difficulty=${selectedDifficulty}&motion=${encodeURIComponent(motion)}`
       );
     } catch (err: unknown) {
-      const e = err as { message?: string; response?: { data?: { message?: string } } };
-      setApiError(e.response?.data?.message || e.message || "Lỗi khởi tạo phiên tranh biện với máy chủ.");
+      const e = err as {
+        code?: string;
+        message?: string;
+        response?: { data?: { code?: string; message?: string } };
+      };
+      const errCode = e.code || e.response?.data?.code;
+      if (errCode === "INSUFFICIENT_DEBATE_PASSES") {
+        setApiError("Bạn đã hết lượt AI Debate. Vui lòng mua thêm gói hoặc lượt.");
+      } else {
+        setApiError(
+          e.response?.data?.message || e.message || "Lỗi khởi tạo phiên tranh biện với máy chủ."
+        );
+      }
     } finally {
       setSubmitting(false);
     }
@@ -170,25 +183,41 @@ const TopicDetail: React.FC = () => {
       <div className="grid min-h-0 flex-1 grid-cols-1 gap-(--s-5) lg:grid-cols-12">
         {/* ── Left: the topic and what to read ── */}
         <div className="flex min-h-0 flex-col gap-(--s-4) lg:col-span-7">
-          {/* The topic */}
-          <section className="shrink-0 space-y-(--s-2)">
-            <div className="flex items-center gap-(--s-4) text-(length:--text-caption)">
-              <span className="font-medium text-accent">{topicCategoryLabel(topic.category)}</span>
-              <span className="inline-flex items-center gap-(--s-2) text-label-secondary">
-                <span aria-hidden="true" className={`h-2 w-2 rounded-full ${level.dot}`} />
-                {level.label}
-              </span>
+          {/* The topic with resolved 3D cover illustration */}
+          <section className={`shrink-0 overflow-hidden rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-xs`}>
+            <div className="grid grid-cols-1 sm:grid-cols-12 items-center">
+              <div className={`sm:col-span-5 h-36 sm:h-full overflow-hidden ${getCategoryTheme(topic.category).coverBg}`}>
+                <img
+                  src={resolveTopicIllustration(topic)}
+                  alt={topic.title}
+                  onError={(e) => {
+                    e.currentTarget.src = TOPIC_FALLBACK_IMAGE;
+                  }}
+                  className="h-full w-full object-cover"
+                />
+              </div>
+              <div className="sm:col-span-7 p-4 sm:p-5 space-y-2">
+                <div className="flex flex-wrap items-center gap-2.5 text-xs">
+                  <span className={`rounded-full px-2.5 py-0.5 font-semibold ${getCategoryTheme(topic.category).badgeBg} ${getCategoryTheme(topic.category).badgeText}`}>
+                    {topicCategoryLabel(topic.category)}
+                  </span>
+                  <span className="inline-flex items-center gap-1.5 text-slate-600 dark:text-slate-300 font-medium">
+                    <span aria-hidden="true" className={`h-2 w-2 rounded-full ${level.dot}`} />
+                    {level.label}
+                  </span>
+                </div>
+
+                <h1 className="line-clamp-2 text-lg sm:text-xl font-semibold leading-snug text-slate-900 dark:text-white">
+                  {topic.title}
+                </h1>
+
+                {(topic.motion || topic.description) && (
+                  <p className="line-clamp-2 text-xs sm:text-sm leading-relaxed text-slate-600 dark:text-slate-400">
+                    Kiến nghị: &ldquo;{motion}&rdquo;
+                  </p>
+                )}
+              </div>
             </div>
-
-            <h1 className="line-clamp-2 text-(length:--text-title) font-semibold leading-(--leading-tight) tracking-(--tracking-display) text-balance">
-              {topic.title}
-            </h1>
-
-            {(topic.motion || topic.description) && (
-              <p className="line-clamp-2 text-(length:--text-callout) leading-(--leading-body) text-label-secondary">
-                Kiến nghị: &ldquo;{motion}&rdquo;
-              </p>
-            )}
           </section>
 
           {/* Tabs */}
@@ -324,11 +353,17 @@ const TopicDetail: React.FC = () => {
             <AiVoicePicker variant="compact" />
           </div>
 
-          {/* The structure in one line: 8 minutes */}
-          <p className="flex flex-wrap items-center justify-between gap-x-(--s-4) gap-y-1 border-t border-separator pt-(--s-3) text-(length:--text-callout) text-label-secondary">
-            <span className="tabular-nums">Mở đầu 3&apos; · Phản biện 3&apos; · Kết luận 2&apos;</span>
-            <span className="font-medium tabular-nums text-accent">Dự kiến 8 phút</span>
-          </p>
+          {/* The structure in one line: 8 minutes + 1 pass cost */}
+          <div className="space-y-1.5 border-t border-separator pt-(--s-3) text-(length:--text-callout) text-label-secondary">
+            <p className="flex flex-wrap items-center justify-between gap-x-(--s-4) gap-y-1">
+              <span className="tabular-nums">Mở đầu 3&apos; · Phản biện 3&apos; · Kết luận 2&apos;</span>
+              <span className="font-medium tabular-nums text-accent">Dự kiến 8 phút</span>
+            </p>
+            <p className="flex items-center justify-between text-xs">
+              <span>Chi phí phiên luyện tập</span>
+              <span className="font-semibold text-indigo-600 dark:text-cyan-400">1 lượt AI Debate</span>
+            </p>
+          </div>
 
           <div className="mt-auto space-y-(--s-3)">
             {apiError && (

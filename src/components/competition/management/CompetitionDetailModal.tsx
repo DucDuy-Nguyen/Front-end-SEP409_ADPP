@@ -26,6 +26,7 @@ import { formatDate, formatDateTime } from "../../../utils/formatDate";
 import { User } from "../../../types";
 import CompetitionBracketView from "../bracket/CompetitionBracketView";
 import CompetitionChampionBanner from "../bracket/CompetitionChampionBanner";
+import competitionDetailBg from "../../../assets/images/banners/competition-detail-bg.webp";
 
 interface Props {
   competitionId: number | null;
@@ -128,16 +129,26 @@ const CompetitionDetailModal: React.FC<Props> = ({
             </div>
           ) : competition ? (
             <>
-              {/* Header Badges & Quick Info */}
-              <div className="flex flex-wrap items-center justify-between gap-3 p-4 bg-slate-50 border border-slate-200/80 rounded-2xl">
-                <div className="flex flex-wrap items-center gap-2">
-                  <CompetitionStatusBadge status={competition.status} />
-                  <CompetitionTypeBadge type={competition.competitionType} />
-                  {isCreator && (
-                    <span className="inline-flex items-center gap-1 text-[11px] font-bold text-blue-800 bg-blue-100 border border-blue-300 px-2.5 py-0.5 rounded-full">
-                      👑 Ban tổ chức (Bạn tạo)
-                    </span>
-                  )}
+              {/* Competition Detail Hero Banner */}
+              <div className="relative overflow-hidden rounded-2xl border border-indigo-900/50 bg-[#0F172A] p-5 text-white shadow-md">
+                <img
+                  src={competitionDetailBg}
+                  alt={competition.title}
+                  className="pointer-events-none absolute inset-0 h-full w-full object-cover object-right opacity-90"
+                />
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-0 bg-gradient-to-r from-[#0B132B]/95 via-[#172554]/85 to-transparent"
+                />
+                <div className="relative z-10 flex flex-wrap items-center justify-between gap-3">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <CompetitionStatusBadge status={competition.status} />
+                    <CompetitionTypeBadge type={competition.competitionType} />
+                    {isCreator && (
+                      <span className="inline-flex items-center gap-1 text-[11px] font-bold text-amber-200 bg-amber-500/20 border border-amber-400/40 px-2.5 py-0.5 rounded-full backdrop-blur">
+                        👑 Ban tổ chức (Bạn tạo)
+                      </span>
+                    )}
                   {!isCreator && isJudge && (
                     <span className="inline-flex items-center gap-1 text-[11px] font-bold text-blue-800 bg-blue-100 border border-blue-300 px-2.5 py-0.5 rounded-full">
                       ⚖️ Giám khảo (Bạn)
@@ -153,7 +164,7 @@ const CompetitionDetailModal: React.FC<Props> = ({
                 </div>
 
                 <div className="flex items-center gap-3">
-                  <div className="flex items-center gap-2 text-xs text-slate-500">
+                  <div className="flex items-center gap-2 text-xs text-slate-200">
                     <Clock size={13} />
                     <span>
                       Bắt đầu: {formatDateTime(competition.startDate)}
@@ -167,13 +178,14 @@ const CompetitionDetailModal: React.FC<Props> = ({
                         onClose();
                         onOpenManage(competition.competitionId);
                       }}
-                      className="px-3 py-1.5 bg-[#0B5ED7] hover:bg-[#0a4fb4] text-white text-xs font-bold rounded-xl shadow-xs inline-flex items-center gap-1.5 transition-all cursor-pointer"
+                      className="px-3 py-1.5 bg-white hover:bg-cyan-50 text-[#172554] text-xs font-bold rounded-full shadow-xs inline-flex items-center gap-1.5 transition-all cursor-pointer"
                       title="Mở bảng điều phối và quản trị giải đấu này"
                     >
                       <Settings size={13} />
                       <span>Quản lý cuộc thi</span>
                     </button>
                   )}
+                </div>
                 </div>
               </div>
 

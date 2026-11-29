@@ -1,36 +1,122 @@
 import React from "react";
-import AppLogo from "../common/AppLogo";
 import { Link } from "react-router-dom";
+import { GraduationCap, Layers } from "lucide-react";
+import AppLogo from "../common/AppLogo";
+import AdppMascot from "../common/AdppMascot";
 
 const Footer: React.FC = () => {
   return (
-    <footer className="bg-[#050d1b] text-slate-300 py-10 border-t border-[#08162f]">
-      <div className="max-w-7xl mx-auto px-6 flex flex-col md:flex-row items-center justify-between gap-6">
-        <div className="space-y-2 text-center md:text-left">
-          <div className="flex items-center justify-center md:justify-start gap-2.5">
-            <AppLogo size={24} />
-            <div className="flex items-center gap-1.5">
-              <span className="font-extrabold text-white text-base tracking-tight">ADPP</span>
-              <span className="text-[10px] font-bold text-[#3B82F6] uppercase tracking-wider">
-                • TRANH BIỆN AI
+    <footer className="bg-[#0B132B] text-slate-200 pt-14 pb-10 border-t border-slate-800/80">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-8 pb-10 border-b border-slate-800/80">
+          {/* Brand Column */}
+          <div className="space-y-3.5">
+            <div className="flex items-center gap-2.5">
+              <AppLogo size={30} />
+              <div className="flex items-center gap-2">
+                <span className="font-bold text-white text-lg tracking-tight">ADPP</span>
+                <span className="text-[10px] font-semibold text-cyan-300 uppercase tracking-wider">
+                  • AI DEBATE
+                </span>
+              </div>
+            </div>
+            <p className="text-xs sm:text-sm text-slate-300 leading-relaxed max-w-xs">
+              Nền tảng luyện tập tranh biện thông minh ứng dụng Trí tuệ nhân tạo, giúp học viên phát triển tư duy phản biện, lập luận logic và kỹ năng thuyết phục.
+            </p>
+            <div className="flex items-center gap-2.5 pt-1">
+              <AdppMascot mood="welcome" size="xs" />
+              <span className="text-[11px] font-medium text-cyan-200">
+                Đồng hành luyện tập cùng ADPP AI
               </span>
             </div>
           </div>
-          <p className="text-xs text-slate-400 max-w-sm leading-relaxed">
-            Nền tảng luyện tập tranh biện ứng dụng Trí tuệ nhân tạo thế hệ mới.
-          </p>
+
+          {/* Features Links */}
+          <div className="space-y-3">
+            <h3 className="text-xs font-semibold uppercase tracking-wider text-white">
+              Tính năng chính
+            </h3>
+            <ul className="space-y-2.5 text-xs sm:text-sm text-slate-300">
+              <li>
+                <Link to="/debater/topics" className="hover:text-cyan-300 transition-colors">
+                  Kho đề tài &amp; Tranh biện với AI
+                </Link>
+              </li>
+              <li>
+                <Link to="/debater/1v1" className="hover:text-cyan-300 transition-colors">
+                  Tranh biện trực tuyến 1v1 &amp; 2v2
+                </Link>
+              </li>
+              <li>
+                <Link to="/debater/competitions" className="hover:text-cyan-300 transition-colors">
+                  Giải đấu tranh biện
+                </Link>
+              </li>
+              <li>
+                <Link to="/debater/history" className="hover:text-cyan-300 transition-colors">
+                  Đánh giá Rubric &amp; Lịch sử
+                </Link>
+              </li>
+            </ul>
+          </div>
+
+          {/* About Debate Links */}
+          <div className="space-y-3">
+            <h3 className="text-xs font-semibold uppercase tracking-wider text-white">
+              Khám phá nền tảng
+            </h3>
+            <ul className="space-y-2.5 text-xs sm:text-sm text-slate-300">
+              <li>
+                <a href="/#tranh-bien-la-gi" className="hover:text-cyan-300 transition-colors">
+                  Tranh biện là gì?
+                </a>
+              </li>
+              <li>
+                <a href="/#tranh-bien-vs-tranh-cai" className="hover:text-cyan-300 transition-colors">
+                  Tranh biện và Tranh cãi
+                </a>
+              </li>
+              <li>
+                <a href="/#demo-tranh-bien" className="hover:text-cyan-300 transition-colors">
+                  Thử mô phỏng AI Debate
+                </a>
+              </li>
+              <li>
+                <a href="/#quy-trinh" className="hover:text-cyan-300 transition-colors">
+                  Quy trình 4 bước trên ADPP
+                </a>
+              </li>
+            </ul>
+          </div>
+
+          {/* Project Info */}
+          <div className="space-y-3">
+            <h3 className="text-xs font-semibold uppercase tracking-wider text-white">
+              Thông tin đồ án
+            </h3>
+            <ul className="space-y-2.5 text-xs sm:text-sm text-slate-300">
+              <li className="flex items-start gap-2">
+                <GraduationCap size={16} className="text-cyan-300 shrink-0 mt-0.5" />
+                <span>Đồ án tốt nghiệp SEP409 – AI Debate Practice Platform (Đại học FPT)</span>
+              </li>
+              <li className="flex items-start gap-2">
+                <Layers size={16} className="text-cyan-300 shrink-0 mt-0.5" />
+                <span>Hỗ trợ luyện tập AI 1-1, PvP 1v1, Đồng đội 2v2 &amp; Tổ chức giải đấu</span>
+              </li>
+            </ul>
+          </div>
         </div>
 
-        <div className="flex flex-col md:flex-row items-center gap-6 text-xs text-slate-400">
-          <div className="flex items-center gap-5 font-medium">
-            <Link to="/" className="hover:text-[#3B82F6] transition-colors">Trang chủ</Link>
-            <Link to="/debater/topics" className="hover:text-[#3B82F6] transition-colors">Chủ đề</Link>
-            <a href="#methods" className="hover:text-[#3B82F6] transition-colors">Phương pháp</a>
-            <a href="#about" className="hover:text-[#3B82F6] transition-colors">Về chúng tôi</a>
+        <div className="pt-6 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-slate-400">
+          <span>© 2026 ADPP – AI Debate Practice Platform.</span>
+          <div className="flex items-center gap-5">
+            <Link to="/login" className="text-slate-300 hover:text-white transition-colors">
+              Đăng nhập
+            </Link>
+            <Link to="/register" className="text-slate-300 hover:text-white transition-colors">
+              Đăng ký tài khoản
+            </Link>
           </div>
-          <span className="text-[11px] text-slate-500 md:pl-6 md:border-l md:border-[#08162f]">
-            © 2026 ADPP. Bảo lưu mọi quyền.
-          </span>
         </div>
       </div>
     </footer>

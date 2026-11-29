@@ -1,0 +1,218 @@
+import { describe, it, expect, vi, beforeEach } from "vitest";
+import { render, screen, waitFor } from "@testing-library/react";
+import { MemoryRouter } from "react-router-dom";
+import Payments from "../pages/debater/Payments/Payments";
+import CompetitionFormModal from "../components/competition/management/CompetitionFormModal";
+import { CreditProvider } from "../context/CreditContext";
+import { useCredit } from "../hooks/useCredit";
+import paymentApi from "../api/paymentApi";
+import { creditHub } from "../services/creditHub";
+
+vi.mock("../api/paymentApi", () => ({
+  default: {
+    getServicePackages: vi.fn(),
+    purchasePackage: vi.fn(),
+    getCustomDebatePassesQuote: vi.fn(),
+    createCustomDebatePasses: vi.fn(),
+    getMyDebatePasses: vi.fn(),
+    getMyOrganizerEntitlements: vi.fn(),
+    getMyPackageUsageHistory: vi.fn(),
+    getMyPayments: vi.fn().mockResolvedValue({
+      success: true,
+      message: "OK",
+      data: { items: [], page: 1, pageSize: 10, totalCount: 0, totalPages: 0 },
+    }),
+    getMyWallet: vi.fn(),
+    getMyWalletTransactions: vi.fn(),
+    getRewardStatus: vi.fn(),
+    claimDailyLoginReward: vi.fn(),
+    getPaymentStatusByOrderCode: vi.fn(),
+    cancelOrderByOrderCode: vi.fn(),
+  },
+}));
+
+vi.mock("../hooks/useAuth", () => ({
+  useAuth: () => ({
+    isAuthenticated: true,
+    user: { userId: 1, email: "member@test.com", role: "Debater" },
+    role: "Debater",
+  }),
+}));
+
+vi.mock("../services/creditHub", () => {
+  const entitlementListeners = new Set<() => void>();
+  return {
+    creditHub: {
+      connect: vi.fn().mockResolvedValue(undefined),
+      disconnect: vi.fn().mockResolvedValue(undefined),
+      onBalanceUpdated: vi.fn(() => () => {}),
+      onTransactionCreated: vi.fn(() => () => {}),
+      onEntitlementUpdated: vi.fn((cb: () => void) => {
+        entitlementListeners.add(cb);
+        return () => entitlementListeners.delete(cb);
+      }),
+      onReconnect: vi.fn(() => () => {}),
+      __emitEntitlementUpdated: () => entitlementListeners.forEach((cb) => cb()),
+    },
+  };
+});
+
+describe("Package Entitlement System (Organizer, SignalR, No Legacy Endpoints)", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.mocked(paymentApi.getMyWallet).mockResolvedValue({
+      success: true,
+      message: "OK",
+      data: { walletId: 1, balance: 250 },
+    });
+    vi.mocked(paymentApi.getMyDebatePasses).mockResolvedValue({
+      success: true,
+      message: "OK",
+      data: {
+        totalRemainingPasses: 15,
+        totalGrantedPasses: 20,
+        activeEntitlementsCount: 1,
+        entitlements: [],
+      },
+    });
+    vi.mocked(paymentApi.getMyOrganizerEntitlements).mockResolvedValue({
+      success: true,
+      message: "OK",
+      data: {
+        totalRemainingRights: 1,
+        remainingByScale: { SMALL: 1, MEDIUM: 0, LARGE: 0 },
+        entitlements: [],
+      },
+    });
+  });
+
+  it("renders all 3 Organizer packages with scale limits and keeps Reward Points separate", async () => {
+    vi.mocked(paymentApi.getServicePackages).mockImplementation(async (type) => {
+      if (type === "ORGANIZER") {
+        return {
+          success: true,
+          message: "OK",
+          data: [
+            {
+              packageId: 10,
+              packageCode: "ORGANIZER_SMALL",
+              packageName: "Gói Giải Nhỏ",
+              packageType: "ORGANIZER",
+              priceVnd: 19000,
+              currency: "VND",
+              grantedUses: 1,
+              competitionScale: "SMALL",
+              isActive: true,
+            },
+            {
+              packageId: 11,
+              packageCode: "ORGANIZER_MEDIUM",
+              packageName: "Gói Giải Vừa",
+              packageType: "ORGANIZER",
+              priceVnd: 49000,
+              currency: "VND",
+              grantedUses: 1,
+              competitionScale: "MEDIUM",
+              isActive: true,
+            },
+            {
+              packageId: 12,
+              packageCode: "ORGANIZER_LARGE",
+              packageName: "Gói Giải Lớn",
+              packageType: "ORGANIZER",
+              priceVnd: 99000,
+              currency: "VND",
+              grantedUses: 1,
+              competitionScale: "LARGE",
+              isActive: true,
+            },
+          ],
+        };
+      }
+      return { success: true, message: "OK", data: [] };
+    });
+    vi.mocked(paymentApi.getMyPackageUsageHistory).mockResolvedValue({ success: true, message: "OK", data: [] });
+    vi.mocked(paymentApi.getMyWalletTransactions).mockResolvedValue({ success: true, message: "OK", data: [] });
+    vi.mocked(paymentApi.getRewardStatus).mockResolvedValue({
+      success: true,
+      message: "OK",
+      data: { canClaimDailyLogin: false, dailyLoginAmount: 10, canClaimFirstLogin: false, firstLoginAmount: 0 },
+    });
+
+    render(
+      <MemoryRouter initialEntries={["/debater/payments?tab=organizer"]}>
+        <CreditProvider>
+          <Payments />
+        </CreditProvider>
+      </MemoryRouter>
+    );
+
+    expect(await screen.findByTestId("organizer-pkg-ORGANIZER_SMALL")).toBeInTheDocument();
+    expect(screen.getByTestId("organizer-pkg-ORGANIZER_MEDIUM")).toBeInTheDocument();
+    expect(screen.getByTestId("organizer-pkg-ORGANIZER_LARGE")).toBeInTheDocument();
+
+    expect(screen.getByText(/Tối đa 8 cá nhân hoặc 4 đội/i)).toBeInTheDocument();
+    expect(screen.getByText(/Tối đa 16 cá nhân hoặc 8 đội/i)).toBeInTheDocument();
+    expect(screen.getByText(/Tối đa 32 cá nhân hoặc 16 đội/i)).toBeInTheDocument();
+    expect(screen.getByText(/Không phải tiền thật/i)).toBeInTheDocument();
+  });
+
+  it("CompetitionFormModal checks scale-specific Organizer entitlement for normal Member and shows Buy Organizer CTA when missing", async () => {
+    render(
+      <MemoryRouter>
+        <CreditProvider>
+          <CompetitionFormModal isOpen={true} onClose={vi.fn()} onSuccess={vi.fn()} />
+        </CreditProvider>
+      </MemoryRouter>
+    );
+
+    // Default maxParticipants=16 => MEDIUM scale => user has 0 MEDIUM rights
+    expect(await screen.findByText(/1 quyền MEDIUM/i)).toBeInTheDocument();
+    expect(await screen.findByText(/Bạn chưa có quyền Organizer quy mô MEDIUM/i)).toBeInTheDocument();
+    const buyOrgLink = screen.getByRole("link", { name: /Mua gói Organizer/i });
+    expect(buyOrgLink).toHaveAttribute("href", "/debater/payments?tab=organizer");
+  });
+
+  it("refetches Debate Passes and Organizer Entitlements when SignalR EntitlementUpdated fires", async () => {
+    const TestReader = () => {
+      const { debatePasses } = useCredit();
+      return <div data-testid="passes-count">{debatePasses?.totalRemainingPasses ?? 0}</div>;
+    };
+
+    render(
+      <MemoryRouter>
+        <CreditProvider>
+          <TestReader />
+        </CreditProvider>
+      </MemoryRouter>
+    );
+
+    await waitFor(() => {
+      expect(screen.getByTestId("passes-count")).toHaveTextContent("15");
+    });
+
+    vi.mocked(paymentApi.getMyDebatePasses).mockResolvedValueOnce({
+      success: true,
+      message: "OK",
+      data: {
+        totalRemainingPasses: 45,
+        totalGrantedPasses: 50,
+        activeEntitlementsCount: 2,
+        entitlements: [],
+      },
+    });
+
+    (creditHub as unknown as { __emitEntitlementUpdated: () => void }).__emitEntitlementUpdated();
+
+    await waitFor(() => {
+      expect(screen.getByTestId("passes-count")).toHaveTextContent("45");
+    });
+  });
+
+  it("does not expose any legacy Credit top-up methods on paymentApi", () => {
+    expect((paymentApi as Record<string, unknown>).createTopUpPayment).toBeUndefined();
+    expect((paymentApi as Record<string, unknown>).createCustomTopUp).toBeUndefined();
+    expect((paymentApi as Record<string, unknown>).getCustomTopUpQuote).toBeUndefined();
+    expect((paymentApi as Record<string, unknown>).getActivePackages).toBeUndefined();
+  });
+});

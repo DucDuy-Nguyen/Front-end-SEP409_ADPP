@@ -113,6 +113,17 @@ export class RoomVideoMesh {
     }
   }
 
+  /** A failed tile's "retry": drop what I receive from this debater and ask for their camera again. */
+  retry(publisherId: number): void {
+    const id = Number(publisherId);
+    if (this.stopped || id === this.opts.myUserId) return;
+    const key = peerKey(id, this.opts.myUserId);
+    if (this.peers.has(key)) this.close(key);
+    this.notJoined.delete(id);
+    this.retries.delete(id);
+    void this.request(id);
+  }
+
   onUserLeft(userId: number): void {
     this.closeWith(Number(userId), false);
   }

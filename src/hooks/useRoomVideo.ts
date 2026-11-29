@@ -15,6 +15,8 @@ interface Params {
   enabled: boolean;
   /** Goes up each time the room hub (re)joined: the requests are sent then. */
   joinedKey: number;
+  /** Keep my microphone off for the others whatever the switch says (e.g. not my turn). */
+  muteMic?: boolean;
 }
 
 const fetchIce = async (sessionId: number): Promise<RTCIceServer[]> => {
@@ -23,7 +25,7 @@ const fetchIce = async (sessionId: number): Promise<RTCIceServer[]> => {
 };
 
 /** Room video (see services/roomVideo): the remote cameras, my camera/mic switches and the hub handlers. */
-export function useRoomVideo({ sessionId, myUserId, isDebater, debaterIds, localStream, enabled, joinedKey }: Params) {
+export function useRoomVideo({ sessionId, myUserId, isDebater, debaterIds, localStream, enabled, joinedKey, muteMic = false }: Params) {
   const [streams, setStreams] = useState<Record<number, MediaStream>>({});
   const [states, setStates] = useState<Record<number, RoomVideoPeerState>>({});
   const [cameraOn, setCameraOn] = useState(true);
@@ -64,7 +66,8 @@ export function useRoomVideo({ sessionId, myUserId, isDebater, debaterIds, local
   // My stream (publishers only: a viewer never hands its camera over)
   useEffect(() => {
     meshRef.current?.setLocalStream(isDebater ? localStream : null);
-  }, [localStream, isDebater, active]);
+    // A new mesh (other session or user) gets the stream again
+  }, [localStream, isDebater, active, sessionId, myUserId]);
 
   useEffect(() => {
     meshRef.current?.updateDebaters(debatersRef.current);
@@ -85,14 +88,15 @@ export function useRoomVideo({ sessionId, myUserId, isDebater, debaterIds, local
       return !on;
     });
   }, []);
-  const toggleMic = useCallback(() => {
-    setMicOn((on) => {
-      meshRef.current?.setMicEnabled(!on);
-      return !on;
-    });
-  }, []);
+  const toggleMic = useCallback(() => setMicOn((on) => !on), []);
+  // What the others hear: my switch, and never while muted (not my turn)
+  useEffect(() => {
+    meshRef.current?.setMicEnabled(micOn && !muteMic);
+    // Also for a new mesh (other session, user or role): it starts with the mic on
+  }, [micOn, muteMic, active, sessionId, myUserId, isDebater]);
+  const retry = useCallback((publisherId: number) => meshRef.current?.retry(publisherId), []);
 
-  return { streams, states, cameraOn, micOn, toggleCamera, toggleMic, handleSignal, handleUserJoined, handleUserLeft };
+  return { streams, states, cameraOn, micOn, toggleCamera, toggleMic, retry, handleSignal, handleUserJoined, handleUserLeft };
 }
 
 export default useRoomVideo;

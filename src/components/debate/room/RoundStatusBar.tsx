@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { Bot, Hourglass, Loader2, Mic, NotebookPen, Play, SkipForward } from "lucide-react";
+import { Bot, Check, Hourglass, Loader2, Mic, NotebookPen, Play, SkipForward } from "lucide-react";
 import { formatMinutesSeconds } from "../../../utils/debatePreparation";
 
 export type RoundClockMode = "prep" | "turn" | "ai";
@@ -60,6 +60,14 @@ interface RoundStatusBarProps {
   canSkipPreparation: boolean;
   isSkippingPreparation: boolean;
   onSkipPreparation: () => void;
+  /** P2P mutual ready button during preparation: starts round early once all human debaters click ready. */
+  p2pPreparationReady?: {
+    isReady: boolean;
+    isSubmitting: boolean;
+    readyCount: number;
+    totalCount: number;
+    onReady: () => void;
+  };
   /** The part the AI is reading right now (null: nothing is being read): the skip button names it. */
   readingPartName: string | null;
   onSkipReading: () => void;
@@ -93,6 +101,7 @@ const RoundStatusBar: React.FC<RoundStatusBarProps> = ({
   canSkipPreparation,
   isSkippingPreparation,
   onSkipPreparation,
+  p2pPreparationReady,
   readingPartName,
   onSkipReading,
   announcedRound,
@@ -242,6 +251,30 @@ const RoundStatusBar: React.FC<RoundStatusBarProps> = ({
               <Play size={14} aria-hidden="true" />
             )}
             <span>Bắt đầu ngay</span>
+          </button>
+        )}
+        {isPreparing && !showSkipPreparation && p2pPreparationReady && (
+          <button
+            type="button"
+            data-testid="p2p-preparation-ready-btn"
+            disabled={p2pPreparationReady.isReady || p2pPreparationReady.isSubmitting || isPrepStarting}
+            onClick={p2pPreparationReady.onReady}
+            className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold shadow-xs transition-colors ${
+              p2pPreparationReady.isReady
+                ? "bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-300 dark:border-emerald-700 text-emerald-700 dark:text-emerald-300 cursor-default"
+                : "bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 disabled:cursor-not-allowed text-white cursor-pointer"
+            }`}
+          >
+            {p2pPreparationReady.isSubmitting ? (
+              <Loader2 size={14} className="animate-spin" aria-hidden="true" />
+            ) : (
+              <Check size={14} aria-hidden="true" />
+            )}
+            <span>
+              {p2pPreparationReady.isReady
+                ? `Đã sẵn sàng (${p2pPreparationReady.readyCount}/${p2pPreparationReady.totalCount})`
+                : `Sẵn sàng (${p2pPreparationReady.readyCount}/${p2pPreparationReady.totalCount})`}
+            </span>
           </button>
         )}
 

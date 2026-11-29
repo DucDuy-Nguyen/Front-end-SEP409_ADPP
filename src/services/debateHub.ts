@@ -95,6 +95,22 @@ export interface TeamCallSignalResult {
   code: string | null;
 }
 
+export interface PreparationReadyEvent {
+  sessionId: number;
+  roundNumber: number;
+  readyUserIds: number[];
+  readyCount: number;
+  totalCount: number;
+}
+
+export interface PreparationReadyResult {
+  ok: boolean;
+  readyCount?: number;
+  totalCount?: number;
+  allReady?: boolean;
+  code?: string | null;
+}
+
 export type { RoundStartedEvent } from "../types/debate.types";
 
 export type RoomVideoSignalType = "request" | "offer" | "answer" | "ice" | "hangup";
@@ -129,6 +145,7 @@ export interface DebateHubCallbacks {
   onTeamCallSignal?: (data: TeamCallSignalEvent) => void;
   onTeamCallEnded?: (data: TeamCallEndedEvent) => void;
   onRoomVideoSignal?: (data: RoomVideoSignalEvent) => void;
+  onPreparationReadyUpdated?: (data: PreparationReadyEvent) => void;
   onReconnecting?: () => void;
   onReconnected?: () => void;
 }
@@ -295,6 +312,23 @@ export class DebateHubService {
     }
   }
 
+  /** Marks this debater as ready during P2P preparation; when all human debaters are ready, the round starts immediately. */
+  public async markPreparationReady(): Promise<PreparationReadyResult> {
+    if (!this.connection || this.connection.state !== signalR.HubConnectionState.Connected || !this.currentSessionId) {
+      return { ok: false, code: "SEND_FAILED" };
+    }
+    try {
+      const result = await this.connection.invoke<PreparationReadyResult | undefined>(
+        "MarkPreparationReady",
+        this.currentSessionId
+      );
+      return result ?? { ok: true };
+    } catch (err) {
+      console.warn("Failed to mark preparation ready via SignalR", err);
+      return { ok: false, code: "SEND_FAILED" };
+    }
+  }
+
   public async sendLiveTranscript(
     text: string,
     isFinal: boolean,
@@ -413,6 +447,10 @@ export class DebateHubService {
 
     conn.on("RoomVideoSignal", (data: RoomVideoSignalEvent) => {
       this.callbacks.onRoomVideoSignal?.(data);
+    });
+
+    conn.on("PreparationReadyUpdated", (data: PreparationReadyEvent) => {
+      this.callbacks.onPreparationReadyUpdated?.(data);
     });
 
     const onBalanceUpdate = (data: unknown) => {

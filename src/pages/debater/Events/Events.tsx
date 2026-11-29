@@ -2,6 +2,8 @@ import React, { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { Calendar, Trophy, Users, Clock, ChevronRight, CheckCircle, AlertCircle, Zap, BookOpen, Swords } from "lucide-react";
 import competitionApi from "../../../api/competitionApi";
+import { IllustratedPageBanner, AdppMascot } from "../../../components/common";
+import learningEventsBg from "../../../assets/images/banners/learning-events-bg.webp";
 
 export interface DebateEvent {
   id: string;
@@ -76,15 +78,26 @@ function EventCard({ event, onRegister }: { event: DebateEvent; onRegister: (id:
   const fillPct = Math.round((event.currentParticipants / Math.max(event.maxParticipants, 1)) * 100);
 
   return (
-    <article className="flex flex-col gap-(--s-5) rounded-ap-xl bg-elevated p-(--s-6) shadow-ap-sm transition-shadow duration-(--t-base) ease-ap hover:shadow-ap-md">
+    <article className="flex flex-col overflow-hidden rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-xs transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md">
+      {/* Cover Image */}
+      <div className="relative h-32 w-full overflow-hidden bg-indigo-50 dark:bg-slate-800">
+        <img
+          src={event.bannerUrl || learningEventsBg}
+          alt={event.title}
+          loading="lazy"
+          className="h-full w-full object-cover object-right"
+        />
+        <span className="absolute left-3 top-3 inline-flex items-center gap-1.5 rounded-full bg-white/90 dark:bg-slate-900/90 px-2.5 py-0.5 text-[11px] font-semibold text-slate-800 dark:text-slate-100 backdrop-blur-sm">
+          <span aria-hidden="true" className={"h-2 w-2 rounded-full " + status.dot} />
+          {status.label}
+        </span>
+      </div>
+
+      <div className="flex flex-1 flex-col gap-(--s-4) p-(--s-5)">
       {/* Header */}
       <div className="flex items-start justify-between gap-(--s-4)">
         <div className="min-w-0 flex-1 space-y-(--s-2)">
           <div className="flex flex-wrap items-center gap-x-(--s-4) gap-y-1 text-(length:--text-caption) text-label-secondary">
-            <span className="inline-flex items-center gap-(--s-2) font-medium text-label">
-              <span aria-hidden="true" className={"h-2 w-2 rounded-full " + status.dot} />
-              {status.label}
-            </span>
             <span className="inline-flex items-center gap-(--s-2)">
               <FmtIcon size={13} aria-hidden="true" />
               {fmt.label}
@@ -177,6 +190,7 @@ function EventCard({ event, onRegister }: { event: DebateEvent; onRegister: (id:
           </button>
         )}
       </div>
+      </div>
     </article>
   );
 }
@@ -258,24 +272,28 @@ const Events: React.FC = () => {
 
   return (
     <div className="mx-auto max-w-6xl space-y-(--s-7) pb-(--s-8) animate-fade-in motion-reduce:animate-none">
-      {/* Header */}
-      <section className="flex flex-col gap-(--s-4) pt-(--s-4) sm:flex-row sm:items-end sm:justify-between">
-        <div className="max-w-[680px] space-y-(--s-2)">
-          <h1 className="text-(length:--text-hero) font-bold leading-(--leading-tight) tracking-(--tracking-display)">
-            Sự kiện &amp; Cuộc thi
-          </h1>
-          <p className="text-(length:--text-body) leading-(--leading-body) text-label-secondary">
-            Khám phá giải đấu, hội thảo và phiên tranh biện giao lưu sắp diễn ra.
-          </p>
-        </div>
-
-        {myRegistered.length > 0 && (
-          <p className="inline-flex items-center gap-(--s-2) self-start rounded-ap-pill bg-accent-soft px-(--s-4) py-(--s-2) text-(length:--text-callout) font-medium text-accent sm:self-auto">
-            <CheckCircle size={16} aria-hidden="true" />
-            <span>Đã đăng ký {myRegistered.length} sự kiện</span>
-          </p>
-        )}
-      </section>
+      {/* Illustrated Banner */}
+      <IllustratedPageBanner
+        theme="light"
+        backgroundImage={learningEventsBg}
+        backgroundAlt="Minh họa 3D sự kiện học tập và cuộc thi"
+        badge={
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-100 dark:bg-emerald-950/60 px-3 py-1 text-[11px] font-semibold text-emerald-800 dark:text-emerald-300">
+            Sự kiện &amp; Hội thảo học thuật
+          </span>
+        }
+        title="Sự kiện học tập & Cuộc thi"
+        description="Khám phá giải đấu, hội thảo và phiên tranh biện giao lưu sắp diễn ra trên ADPP."
+        secondaryAction={
+          myRegistered.length > 0 ? (
+            <span className="inline-flex items-center gap-2 rounded-full bg-indigo-50 dark:bg-indigo-950/60 px-4 py-2 text-xs font-semibold text-indigo-700 dark:text-cyan-300">
+              <CheckCircle size={15} aria-hidden="true" />
+              Đã đăng ký {myRegistered.length} sự kiện
+            </span>
+          ) : undefined
+        }
+        foregroundIllustration={<AdppMascot mood="welcome" size="sm" />}
+      />
 
       {/* Numbers: one surface, hairlines between */}
       <section aria-label="Thống kê sự kiện" className="rounded-ap-xl bg-elevated shadow-ap-sm">

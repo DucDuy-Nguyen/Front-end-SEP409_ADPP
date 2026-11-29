@@ -41,15 +41,89 @@ export interface PaymentFilterParams extends PaginationParams {
   endDate?: string;
 }
 
-export type LearnerCreditPackage = DebaterCreditPackage;
-export interface DebaterCreditPackage {
+export type ServicePackageType = "DEBATER" | "ORGANIZER";
+
+export interface ServicePackageResponse {
   packageId: number;
   packageCode: string;
   packageName: string;
-  price: number;
+  packageType: ServicePackageType | string;
+  priceVnd: number;
   currency: string;
-  creditAmount: number;
-  bonusCredit: number;
+  grantedUses: number;
+  competitionScale?: string | null;
+  isActive: boolean;
+}
+
+export interface PackagePurchaseRequest {
+  packageCode: string;
+  frontendOrigin?: string;
+}
+
+export interface CustomDebatePassesRequest {
+  amountVnd: number;
+  frontendOrigin?: string;
+}
+
+export interface CustomDebatePassesQuoteResponse {
+  amountVnd: number;
+  unitPriceVnd: number;
+  grantedPasses: number;
+  currency: string;
+  minAmountVnd: number;
+  maxAmountVnd: number;
+  stepAmountVnd: number;
+  minPasses: number;
+  maxPasses: number;
+}
+
+export interface UserEntitlementItemDto {
+  entitlementId: number;
+  packageId?: number | null;
+  packageCode?: string | null;
+  packageName?: string | null;
+  paymentId?: number | null;
+  grantSource?: string;
+  entitlementType: string;
+  grantedUses: number;
+  remainingUses: number;
+  competitionScale?: string | null;
+  purchasedAt: string;
+  expiresAt?: string | null;
+}
+
+export interface DebatePassesSummaryResponse {
+  totalRemainingPasses: number;
+  totalGrantedPasses: number;
+  totalUsedPasses?: number;
+  totalPurchasedPasses?: number;
+  totalAdminGrantedPasses?: number;
+  expiringSoonPasses?: number;
+  activeEntitlementsCount: number;
+  entitlements: UserEntitlementItemDto[];
+}
+
+export interface OrganizerEntitlementsSummaryResponse {
+  totalRemainingRights: number;
+  totalGrantedRights?: number;
+  totalUsedRights?: number;
+  remainingByScale: Record<string, number>;
+  grantedByScale?: Record<string, number>;
+  usedByScale?: Record<string, number>;
+  entitlements: UserEntitlementItemDto[];
+}
+
+export interface PackageUsageHistoryItemDto {
+  usageId: number;
+  entitlementId: number;
+  packageCode?: string | null;
+  packageName?: string | null;
+  usageType: string;
+  referenceType: string;
+  referenceId: number;
+  status: string;
+  createdAt: string;
+  refundedAt?: string | null;
 }
 
 export interface WalletInfo {
@@ -71,30 +145,34 @@ export interface WalletTransactionItem {
   createdAt: string;
 }
 
-export interface CreateTopUpPaymentRequest {
-  packageId: number;
-}
-
 export interface PaymentLinkResponse {
   paymentId: number;
   providerOrderCode: number;
   amount: number;
   currency: string;
-  creditAmount: number;
+  creditAmount?: number;
+  grantedUses?: number;
   provider: string;
   status: string;
   checkoutUrl?: string;
+  paymentUrl?: string;
   qrCode?: string;
 }
 
 export interface PaymentStatusResponse {
   paymentId: number;
   topUpType?: string;
+  paymentPurpose?: string | null;
   packageCode?: string | null;
   packageName?: string | null;
   amount: number;
+  priceVndSnapshot?: number | null;
   currency?: string;
   creditAmount?: number;
+  purchasedUses?: number | null;
+  entitlementType?: string | null;
+  competitionScale?: string | null;
+  grantedUses?: number;
   provider?: string;
   providerOrderCode?: number;
   status: string;
@@ -102,8 +180,53 @@ export interface PaymentStatusResponse {
   isCancelled?: boolean;
   createdAt?: string;
   paidAt?: string | null;
+  grantedAt?: string | null;
   cancelledAt?: string | null;
   expiredAt?: string | null;
+}
+
+export interface PaymentHistoryItemDto {
+  paymentId: number;
+  providerOrderCode: number;
+  providerTransactionId?: string | null;
+  provider: string;
+  status: string;
+  paymentPurpose?: string | null;
+  packageCode?: string | null;
+  packageName?: string | null;
+  entitlementType?: string | null;
+  competitionScale?: string | null;
+  purchasedUses?: number | null;
+  creditAmount: number;
+  amount: number;
+  priceVndSnapshot?: number | null;
+  currency: string;
+  entitlementId?: number | null;
+  grantedUses?: number | null;
+  remainingUses?: number | null;
+  createdAt: string;
+  paidAt?: string | null;
+  grantedAt?: string | null;
+  cancelledAt?: string | null;
+  expiredAt?: string | null;
+}
+
+export interface PagedPaymentHistoryResponse {
+  items: PaymentHistoryItemDto[];
+  page: number;
+  pageSize: number;
+  totalCount: number;
+  totalPages: number;
+}
+
+export interface PaymentHistoryFilterParams {
+  status?: string;
+  purpose?: string;
+  search?: string;
+  fromDate?: string;
+  toDate?: string;
+  page?: number;
+  pageSize?: number;
 }
 
 export interface RewardStatusResponse {
@@ -119,40 +242,6 @@ export interface RewardClaimResponse {
   creditAmount: number;
   newBalance: number;
   claimedAt: string;
-}
-
-export interface CreditPricesResponse {
-  aiPracticeRag: number;
-  aiPracticeNoRag: number;
-  isAiPracticeNoRagSupported: boolean;
-  aiHint: number;
-  competitionSmall: number;
-  competitionMedium: number;
-  competitionLarge: number;
-  customTopUpUnitPriceVnd: number;
-  customTopUpMinCredits: number;
-  customTopUpMaxCredits: number;
-}
-
-export interface CompetitionPriceResponse {
-  scale: string;
-  requiredCredits: number;
-  maxParticipantsOrTeams: number;
-  ruleCode: string;
-}
-
-export interface CustomTopUpQuoteResponse {
-  creditAmount: number;
-  unitPriceVnd: number;
-  totalAmountVnd: number;
-  currency: string;
-  minCredits: number;
-  maxCredits: number;
-}
-
-export interface CustomTopUpPaymentRequest {
-  creditAmount: number;
-  frontendOrigin?: string;
 }
 
 export interface ArgumentHintRequest {
