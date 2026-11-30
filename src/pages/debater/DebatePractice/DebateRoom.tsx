@@ -432,6 +432,8 @@ const DebateRoom: React.FC = () => {
   const [isKicking, setIsKicking] = useState<boolean>(false);
   const [kickedNotice, setKickedNotice] = useState<{ hostFullName: string; reason: string } | null>(null);
   const [cancelledNotice, setCancelledNotice] = useState<{ message: string; secondsLeft: number } | null>(null);
+  const [roomAccessDenied, setRoomAccessDenied] = useState<string | null>(null);
+  const [roomUnavailableMessage, setRoomUnavailableMessage] = useState<string | null>(null);
   // Which AI turn owns the live text (and so the reader a late-started or re-enabled voice creates)
   const liveTurnMetaRef = useRef<ReaderMeta | null>(null);
   // The AI is reading a turn aloud: the learner's clock waits, and starts afresh once the reading is over
@@ -1286,6 +1288,8 @@ const DebateRoom: React.FC = () => {
       // The preparation clock was restarted while this request was in flight: its answer is older, drop it
       if (epochAtRequest !== sessionClockEpochRef.current) return null;
       if (res?.success && res.data) {
+        setRoomAccessDenied(null);
+        setRoomUnavailableMessage(null);
         setIsReconnecting(false);
         syncServerClock(res.data);
         setSessionDetails(res.data);
@@ -1334,8 +1338,41 @@ const DebateRoom: React.FC = () => {
         }
         return res.data;
       }
+      if (res && !res.success && ((res.errors as { code?: string } | undefined)?.code === "NOT_PARTICIPANT" || res.message?.includes("không có quyền") || res.message?.includes("đã đầy"))) {
+        setRoomAccessDenied(res.message || "Phòng tranh biện đã đầy. Bạn không có quyền truy cập vào phòng này.");
+        void debateHubService.disconnect();
+      } else if (res && !res.success && (res.message?.toLowerCase().includes("not found") || res.message?.includes("không tồn tại"))) {
+        setRoomUnavailableMessage("Phòng tranh biện không tồn tại hoặc đã bị hủy.");
+        void debateHubService.disconnect();
+      }
       return null;
-    } catch (e) {
+    } catch (e: unknown) {
+      const errObj = e as {
+        message?: string;
+        errors?: { code?: string };
+        response?: { status?: number; data?: { message?: string; errors?: { code?: string } } };
+      };
+      const errCode = errObj?.errors?.code || errObj?.response?.data?.errors?.code;
+      const errMsg = errObj?.response?.data?.message || errObj?.message || "";
+      if (
+        errCode === "NOT_PARTICIPANT" ||
+        errObj?.response?.status === 403 ||
+        errMsg.includes("không có quyền") ||
+        errMsg.includes("đã đầy")
+      ) {
+        setRoomAccessDenied(errMsg || "Phòng tranh biện đã đầy. Bạn không có quyền truy cập vào phòng này.");
+        void debateHubService.disconnect();
+        return null;
+      }
+      if (
+        errObj?.response?.status === 404 ||
+        errMsg.toLowerCase().includes("not found") ||
+        errMsg.includes("không tồn tại")
+      ) {
+        setRoomUnavailableMessage("Phòng tranh biện không tồn tại hoặc đã bị hủy.");
+        void debateHubService.disconnect();
+        return null;
+      }
       if (isP2pOr2v2) {
         setIsReconnecting(true);
       } else {
@@ -1615,7 +1652,7 @@ const DebateRoom: React.FC = () => {
   } = useDebateNavigationGuard({
     // Leaving a waiting room cancels it too, once the Backend can: then it needs the same confirmation.
     // Not while the session is loading: it may be a running AI debate, which the user did not choose to cancel.
-    when: !kickedNotice && !cancelledNotice && (isDebateActivelyInProgress || (isDebateLeaveEnabled() && isWaitingInLobby && !isLoadingBackendSession)),
+    when: !kickedNotice && !cancelledNotice && !roomAccessDenied && !roomUnavailableMessage && (isDebateActivelyInProgress || (isDebateLeaveEnabled() && isWaitingInLobby && !isLoadingBackendSession)),
     defaultExitPath: "/debater/dashboard",
     onBeforeLeave: async () => {
       clearedOnLeaveRef.current = await leaveDebateRoom(sessionId, isBackendSession ? numSessionId : null);
@@ -2269,18 +2306,35 @@ const DebateRoom: React.FC = () => {
       loadBackendSession(numSessionId);
       if (data.status === "Completed") {
         setIsDebateCompleted(true);
+      } else if (data.status === "Waiting") {
+        // Non-host left an in-progress match: return host (and remaining players) cleanly to the in-room waiting lobby
+        clearDebateRoomStorage(sessionId);
+        setMessages([]);
+        setCurrentRound(1);
+        setSecondsRemaining(0);
+        setIsTurnExpired(false);
+        setIsDebateCompleted(false);
+        setIsRecording(false);
+        setRemoteSpeakingUser(null);
+        setRemoteTypingUser(null);
+        setRemoteLiveTranscript(null);
+        setSessionDetails((prev) => (prev ? { ...prev, status: 1, startedAt: undefined } : prev));
+        setRoomFeedback({
+          text: data.reason || "Đối thủ đã rời trận đấu. Phòng đã quay lại trạng thái phòng chờ đối thủ mới.",
+          type: "warning",
+        });
       } else if (data.status === "Cancelled") {
         setSecondsRemaining(0);
         setIsRecording(false);
         setRemoteSpeakingUser(null);
+        setRemoteTypingUser(null);
         setSessionDetails((prev) => (prev ? { ...prev, status: 4 } : prev));
         clearDebateRoomStorage(sessionId);
         void debateHubService.disconnect();
         setCancelledNotice((prev) =>
           prev ?? {
-            message: isHost
-              ? "Đối thủ đã rời trận nên phiên tranh biện đã bị hủy. Hệ thống sẽ chuyển bạn ra ngoài phòng chờ đối thủ."
-              : "Chủ phòng đã rời phòng nên phòng tranh biện đã bị hủy. Hệ thống sẽ tự động chuyển bạn ra Danh sách các trận đấu.",
+            message:
+              "Chủ phòng đã rời phòng nên phòng tranh biện đã bị hủy. Hệ thống sẽ tự động chuyển bạn ra Danh sách các trận đấu.",
             secondsLeft: 5,
           }
         );
@@ -4005,6 +4059,123 @@ const DebateRoom: React.FC = () => {
     (pendingTurnEvaluation ? TURN_EVALUATION_ERROR : null) ||
     (finishEvaluationFailed ? FINISH_EVALUATION_ERROR : null);
 
+  // Block direct link entry into a Cancelled or Non-Existent room (when not currently showing the live cancel countdown modal)
+  const isOpenedAlreadyCancelled =
+    isBackendSession &&
+    Boolean(sessionDetails) &&
+    (sessionDetails?.status === 4 || String(sessionDetails?.status) === "Cancelled") &&
+    !cancelledNotice;
+
+  // Reject unauthorized 3rd-party debaters pasting the URL of a full/active room
+  const isUnauthorizedThirdParty =
+    isBackendSession &&
+    Boolean(sessionDetails) &&
+    currentUserId !== null &&
+    !isParticipant &&
+    !isCompetition &&
+    user?.role?.toLowerCase() !== "admin" &&
+    user?.role?.toLowerCase() !== "organizer" &&
+    queryRole !== "judge" &&
+    ((sessionDetails?.participants.length ?? 0) >= seatCount ||
+      sessionDetails?.status === 2 ||
+      String(sessionDetails?.status) === "InProgress");
+
+  // Keep ALL hooks above early returns to satisfy React's Rules of Hooks
+  useEffect(() => {
+    if (isOpenedAlreadyCancelled) {
+      void debateHubService.disconnect();
+    }
+  }, [isOpenedAlreadyCancelled]);
+
+  useEffect(() => {
+    if (isUnauthorizedThirdParty && !roomAccessDenied) {
+      setRoomAccessDenied(
+        "Phòng tranh biện đã đủ người hoặc đang diễn ra. Bạn không thể truy cập bằng đường dẫn trực tiếp."
+      );
+      void debateHubService.disconnect();
+    }
+  }, [isUnauthorizedThirdParty, roomAccessDenied]);
+
+  if (roomUnavailableMessage || isOpenedAlreadyCancelled) {
+    return (
+      <div
+        data-testid="room-unavailable"
+        className="flex flex-col items-center justify-center min-h-[calc(100vh-8rem)] p-6 text-center"
+      >
+        <div className="w-full max-w-md rounded-2xl border border-amber-200 dark:border-amber-900/60 bg-white dark:bg-[#0F1726] p-7 shadow-xl space-y-4">
+          <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-amber-50 dark:bg-amber-950/60 text-amber-600 dark:text-amber-400">
+            <AlertCircle size={28} />
+          </div>
+          <div className="space-y-1.5">
+            <h2 className="text-lg font-black text-slate-900 dark:text-slate-100">
+              Phòng không tồn tại hoặc đã bị hủy
+            </h2>
+            <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
+              {roomUnavailableMessage ||
+                "Phòng tranh biện này đã bị hủy hoặc không còn tồn tại nên bạn không thể truy cập."}
+            </p>
+          </div>
+          <div className="flex flex-col sm:flex-row items-center gap-2 pt-1">
+            <button
+              type="button"
+              onClick={() => navigate("/debater/dashboard")}
+              className="w-full sm:flex-1 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 hover:bg-slate-100 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs sm:text-sm font-bold transition-colors cursor-pointer"
+            >
+              Quay về trang chủ
+            </button>
+            <button
+              type="button"
+              onClick={() => navigate("/debater/public-rooms")}
+              className="w-full sm:flex-1 py-2.5 rounded-xl bg-[#0B5ED7] hover:bg-[#0a4fb4] text-white text-xs sm:text-sm font-bold transition-colors cursor-pointer"
+            >
+              Danh sách trận đấu
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (roomAccessDenied || isUnauthorizedThirdParty) {
+    return (
+      <div
+        data-testid="room-access-denied"
+        className="flex flex-col items-center justify-center min-h-[calc(100vh-8rem)] p-6 text-center"
+      >
+        <div className="w-full max-w-md rounded-2xl border border-rose-200 dark:border-rose-900/60 bg-white dark:bg-[#0F1726] p-7 shadow-xl space-y-4">
+          <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-rose-50 dark:bg-rose-950/60 text-rose-600 dark:text-rose-400">
+            <ShieldAlert size={28} />
+          </div>
+          <div className="space-y-1.5">
+            <h2 className="text-lg font-black text-slate-900 dark:text-slate-100">
+              Truy cập bị từ chối
+            </h2>
+            <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
+              {roomAccessDenied ||
+                "Phòng tranh biện đã đủ người hoặc đang diễn ra. Bạn không có quyền vào phòng này."}
+            </p>
+          </div>
+          <div className="flex flex-col sm:flex-row items-center gap-2 pt-1">
+            <button
+              type="button"
+              onClick={() => navigate("/debater/dashboard")}
+              className="w-full sm:flex-1 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 hover:bg-slate-100 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs sm:text-sm font-bold transition-colors cursor-pointer"
+            >
+              Quay về trang chủ
+            </button>
+            <button
+              type="button"
+              onClick={() => navigate("/debater/public-rooms")}
+              className="w-full sm:flex-1 py-2.5 rounded-xl bg-[#0B5ED7] hover:bg-[#0a4fb4] text-white text-xs sm:text-sm font-bold transition-colors cursor-pointer"
+            >
+              Danh sách trận đấu
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="w-full flex flex-col h-[calc(100vh-5.5rem)] min-h-[580px] bg-white dark:bg-[#080F1B] rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-2xs overflow-hidden">
       {/* 1. COMPACT STICKY HEADER */}
@@ -5206,10 +5377,12 @@ const DebateRoom: React.FC = () => {
         {...(isDebateLeaveEnabled() && isBackendSession
           ? {
             title: isWaitingInLobby ? "Bạn có chắc muốn rời phòng chờ?" : "Bạn có chắc muốn rời trận tranh biện?",
-            description: isWaitingInLobby && !isHost
-              ? "Bạn sẽ rời khỏi phòng chờ này. Chủ phòng sẽ tiếp tục ở lại chờ đối thủ khác."
+            description: !isHost && isP2pOr2v2
+              ? isWaitingInLobby
+                ? "Bạn sẽ rời khỏi phòng chờ này. Chủ phòng sẽ tiếp tục ở lại chờ đối thủ khác."
+                : "Bạn sẽ rời khỏi trận đấu này. Chủ phòng sẽ được chuyển về phòng chờ để đợi đối thủ mới."
               : isP2pOr2v2
-                ? "Nếu rời đi, phiên này sẽ bị huỷ ngay lập tức cho tất cả người chơi và không thể tiếp tục."
+                ? "Nếu chủ phòng rời đi, phòng này sẽ bị huỷ ngay lập tức và tất cả người chơi khác sẽ được chuyển ra Danh sách các trận đấu."
                 : "Nếu rời đi, phiên này sẽ bị huỷ và không thể tiếp tục. Lần sau vào lại chủ đề sẽ là một phiên mới.",
           }
           : {})}
