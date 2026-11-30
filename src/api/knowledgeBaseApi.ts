@@ -14,6 +14,8 @@ import type {
   KnowledgeSourceFilterParams,
   KnowledgeSourceListResponse,
   UpdateFactCardRequest,
+  UploadKnowledgeSourceRequest,
+  UploadKnowledgeSourceResponse,
 } from "../types";
 
 const knowledgeBaseApi = {
@@ -35,6 +37,38 @@ const knowledgeBaseApi = {
     data: CreateKnowledgeSourceRequest
   ): Promise<ApiResponse<CreateKnowledgeSourceResponse>> =>
     axiosClient.post("/knowledge-base/sources", data),
+
+  uploadSourceFile: (
+    data: UploadKnowledgeSourceRequest
+  ): Promise<ApiResponse<UploadKnowledgeSourceResponse>> => {
+    const formData = new FormData();
+    formData.append("file", data.file);
+    if (data.topic) formData.append("topic", data.topic);
+    if (data.title) formData.append("title", data.title);
+    if (data.url) formData.append("url", data.url);
+    if (data.citation) formData.append("citation", data.citation);
+    if (data.publishedDate) formData.append("publishedDate", data.publishedDate);
+    formData.append("autoApprove", String(Boolean(data.autoApprove)));
+    if (data.chunkSentences != null) formData.append("chunkSentences", String(data.chunkSentences));
+    if (data.chunkOverlap != null) formData.append("chunkOverlap", String(data.chunkOverlap));
+    return axiosClient.post("/knowledge-base/sources/upload", formData, {
+      headers: { "Content-Type": "multipart/form-data" },
+    });
+  },
+
+  downloadTemplate: async (): Promise<void> => {
+    const blob = (await axiosClient.get("/knowledge-base/template", {
+      responseType: "blob",
+    })) as unknown as Blob;
+    const url = window.URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "knowledge_base_template.xlsx";
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    window.URL.revokeObjectURL(url);
+  },
 
   deleteSource: (sourceId: string): Promise<ApiResponse<DeleteKnowledgeSourceResponse>> =>
     axiosClient.delete(`/knowledge-base/sources/${sourceId}`),

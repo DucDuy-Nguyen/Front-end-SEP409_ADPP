@@ -30,6 +30,7 @@ import type {
   KnowledgeBaseStats,
   KnowledgeSourceItem,
   UpdateFactCardRequest,
+  UploadKnowledgeSourceRequest,
 } from "../../../types";
 import CreateSourceModal from "./CreateSourceModal";
 import EditFactModal from "./EditFactModal";
@@ -211,6 +212,38 @@ const KnowledgeBaseManagement: React.FC = () => {
       await refreshAll();
     } catch (err) {
       const info = extractApiError(err, "Lỗi khi nạp nguồn tài liệu.");
+      if (info.is503) setServiceBanner(info);
+      throw new Error(info.message);
+    }
+  };
+
+  const handleUploadSourceFile = async (payload: UploadKnowledgeSourceRequest) => {
+    try {
+      const res = await knowledgeBaseApi.uploadSourceFile(payload);
+      if (!res.success) {
+        throw new Error(res.message || "Không thể nạp file tài liệu.");
+      }
+      const createdSources = res.data?.created_sources ?? 0;
+      const createdFacts = res.data?.created_facts ?? 0;
+      const skipped = res.data?.skipped_rows ?? 0;
+      showToast(
+        "success",
+        `Đã nhập "${payload.file.name}": ${createdSources} nguồn, ${createdFacts} dữ kiện${skipped > 0 ? ` (bỏ qua ${skipped} dòng lỗi)` : ""}.`
+      );
+      setSourcesPage(1);
+      await refreshAll();
+    } catch (err) {
+      const info = extractApiError(err, "Lỗi khi tải lên file tài liệu.");
+      if (info.is503) setServiceBanner(info);
+      throw new Error(info.message);
+    }
+  };
+
+  const handleDownloadTemplate = async () => {
+    try {
+      await knowledgeBaseApi.downloadTemplate();
+    } catch (err) {
+      const info = extractApiError(err, "Không thể tải file Excel mẫu.");
       if (info.is503) setServiceBanner(info);
       throw new Error(info.message);
     }
@@ -948,6 +981,8 @@ const KnowledgeBaseManagement: React.FC = () => {
         isAdmin={isAdmin}
         onClose={() => setIsCreateModalOpen(false)}
         onSubmit={handleCreateSource}
+        onUploadFile={handleUploadSourceFile}
+        onDownloadTemplate={handleDownloadTemplate}
       />
 
       <EditFactModal

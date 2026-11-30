@@ -65,6 +65,34 @@ export interface CreateKnowledgeSourceResponse {
   created_facts: number;
 }
 
+export interface UploadKnowledgeSourceRequest {
+  file: File;
+  topic?: KnowledgeTopic | null;
+  title?: string | null;
+  url?: string | null;
+  citation?: string | null;
+  publishedDate?: string | null;
+  autoApprove?: boolean;
+  chunkSentences?: number;
+  chunkOverlap?: number;
+}
+
+export interface UploadKnowledgeSourceResponse {
+  filename: string;
+  file_type: string;
+  created_sources: number;
+  created_facts: number;
+  skipped_rows: number;
+  warnings: string[];
+  embedding_generated: boolean;
+  sources: Array<{
+    source_id: string;
+    topic: string;
+    title: string;
+    created_facts: number;
+  }>;
+}
+
 export interface DeleteKnowledgeSourceResponse {
   deleted: boolean;
   source_id: string;

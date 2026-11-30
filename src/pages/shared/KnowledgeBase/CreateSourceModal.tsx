@@ -1,10 +1,11 @@
 import React, { useState } from "react";
-import { Loader2, Plus, Trash2, X } from "lucide-react";
+import { Download, FileSpreadsheet, Loader2, Plus, Trash2, Upload, X } from "lucide-react";
 import { TOPIC_CATEGORIES } from "../../../constants/topicCategories";
 import type {
   CreateKnowledgeSourceRequest,
   KnowledgeSourceType,
   KnowledgeTopic,
+  UploadKnowledgeSourceRequest,
 } from "../../../types";
 
 interface CreateSourceModalProps {
@@ -12,6 +13,8 @@ interface CreateSourceModalProps {
   isAdmin: boolean;
   onClose: () => void;
   onSubmit: (payload: CreateKnowledgeSourceRequest) => Promise<void>;
+  onUploadFile?: (payload: UploadKnowledgeSourceRequest) => Promise<void>;
+  onDownloadTemplate?: () => Promise<void>;
 }
 
 const SOURCE_TYPES: { value: KnowledgeSourceType; label: string }[] = [
@@ -26,6 +29,8 @@ const CreateSourceModal: React.FC<CreateSourceModalProps> = ({
   isAdmin,
   onClose,
   onSubmit,
+  onUploadFile,
+  onDownloadTemplate,
 }) => {
   const [topic, setTopic] = useState<KnowledgeTopic>("education");
   const [sourceType, setSourceType] = useState<KnowledgeSourceType>("document");
@@ -33,9 +38,11 @@ const CreateSourceModal: React.FC<CreateSourceModalProps> = ({
   const [url, setUrl] = useState("");
   const [citation, setCitation] = useState("");
   const [publishedDate, setPublishedDate] = useState("");
-  const [inputMode, setInputMode] = useState<"rawText" | "facts">("rawText");
+  const [inputMode, setInputMode] = useState<"rawText" | "facts" | "file">("rawText");
   const [rawText, setRawText] = useState("");
   const [facts, setFacts] = useState<string[]>([""]);
+  const [selectedFile, setSelectedFile] = useState<File | null>(null);
+  const [downloadingTemplate, setDownloadingTemplate] = useState(false);
   const [chunkSentences, setChunkSentences] = useState(3);
   const [chunkOverlap, setChunkOverlap] = useState(1);
   const [autoApprove, setAutoApprove] = useState(false);
@@ -43,6 +50,24 @@ const CreateSourceModal: React.FC<CreateSourceModalProps> = ({
   const [error, setError] = useState<string | null>(null);
 
   if (!isOpen) return null;
+
+  const isTabularFile =
+    selectedFile != null &&
+    (selectedFile.name.toLowerCase().endsWith(".xlsx") ||
+      selectedFile.name.toLowerCase().endsWith(".csv"));
+
+  const handleDownloadTemplateClick = async () => {
+    if (!onDownloadTemplate) return;
+    setDownloadingTemplate(true);
+    setError(null);
+    try {
+      await onDownloadTemplate();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Không thể tải file Excel mẫu.");
+    } finally {
+      setDownloadingTemplate(false);
+    }
+  };
 
   const handleFactChange = (index: number, value: string) => {
     setFacts((prev) => prev.map((item, i) => (i === index ? value : item)));
@@ -59,6 +84,44 @@ const CreateSourceModal: React.FC<CreateSourceModalProps> = ({
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
+
+    if (inputMode === "file") {
+      if (!selectedFile) {
+        setError("Vui lòng chọn file Excel (.xlsx, .csv) hoặc Word (.docx, .txt).");
+        return;
+      }
+      if (!isTabularFile && chunkOverlap >= chunkSentences) {
+        setError("Số câu chồng lấp (chunkOverlap) phải nhỏ hơn số câu mỗi đoạn (chunkSentences).");
+        return;
+      }
+      if (!onUploadFile) {
+        setError("Tính năng tải file chưa được cấu hình.");
+        return;
+      }
+
+      setSubmitting(true);
+      try {
+        await onUploadFile({
+          file: selectedFile,
+          topic,
+          title: title.trim() || null,
+          url: url.trim() || null,
+          citation: citation.trim() || null,
+          publishedDate: publishedDate || null,
+          autoApprove: isAdmin ? autoApprove : false,
+          chunkSentences,
+          chunkOverlap,
+        });
+        setSelectedFile(null);
+        onClose();
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : "Không thể nạp file tài liệu.";
+        setError(msg);
+      } finally {
+        setSubmitting(false);
+      }
+      return;
+    }
 
     const trimmedTitle = title.trim();
     if (!trimmedTitle) {
@@ -261,9 +324,109 @@ const CreateSourceModal: React.FC<CreateSourceModalProps> = ({
               >
                 Nhập từng Fact thủ công
               </button>
+              {onUploadFile && (
+                <button
+                  type="button"
+                  onClick={() => setInputMode("file")}
+                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
+                    inputMode === "file"
+                      ? "bg-[#ECFDF5] text-[#008A64] dark:bg-emerald-950/60 dark:text-[#34D399]"
+                      : "text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800"
+                  }`}
+                >
+                  <Upload size={13} />
+                  <span>Tải file Excel / Word</span>
+                </button>
+              )}
             </div>
 
-            {inputMode === "rawText" ? (
+            {inputMode === "file" ? (
+              <div className="space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2 p-3 rounded-xl bg-slate-50 dark:bg-slate-900/40 border border-slate-200 dark:border-slate-800">
+                  <div className="text-xs text-slate-600 dark:text-slate-300 space-y-0.5">
+                    <p className="font-bold text-slate-800 dark:text-slate-100">
+                      Hỗ trợ .xlsx, .csv (nhập hàng loạt theo cột) và .docx, .txt (tự tách đoạn)
+                    </p>
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                      Với file Excel, mỗi dòng là 1 Fact Card; tiêu đề/URL/trích dẫn ở trên dùng làm giá trị mặc định nếu dòng để trống.
+                    </p>
+                  </div>
+                  {onDownloadTemplate && (
+                    <button
+                      type="button"
+                      disabled={downloadingTemplate}
+                      onClick={() => void handleDownloadTemplateClick()}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#008A64]/40 bg-white dark:bg-[#12231C] text-[#008A64] dark:text-[#34D399] hover:bg-emerald-50 dark:hover:bg-emerald-950/40 text-xs font-bold cursor-pointer disabled:opacity-60 shrink-0"
+                    >
+                      {downloadingTemplate ? (
+                        <Loader2 size={13} className="animate-spin" />
+                      ) : (
+                        <Download size={13} />
+                      )}
+                      <span>Tải file mẫu .xlsx</span>
+                    </button>
+                  )}
+                </div>
+
+                <label className="flex flex-col items-center justify-center gap-2 p-6 rounded-xl border-2 border-dashed border-slate-300 dark:border-slate-700 hover:border-[#008A64] bg-white dark:bg-[#12231C] cursor-pointer transition-colors">
+                  <input
+                    type="file"
+                    accept=".xlsx,.csv,.docx,.txt"
+                    onChange={(e) => setSelectedFile(e.target.files?.[0] ?? null)}
+                    className="hidden"
+                  />
+                  <FileSpreadsheet size={28} className="text-[#008A64] dark:text-[#34D399]" />
+                  {selectedFile ? (
+                    <div className="text-center">
+                      <p className="text-sm font-bold text-slate-800 dark:text-slate-100">
+                        {selectedFile.name}
+                      </p>
+                      <p className="text-xs text-slate-500">
+                        {(selectedFile.size / 1024).toFixed(1)} KB · Bấm để chọn file khác
+                      </p>
+                    </div>
+                  ) : (
+                    <div className="text-center">
+                      <p className="text-xs sm:text-sm font-bold text-slate-700 dark:text-slate-200">
+                        Bấm để chọn file Excel (.xlsx, .csv) hoặc Word (.docx, .txt)
+                      </p>
+                      <p className="text-[11px] text-slate-400 mt-0.5">Tối đa 15 MB</p>
+                    </div>
+                  )}
+                </label>
+
+                {selectedFile && !isTabularFile && (
+                  <div className="grid grid-cols-2 gap-3">
+                    <div>
+                      <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-1">
+                        Số câu mỗi đoạn (chunkSentences)
+                      </label>
+                      <input
+                        type="number"
+                        min={1}
+                        max={10}
+                        value={chunkSentences}
+                        onChange={(e) => setChunkSentences(Math.max(1, Number(e.target.value) || 1))}
+                        className="w-full px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#12231C] text-sm"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-1">
+                        Số câu chồng lấp (chunkOverlap &lt; {chunkSentences})
+                      </label>
+                      <input
+                        type="number"
+                        min={0}
+                        max={Math.max(0, chunkSentences - 1)}
+                        value={chunkOverlap}
+                        onChange={(e) => setChunkOverlap(Math.max(0, Number(e.target.value) || 0))}
+                        className="w-full px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#12231C] text-sm"
+                      />
+                    </div>
+                  </div>
+                )}
+              </div>
+            ) : inputMode === "rawText" ? (
               <div className="space-y-3">
                 <textarea
                   rows={5}
