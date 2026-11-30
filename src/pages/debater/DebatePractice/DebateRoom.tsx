@@ -90,7 +90,6 @@ import {
 } from "../../../services/realtimeStt";
 import { useAuth } from "../../../hooks/useAuth";
 import { getSpeakerRelation, isSameUserId } from "../../../utils/debateSpeaker";
-import { emotionLabelVi } from "../../../utils/emotionLabels";
 import {
   useDebateNavigationGuard,
   saveActiveDebateSession,
@@ -898,7 +897,7 @@ const DebateRoom: React.FC = () => {
   const micMeterIntervalRef = useRef<number | null>(null);
 
   const [isSidebarOpen, setIsSidebarOpen] = useState<boolean>(false);
-  const [sidebarTab, setSidebarTab] = useState<string>("evaluator");
+  const [sidebarTab, setSidebarTab] = useState<string>("coach");
   const [hasNewEvaluation, setHasNewEvaluation] = useState<boolean>(false);
   // AI Opponent service failed to initialise / produce its opening turn: the debate is blocked until retried
   const [opponentInitFailed, setOpponentInitFailed] = useState<boolean>(false);
@@ -3357,23 +3356,12 @@ const DebateRoom: React.FC = () => {
 
       setLiveFrameAnalysis(res);
 
+      // Keep face & emotion analysis running silently in the background without drawing a visible bounding box
       const overlay = overlayCanvasRef.current;
       if (overlay) {
         const oCtx = overlay.getContext("2d");
         if (oCtx) {
           oCtx.clearRect(0, 0, overlay.width, overlay.height);
-          if (res.face_detected && res.region) {
-            oCtx.strokeStyle = "#3B82F6";
-            oCtx.lineWidth = 2;
-            oCtx.strokeRect(res.region.x, res.region.y, res.region.w, res.region.h);
-            oCtx.fillStyle = "rgba(59, 130, 246, 0.85)";
-            oCtx.font = "bold 11px sans-serif";
-            oCtx.fillText(
-              `${emotionLabelVi(res.dominant_emotion)} (${res.dominant_score}%)`,
-              res.region.x,
-              Math.max(14, res.region.y - 4)
-            );
-          }
         }
       }
 
@@ -3449,8 +3437,6 @@ const DebateRoom: React.FC = () => {
 
           analysis = turnRes;
           setMultimodalResult(turnRes);
-          setIsSidebarOpen(true);
-          setSidebarTab("evaluator");
         } catch (err) {
           console.error("Error analyzing multimodal turn:", err);
           setRoomFeedback({
@@ -3689,10 +3675,8 @@ const DebateRoom: React.FC = () => {
         if (sampleRes.voice?.transcript_text?.trim() && !argumentTextRef.current.trim()) {
           setArgumentText(sampleRes.voice.transcript_text.trim());
         }
-        setIsSidebarOpen(true);
-        setSidebarTab("evaluator");
         setRoomFeedback({
-          text: `Không tìm thấy thiết bị Mic/Camera vật lý — đã chạy phân tích từ file âm thanh mẫu trên AI Multimodal Service (Điểm phong thái: ${sampleRes.overall_demeanor_score}/100).`,
+          text: "Không tìm thấy thiết bị Mic/Camera vật lý — đã chạy phân tích từ file âm thanh mẫu trên AI Multimodal Service.",
           type: "success",
         });
       } catch (sampleErr) {
@@ -3717,10 +3701,8 @@ const DebateRoom: React.FC = () => {
       if (sampleRes.voice?.transcript_text?.trim()) {
         setArgumentText(sampleRes.voice.transcript_text.trim());
       }
-      setIsSidebarOpen(true);
-      setSidebarTab("evaluator");
       setRoomFeedback({
-        text: `Đã phân tích mẫu giọng nói & biểu cảm (Điểm phong thái: ${sampleRes.overall_demeanor_score}/100, WPM: ${sampleRes.voice.wpm}).`,
+        text: "Đã phân tích mẫu giọng nói & biểu cảm — kết quả sẽ được tổng hợp ở đánh giá cuối trận.",
         type: "success",
       });
     } catch (err) {

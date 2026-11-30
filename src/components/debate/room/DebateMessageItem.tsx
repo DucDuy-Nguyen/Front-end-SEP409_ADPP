@@ -2,7 +2,6 @@ import React from "react";
 import { Bot, User as UserIcon } from "lucide-react";
 import type { DeliveryAnalytics } from "../../../types";
 import ReadAlongText from "./ReadAlongText";
-import { emotionLabelVi } from "../../../utils/emotionLabels";
 
 export interface DebateMessageData {
   id: string;
@@ -37,15 +36,9 @@ const DebateMessageItem: React.FC<DebateMessageItemProps> = ({ message, spokenCh
   const isAI = message.speaker === "AI";
   const isPro = message.side === "Ủng hộ";
 
-  const da = message.deliveryAnalytics;
-  const dominantEmotion = da?.dominantEmotion ?? da?.dominant_emotion;
-  const composureScore = da?.composureScore ?? da?.composure_score;
-  const wpm = da?.wpm;
-  const overallDemeanorScore = da?.overallDemeanorScore ?? da?.overall_demeanor_score;
   const hasDeliveryBadges =
     (message.wordCount !== undefined && message.wordCount !== null && message.wordCount > 0) ||
-    (message.durationSeconds !== undefined && message.durationSeconds !== null && message.durationSeconds > 0) ||
-    Boolean(da);
+    (message.durationSeconds !== undefined && message.durationSeconds !== null && message.durationSeconds > 0);
 
   return (
     <div
@@ -129,22 +122,6 @@ const DebateMessageItem: React.FC<DebateMessageItemProps> = ({ message, spokenCh
             {message.durationSeconds != null && message.durationSeconds > 0 && (
               <span className="px-2 py-0.5 rounded-full bg-white/80 dark:bg-slate-800/80 border border-slate-200/80 dark:border-slate-700">
                 ⏱ {message.durationSeconds}s
-              </span>
-            )}
-            {wpm != null && wpm > 0 && (
-              <span className="px-2 py-0.5 rounded-full bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 border border-blue-200/70 dark:border-blue-800/50 font-medium">
-                🎙 {wpm} WPM
-              </span>
-            )}
-            {dominantEmotion && dominantEmotion !== "none" && (
-              <span className="px-2 py-0.5 rounded-full bg-amber-50 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 border border-amber-200/70 dark:border-amber-800/50 font-medium">
-                😊 {emotionLabelVi(dominantEmotion)}
-                {composureScore != null ? ` (${composureScore}%)` : ""}
-              </span>
-            )}
-            {overallDemeanorScore != null && overallDemeanorScore > 0 && (
-              <span className="px-2 py-0.5 rounded-full bg-blue-50 dark:bg-blue-950/60 text-[#0B5ED7] dark:text-[#60A5FA] border border-blue-200/70 dark:border-blue-800/50 font-semibold">
-                ✨ Phong thái: {overallDemeanorScore}/100
               </span>
             )}
           </div>

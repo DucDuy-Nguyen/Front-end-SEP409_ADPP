@@ -1,7 +1,6 @@
 import React from "react";
 import { Camera, Loader2, Mic, MicOff, Video } from "lucide-react";
 import type { FrameAnalysisResult } from "../../../types";
-import { emotionLabelVi } from "../../../utils/emotionLabels";
 
 export interface AiCameraPanelProps {
   isRecording: boolean;
@@ -112,29 +111,12 @@ const AiCameraPanel: React.FC<AiCameraPanelProps> = ({
               <span>LIVE</span>
             </div>
 
-            {liveFrameAnalysis && liveFrameAnalysis.face_detected ? (
-              <div className="absolute bottom-3 left-3 right-3 px-3 py-2 rounded-xl bg-slate-900/80 backdrop-blur-xs border border-white/10 text-xs text-white flex flex-wrap items-center justify-between gap-2">
-                <span>
-                  Biểu cảm:{" "}
-                  <strong className="text-emerald-300">
-                    {emotionLabelVi(liveFrameAnalysis.dominant_emotion)} ({liveFrameAnalysis.dominant_score}%)
-                  </strong>
-                </span>
-                <span>
-                  Điềm tĩnh:{" "}
-                  <strong className="text-amber-300">{liveFrameAnalysis.composure_instant}%</strong>
-                </span>
-              </div>
-            ) : liveFrameAnalysis && !liveFrameAnalysis.face_detected ? (
+            {liveFrameAnalysis && !liveFrameAnalysis.face_detected && (
               <div
                 role="status"
                 className="absolute bottom-3 left-3 right-3 px-3 py-1.5 rounded-xl bg-amber-950/90 border border-amber-400/50 backdrop-blur-xs text-[11px] font-medium text-amber-200 text-center"
               >
                 Không nhận diện được khuôn mặt — vui lòng di chuyển vào giữa khung hình.
-              </div>
-            ) : (
-              <div className="absolute bottom-3 left-3 right-3 px-3 py-1.5 rounded-xl bg-slate-900/75 backdrop-blur-xs text-[11px] text-slate-300 text-center">
-                Hãy nhìn thẳng vào camera và trình bày lập luận rõ ràng...
               </div>
             )}
           </>

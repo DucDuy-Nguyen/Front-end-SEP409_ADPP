@@ -91,12 +91,11 @@ const DebateSidebar: React.FC<DebateSidebarProps> = ({
 
   const isJudge = userRoleInRoom === "Judge";
 
-  // Tab definitions according to mode
+  // Tab definitions according to mode (per-round scores are hidden during the debate and revealed on final Evaluator result)
   const getTabs = () => {
     if (mode === "ai") {
       return [
         { id: "coach", label: "AI Coach", icon: Lightbulb },
-        { id: "evaluator", label: "Đánh giá", icon: Award },
         { id: "caseplan", label: "Case Plan", icon: BookOpen },
       ];
     }
@@ -110,12 +109,12 @@ const DebateSidebar: React.FC<DebateSidebarProps> = ({
     // 1v1 or 2v2
     return [
       { id: "teams", label: "Đội hình", icon: Users },
-      { id: "evaluator", label: "Đánh giá", icon: Award },
       { id: "coach", label: "Chiến thuật", icon: Lightbulb },
     ];
   };
 
   const tabs = getTabs();
+  const effectiveActiveTab = tabs.some((t) => t.id === activeTab) ? activeTab : tabs[0]?.id ?? "coach";
 
   const handleJudgeSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -174,7 +173,7 @@ const DebateSidebar: React.FC<DebateSidebarProps> = ({
           <div className={`grid grid-cols-${tabs.length} gap-1 bg-slate-100 dark:bg-[#060d1a] p-1 rounded-xl text-xs font-bold`}>
             {tabs.map((t) => {
               const Icon = t.icon;
-              const isActive = activeTab === t.id;
+              const isActive = effectiveActiveTab === t.id;
               return (
                 <button
                   key={t.id}
@@ -197,7 +196,7 @@ const DebateSidebar: React.FC<DebateSidebarProps> = ({
         {/* Tab Content (Scrollable) */}
         <div className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-4">
           {/* TAB: TEAMS (Đội hình 1v1 / 2v2 / Competition) */}
-          {activeTab === "teams" && (
+          {effectiveActiveTab === "teams" && (
             <div className="space-y-4">
               <div className="flex items-center gap-2 font-bold text-slate-900 dark:text-[#F8FAFC] pb-2 border-b border-slate-100 dark:border-slate-800/80 text-[15px]">
                 <Users size={18} className="text-[#0B5ED7]" />
@@ -312,7 +311,7 @@ const DebateSidebar: React.FC<DebateSidebarProps> = ({
           )}
 
           {/* TAB: JUDGE (Giám khảo trong Competition) */}
-          {activeTab === "judge" && (
+          {effectiveActiveTab === "judge" && (
             <div className="space-y-4">
               <div className="flex items-center gap-2 font-bold text-slate-900 dark:text-[#F8FAFC] pb-2 border-b border-slate-100 dark:border-slate-800/80 text-[15px]">
                 <Gavel size={18} className="text-amber-600" />
@@ -433,7 +432,7 @@ const DebateSidebar: React.FC<DebateSidebarProps> = ({
           )}
 
           {/* TAB: COACH / CHIẾN THUẬT */}
-          {activeTab === "coach" && (
+          {effectiveActiveTab === "coach" && (
             <div className="space-y-4">
               <RebuttalSuggestion tips={rebuttalTips} />
               <AICoachingPanel
@@ -447,8 +446,8 @@ const DebateSidebar: React.FC<DebateSidebarProps> = ({
             </div>
           )}
 
-          {/* TAB: EVALUATOR (Đánh giá) */}
-          {activeTab === "evaluator" && (
+          {/* TAB: EVALUATOR (unreachable during debate because "evaluator" is omitted from getTabs; scores show on final result page) */}
+          {effectiveActiveTab === "evaluator" && (
             <div className="space-y-4">
               <div className="flex items-center justify-between pb-2 border-b border-slate-100 dark:border-slate-800/80">
                 <div className="flex items-center gap-2 font-bold text-slate-900 dark:text-[#F8FAFC] text-[15px]">
@@ -671,7 +670,7 @@ const DebateSidebar: React.FC<DebateSidebarProps> = ({
           )}
 
           {/* TAB: CASE PLAN */}
-          {activeTab === "caseplan" && (
+          {effectiveActiveTab === "caseplan" && (
             <div className="space-y-4">
               <div className="flex items-center gap-2 font-bold text-slate-900 dark:text-[#F8FAFC] pb-2 border-b border-slate-100 dark:border-slate-800/80 text-[15px]">
                 <BookOpen size={18} className="text-[#0B5ED7]" />

@@ -2,7 +2,6 @@ import React, { useEffect, useRef, useState } from "react";
 import { Loader2, Mic, MicOff, RefreshCw, User, Video, VideoOff, Volume2 } from "lucide-react";
 import type { FrameAnalysisResult } from "../../../types";
 import type { P2pVideoCallState } from "../../../services/p2pVideoCall";
-import { emotionLabelVi } from "../../../utils/emotionLabels";
 
 export interface P2pPeerInfo {
   userId: number;
@@ -404,29 +403,14 @@ const P2pCameraPanel: React.FC<P2pCameraPanelProps> = ({
           </div>
         )}
 
-        {/* Bottom emotion / face-detection overlay while recording */}
-        {showRecordingVideo && (
-          liveFrameAnalysis && liveFrameAnalysis.face_detected ? (
-            <div className="absolute bottom-2.5 left-2.5 right-2.5 px-3 py-1.5 rounded-xl bg-slate-900/85 backdrop-blur-xs border border-white/10 text-[11px] text-white flex flex-wrap items-center justify-between gap-2">
-              <span>
-                Biểu cảm:{" "}
-                <strong className="text-emerald-300">
-                  {emotionLabelVi(liveFrameAnalysis.dominant_emotion)} ({liveFrameAnalysis.dominant_score}%)
-                </strong>
-              </span>
-              <span>
-                Điềm tĩnh:{" "}
-                <strong className="text-amber-300">{liveFrameAnalysis.composure_instant}%</strong>
-              </span>
-            </div>
-          ) : liveFrameAnalysis && !liveFrameAnalysis.face_detected ? (
-            <div
-              role="status"
-              className="absolute bottom-2.5 left-2.5 right-2.5 px-3 py-1.5 rounded-xl bg-amber-950/90 border border-amber-400/50 backdrop-blur-xs text-[11px] font-medium text-amber-200 text-center"
-            >
-              Không nhận diện được khuôn mặt — vui lòng di chuyển vào giữa khung hình.
-            </div>
-          ) : null
+        {/* Only show no-face warning; emotion/composure runs silently for final evaluation */}
+        {showRecordingVideo && liveFrameAnalysis && !liveFrameAnalysis.face_detected && (
+          <div
+            role="status"
+            className="absolute bottom-2.5 left-2.5 right-2.5 px-3 py-1.5 rounded-xl bg-amber-950/90 border border-amber-400/50 backdrop-blur-xs text-[11px] font-medium text-amber-200 text-center"
+          >
+            Không nhận diện được khuôn mặt — vui lòng di chuyển vào giữa khung hình.
+          </div>
         )}
         </div>
 

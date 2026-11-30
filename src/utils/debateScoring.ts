@@ -127,6 +127,20 @@ export interface NormalizedStageScore {
   maxScore: number;
 }
 
+export interface NormalizedRoundEvaluation {
+  roundNumber: number;
+  stage: string;
+  label: string;
+  /** 0..maxScore. `null` = skipped / did not speak in this round. */
+  score: number | null;
+  maxScore: number;
+  criteria: NormalizedCriterion[];
+  consistencyNote?: string;
+  strengths: string[];
+  weaknesses: string[];
+  suggestions: string[];
+}
+
 /** Result-screen payload. Every score here is already in its display scale. */
 export interface DebateResultData {
   sessionId: string;
@@ -139,6 +153,8 @@ export interface DebateResultData {
   improvements: string[];
   progressTrend?: string;
   stageBreakdown?: NormalizedStageScore[];
+  /** Full per-round evaluation breakdown (score, criteria + reasoning, strengths, weaknesses, suggestions). */
+  roundDetails?: NormalizedRoundEvaluation[];
   /** Evidence check per graded round (RAG). Absent when no round was checked. */
   evidenceRounds?: EvidenceRoundView[];
   /** Win / lose / draw against other learners (P2P 1v1, 2v2). Absent for an AI practice. */
@@ -401,6 +417,34 @@ export function buildDebateResult(input: BuildDebateResultInput): DebateResultDa
     ? unique(roundResults.flatMap((r) => r.weaknesses ?? []))
     : lastTurnEvaluation?.weaknesses ?? [];
 
+  const roundDetails: NormalizedRoundEvaluation[] = [
+    ...roundResults
+      .filter((r) => !skippedStages.includes(r.stage))
+      .map((r, idx) => ({
+        roundNumber: stageRank(r.stage) < STAGE_ORDER.length ? stageRank(r.stage) + 1 : idx + 1,
+        stage: r.stage,
+        label: stageLabel(r.stage),
+        score: isFiniteNumber(r.round_score) ? clampToScale(r.round_score, STAGE_MAX_SCORE, `round ${r.stage}`) : null,
+        maxScore: STAGE_MAX_SCORE,
+        criteria: normalizeCriteria([r.criteria ?? []]).filter((c) => c.score !== null),
+        consistencyNote: r.consistency_note?.trim() || undefined,
+        strengths: unique(r.strengths ?? []),
+        weaknesses: unique(r.weaknesses ?? []),
+        suggestions: unique(r.suggestions ?? []),
+      })),
+    ...skippedStages.map((stage) => ({
+      roundNumber: stageRank(stage) < STAGE_ORDER.length ? stageRank(stage) + 1 : 0,
+      stage,
+      label: stageLabel(stage),
+      score: null,
+      maxScore: STAGE_MAX_SCORE,
+      criteria: [],
+      strengths: [],
+      weaknesses: [],
+      suggestions: [],
+    })),
+  ].sort((a, b) => stageRank(a.stage) - stageRank(b.stage));
+
   return {
     sessionId,
     topicTitle,
@@ -411,6 +455,7 @@ export function buildDebateResult(input: BuildDebateResultInput): DebateResultDa
     improvements,
     progressTrend: sessionResult?.progress_trend || lastTurnEvaluation?.overall_reasoning || undefined,
     stageBreakdown: stageBreakdown.length > 0 ? stageBreakdown : undefined,
+    roundDetails: roundDetails.length > 0 ? roundDetails : undefined,
     evidenceRounds: buildEvidenceRounds(roundResults),
   };
 }

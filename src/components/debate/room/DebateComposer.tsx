@@ -1,7 +1,6 @@
 import React, { useRef, useEffect } from "react";
-import { Mic, Send, Lightbulb, Award, BookOpen, Loader2, Video, Sparkles } from "lucide-react";
+import { Mic, Send, Lightbulb, BookOpen, Loader2, Video, Sparkles } from "lucide-react";
 import { DebateRoleInRoom, FrameAnalysisResult } from "../../../types";
-import { emotionLabelVi } from "../../../utils/emotionLabels";
 
 export interface DebateComposerProps {
   argumentText: string;
@@ -53,8 +52,8 @@ const DebateComposer: React.FC<DebateComposerProps> = ({
   canSpeak = true,
   cannotSpeakReason,
   activeSidebarTab = null,
-  hasNewEvaluation = false,
-  latestScore = null,
+  hasNewEvaluation: _hasNewEvaluation = false,
+  latestScore: _latestScore = null,
   hideRecordingBanner = false,
   onArgumentChange,
   onSend,
@@ -129,18 +128,7 @@ const DebateComposer: React.FC<DebateComposerProps> = ({
                     </>
                   )}
                 </div>
-                {liveFrameAnalysis && liveFrameAnalysis.face_detected ? (
-                  <p className="text-[11px] text-slate-300">
-                    Biểu cảm:{" "}
-                    <span className="font-semibold text-blue-300">
-                      {emotionLabelVi(liveFrameAnalysis.dominant_emotion)} ({liveFrameAnalysis.dominant_score}%)
-                    </span>{" "}
-                    · Điềm tĩnh (Composure):{" "}
-                    <span className="font-semibold text-amber-300">
-                      {liveFrameAnalysis.composure_instant}%
-                    </span>
-                  </p>
-                ) : liveFrameAnalysis && !liveFrameAnalysis.face_detected && hasActiveCamera ? (
+                {liveFrameAnalysis && !liveFrameAnalysis.face_detected && hasActiveCamera ? (
                   <p className="text-[11px] font-medium text-amber-300">
                     Không nhận diện được khuôn mặt — vui lòng di chuyển vào giữa khung hình.
                   </p>
@@ -251,28 +239,6 @@ const DebateComposer: React.FC<DebateComposerProps> = ({
               }`}
             >
               <BookOpen size={17} />
-            </button>
-
-            {/* Evaluation */}
-            <button
-              type="button"
-              onClick={() => onToggleAssistantTab("evaluator")}
-              aria-label="Đánh giá lượt nói (AI Evaluator)"
-              title={
-                latestScore !== null
-                  ? `Đánh giá lượt nói (Điểm gần nhất: ${latestScore}/10)`
-                  : "Đánh giá lượt nói (AI Evaluator)"
-              }
-              className={`relative p-2 rounded-xl transition-colors cursor-pointer focus:outline-none focus:ring-2 focus:ring-[#0B5ED7]/30 ${
-                activeSidebarTab === "evaluator"
-                  ? "bg-[#EAF2FF] dark:bg-blue-950/60 text-[#0B5ED7] dark:text-[#60A5FA]"
-                  : "text-slate-500 hover:text-[#0B5ED7] dark:text-slate-400 dark:hover:text-[#60A5FA] hover:bg-slate-200/60 dark:hover:bg-slate-800"
-              }`}
-            >
-              <Award size={17} />
-              {hasNewEvaluation && activeSidebarTab !== "evaluator" && (
-                <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-[#0B5ED7] ring-2 ring-white dark:ring-[#0F1726]" />
-              )}
             </button>
           </div>
 
