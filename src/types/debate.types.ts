@@ -146,6 +146,7 @@ export interface CreateP2pSessionRequest {
   userSide: SystemDebateSide | number;
   isAI?: boolean;
   turnTimeLimitSeconds?: number;
+  isPublic?: boolean;
 }
 
 export interface JoinSessionRequest {
@@ -159,6 +160,7 @@ export interface Create2v2SessionRequest {
   userSide: SystemDebateSide | number;
   isAI?: boolean;
   turnTimeLimitSeconds?: number;
+  isPublic?: boolean;
 }
 
 export interface Join2v2SessionRequest {
@@ -172,6 +174,34 @@ export interface SendSwapSideRequest {
 export interface RespondSwapSideRequest {
   requesterUserId: number;
   accept: boolean;
+}
+
+export interface KickParticipantRequest {
+  targetUserId: number;
+  reason: string;
+}
+
+export interface PublicDebateRoomDto {
+  sessionId: number;
+  roomCode?: string | null;
+  title: string;
+  topic: string;
+  category?: string | null;
+  difficulty?: string | null;
+  mode: "1v1" | "2v2";
+  isTeamDebate: boolean;
+  isPublic: boolean;
+  maxParticipants: number;
+  participantCount: number;
+  proCount: number;
+  conCount: number;
+  seatsPerSide: number;
+  roundDurationSeconds: number;
+  turnTimeLimitSeconds: number;
+  status: string;
+  hostUserId: number;
+  hostName: string;
+  createdAt: string;
 }
 
 export interface SideSwapRequestResponse {
@@ -234,6 +264,7 @@ export interface TurnDto {
 export interface DebateSessionResponse {
   sessionId: number;
   roomCode?: string | null;
+  isPublic?: boolean;
   title: string;
   topic: string;
   /** Canonical debatable resolution (motion) shared across UI, guides, AI Opponent, AI Hint, and Evaluator. */

@@ -1,5 +1,5 @@
 import React from "react";
-import { ArrowLeft, Loader2, AlertTriangle, CheckCircle2, Mic } from "lucide-react";
+import { ArrowLeft, Loader2, AlertTriangle, CheckCircle2, Mic, LogOut } from "lucide-react";
 import { DebateRoomMode, DebateRoleInRoom } from "../../../types";
 
 export interface DebateHeaderProps {
@@ -160,8 +160,18 @@ const DebateHeader: React.FC<DebateHeaderProps> = ({
           </div>
         </div>
 
-        {/* Right: Submit Action (only when debate completion conditions are satisfied) */}
+        {/* Right: Leave Room + Submit Action */}
         <div className="flex items-center gap-2 sm:gap-2.5 shrink-0">
+          <button
+            type="button"
+            data-testid="header-leave-room-btn"
+            onClick={onExit}
+            className="px-3 sm:px-3.5 py-1.5 rounded-xl text-xs sm:text-sm font-semibold border border-rose-200 dark:border-rose-800/70 bg-rose-50/80 hover:bg-rose-100 dark:bg-rose-950/40 dark:hover:bg-rose-950/70 text-rose-700 dark:text-rose-300 transition-colors cursor-pointer inline-flex items-center gap-1.5 focus:outline-none focus:ring-2 focus:ring-rose-500/30"
+          >
+            <LogOut size={14} />
+            <span>Rời phòng</span>
+          </button>
+
           {(isDebateCompleted || userRoleInRoom === "Judge") && (
             <button
               type="button"

@@ -16,6 +16,10 @@ import {
   Coins,
   ShieldAlert,
   Lightbulb,
+  UserX,
+  Globe,
+  Lock,
+  LogOut,
 } from "lucide-react";
 import paymentApi from "../../../api/paymentApi";
 import { formatAiHintContent } from "../../../utils/aiHintFormatter";
@@ -452,6 +456,13 @@ const DebateRoom: React.FC = () => {
   const activeReadersRef = useRef<Map<SentenceQueue, ReaderMeta>>(new Map());
   // The turn the reader being heard belongs to (its stage names the "skip" button)
   const [readingStage, setReadingStage] = useState<number | null>(null);
+  const [kickTarget, setKickTarget] = useState<{ userId: number; speakerName: string } | null>(null);
+  const [kickReason, setKickReason] = useState<string>("");
+  const [isKicking, setIsKicking] = useState<boolean>(false);
+  const [kickedNotice, setKickedNotice] = useState<{ hostFullName: string; reason: string } | null>(null);
+  const [cancelledNotice, setCancelledNotice] = useState<{ message: string; secondsLeft: number } | null>(null);
+  const [roomAccessDenied, setRoomAccessDenied] = useState<string | null>(null);
+  const [roomUnavailableMessage, setRoomUnavailableMessage] = useState<string | null>(null);
   // Which AI turn owns the live text (and so the reader a late-started or re-enabled voice creates)
   const liveTurnMetaRef = useRef<ReaderMeta | null>(null);
   // The AI is reading a turn aloud: the learner's clock waits, and starts afresh once the reading is over
@@ -926,6 +937,14 @@ const DebateRoom: React.FC = () => {
     userId: number;
     fullName: string;
   } | null>(null);
+  const [remoteTypingUser, setRemoteTypingUser] = useState<{
+    userId: number;
+    fullName: string;
+  } | null>(null);
+  const remoteTypingExpiryRef = useRef<number | null>(null);
+  const localTypingStopTimerRef = useRef<number | null>(null);
+  const localTypingSentRef = useRef<boolean>(false);
+  const lastLocalTypingPingMsRef = useRef<number>(0);
 
   const numSessionId = parseInt(sessionId, 10);
   const isBackendSession = !isNaN(numSessionId) && numSessionId > 0;
@@ -1331,6 +1350,8 @@ const DebateRoom: React.FC = () => {
       // The preparation clock was restarted while this request was in flight: its answer is older, drop it
       if (epochAtRequest !== sessionClockEpochRef.current) return null;
       if (res?.success && res.data) {
+        setRoomAccessDenied(null);
+        setRoomUnavailableMessage(null);
         setIsReconnecting(false);
         syncServerClock(res.data);
         setSessionDetails(res.data);
@@ -1394,12 +1415,45 @@ const DebateRoom: React.FC = () => {
         }
         return res.data;
       }
+      if (res && !res.success && ((res.errors as { code?: string } | undefined)?.code === "NOT_PARTICIPANT" || res.message?.includes("không có quyền") || res.message?.includes("đã đầy"))) {
+        setRoomAccessDenied(res.message || "Phòng tranh biện đã đầy. Bạn không có quyền truy cập vào phòng này.");
+        void debateHubService.disconnect();
+      } else if (res && !res.success && (res.message?.toLowerCase().includes("not found") || res.message?.includes("không tồn tại"))) {
+        setRoomUnavailableMessage("Phòng tranh biện không tồn tại hoặc đã bị hủy.");
+        void debateHubService.disconnect();
+      }
       return null;
-    } catch (e) {
+    } catch (e: unknown) {
       const ended = getCompetitionMatchEnded(e);
       if (ended) {
         setIsReconnecting(false);
         setMatchEnded(ended);
+        return null;
+      }
+      const errObj = e as {
+        message?: string;
+        errors?: { code?: string };
+        response?: { status?: number; data?: { message?: string; errors?: { code?: string } } };
+      };
+      const errCode = errObj?.errors?.code || errObj?.response?.data?.errors?.code;
+      const errMsg = errObj?.response?.data?.message || errObj?.message || "";
+      if (
+        errCode === "NOT_PARTICIPANT" ||
+        errObj?.response?.status === 403 ||
+        errMsg.includes("không có quyền") ||
+        errMsg.includes("đã đầy")
+      ) {
+        setRoomAccessDenied(errMsg || "Phòng tranh biện đã đầy. Bạn không có quyền truy cập vào phòng này.");
+        void debateHubService.disconnect();
+        return null;
+      }
+      if (
+        errObj?.response?.status === 404 ||
+        errMsg.toLowerCase().includes("not found") ||
+        errMsg.includes("không tồn tại")
+      ) {
+        setRoomUnavailableMessage("Phòng tranh biện không tồn tại hoặc đã bị hủy.");
+        void debateHubService.disconnect();
         return null;
       }
       if (isP2pOr2v2) {
@@ -1537,7 +1591,16 @@ const DebateRoom: React.FC = () => {
       handledTimeoutKeyRef.current = turnKey;
 
       // Time is up: auto-submit either what the speaker wrote, or a default timeout notice if empty (for AI, P2P, 2v2, Challenge, Competition)
-      const isMyTurnToSpeak = (!isP2pOr2v2 || isMyP2pTurn) && userRoleInRoom === "Debater";
+      const alreadySpokenByMeIn2v2Round =
+        is2v2 &&
+        messages.some(
+          (m) =>
+            m.roundNumber === currentRound &&
+            (m.isCurrentUser ||
+              (currentUserId != null && m.speakerUserId != null && isSameUserId(m.speakerUserId, currentUserId)))
+        );
+      const isMyTurnToSpeak =
+        (!isP2pOr2v2 || (isMyP2pTurn && !alreadySpokenByMeIn2v2Round)) && userRoleInRoom === "Debater";
       if (isMyTurnToSpeak) {
         setIsRecording(false);
         const hasWritten = Boolean(argumentTextRef.current.trim());
@@ -1552,21 +1615,25 @@ const DebateRoom: React.FC = () => {
         return;
       }
 
-      writeStoredValue(EXPIRED_STORAGE_PREFIX + turnKey, "1");
-
-      setSecondsRemaining(0);
-      setIsTurnExpired(true);
-      setIsRecording(false);
-      setTimedOutRounds((prev) => (prev.includes(currentRound) ? prev : [...prev, currentRound]));
-
       const roundLabel =
         currentRound === 1 ? "Mở đầu" : currentRound === 2 ? "Phản biện" : "Kết luận";
 
       if (isP2pOr2v2) {
-        // Backend owns turn transitions in P2P/2v2 mode: do not fake a local turn transition
+        // Backend owns turn transitions in P2P/2v2 mode: do not mark the whole round as timed out
+        // when only one side's turn expired; notify clearly which side ran out of time and sync.
+        writeStoredValue(EXPIRED_STORAGE_PREFIX + turnKey, "1");
+        setSecondsRemaining(0);
+        setIsTurnExpired(true);
+        setIsRecording(false);
+
+        const expiredSideLabel =
+          sessionDetails?.currentTurnSide === 1 || String(sessionDetails?.currentTurnSide) === "PRO"
+            ? "phe Ủng hộ (PRO)"
+            : "phe Phản đối (CON)";
+
         setRoomFeedback({
-          text: `Đã hết thời gian phát biểu ở Vòng ${currentRound} (${roundLabel}). Đang đồng bộ trạng thái lượt tiếp theo với máy chủ...`,
-          type: "error",
+          text: `Đã hết thời gian lượt của ${expiredSideLabel} (Vòng ${currentRound} - ${roundLabel}). Đang chuyển sang lượt tiếp theo...`,
+          type: "warning",
         });
         if (isBackendSession) {
           loadBackendSession(numSessionId);
@@ -1574,11 +1641,20 @@ const DebateRoom: React.FC = () => {
         }
         return;
       }
+
+      writeStoredValue(EXPIRED_STORAGE_PREFIX + turnKey, "1");
+
+      setSecondsRemaining(0);
+      setIsTurnExpired(true);
+      setIsRecording(false);
+      setTimedOutRounds((prev) => (prev.includes(currentRound) ? prev : [...prev, currentRound]));
     },
     [
       EffectiveDebateCompleted,
       currentRound,
+      currentUserId,
       hasDebaterSpokenInCurrentRound,
+      is2v2,
       isAiGenerating,
       isBackendSession,
       isMyP2pTurn,
@@ -1587,7 +1663,9 @@ const DebateRoom: React.FC = () => {
       isWaitingForOpponentInAiMode,
       loadBackendSession,
       loadBackendTranscript,
+      messages,
       numSessionId,
+      sessionDetails?.currentTurnSide,
       userRoleInRoom,
     ]
   );
@@ -1669,6 +1747,10 @@ const DebateRoom: React.FC = () => {
     when:
       !watchRedirect &&
       !matchEnded &&
+      !kickedNotice &&
+      !cancelledNotice &&
+      !roomAccessDenied &&
+      !roomUnavailableMessage &&
       (isDebateActivelyInProgress || isCompetitionLive || (isDebateLeaveEnabled() && isWaitingInLobby && !isLoadingBackendSession)),
     defaultExitPath: "/debater/dashboard",
     beforeUnloadMessage: isCompetitionLive ? COMPETITION_DISCONNECT_WARNING : "",
@@ -1891,7 +1973,9 @@ const DebateRoom: React.FC = () => {
     // Only when it really is the learner's turn now (not while sending, nor while the AI writes its next turn)
     if (isSubmittingRef.current || isAiGenerating || isWaitingForOpponentInAiMode || !opponentReady) return;
     if (sessionStorage.getItem(EXPIRED_STORAGE_PREFIX + activeTurnKey) === "1") return;
-    const fullSeconds = currentRound === 1 ? ROUND_1_DEFAULT_SECONDS : SUBSEQUENT_ROUND_SECONDS;
+    const fullSeconds =
+      sessionDetails?.currentTurn?.timeLimitSeconds ||
+      (currentRound === 1 ? ROUND_1_DEFAULT_SECONDS : SUBSEQUENT_ROUND_SECONDS);
     writeStoredValue(DEADLINE_STORAGE_PREFIX + activeTurnKey, String(Date.now() + fullSeconds * 1000));
     setSecondsRemaining(fullSeconds);
   }, [
@@ -1904,6 +1988,7 @@ const DebateRoom: React.FC = () => {
     isAiGenerating,
     isWaitingForOpponentInAiMode,
     opponentReady,
+    sessionDetails?.currentTurn?.timeLimitSeconds,
   ]);
 
   useEffect(() => {
@@ -1929,30 +2014,31 @@ const DebateRoom: React.FC = () => {
     }
 
     const defaultDurationSec =
-      isP2pOr2v2 && sessionDetails?.currentTurn?.timeLimitSeconds
+      sessionDetails?.currentTurn?.timeLimitSeconds
         ? sessionDetails.currentTurn.timeLimitSeconds
         : currentRound === 1
           ? ROUND_1_DEFAULT_SECONDS
           : SUBSEQUENT_ROUND_SECONDS;
 
-    let deadlineMs = readStoredNumber(DEADLINE_STORAGE_PREFIX + activeTurnKey);
+    const serverTurnStartMs =
+      sessionDetails?.currentTurn?.startedAt
+        ? serverTimeToLocalMs(sessionDetails.currentTurn.startedAt, serverOffsetRef.current)
+        : null;
+
+    let deadlineMs =
+      isP2pOr2v2 && serverTurnStartMs
+        ? serverTurnStartMs + defaultDurationSec * 1000
+        : readStoredNumber(DEADLINE_STORAGE_PREFIX + activeTurnKey);
     if (!deadlineMs || deadlineMs <= 0) {
-      // Prefer official server turn start timestamp if available; fallback to Round 1 server start or local now.
-      const serverTurnStartMs =
-        sessionDetails?.currentTurn?.startedAt
-          ? serverTimeToLocalMs(sessionDetails.currentTurn.startedAt, serverOffsetRef.current)
-          : null;
+      // Fallback to Round 1 server start or local now when per-turn server start isn't present.
       const roundOneStartMs =
         currentRound === 1 && roundOneStartIsoRef.current && (isP2pOr2v2 || aiSide !== "pro")
           ? serverTimeToLocalMs(roundOneStartIsoRef.current, serverOffsetRef.current)
           : null;
-      const authoritativeStartMs =
-        isP2pOr2v2 && serverTurnStartMs
-          ? serverTurnStartMs
-          : roundOneStartMs ?? Date.now();
+      const authoritativeStartMs = roundOneStartMs ?? Date.now();
       deadlineMs = authoritativeStartMs + defaultDurationSec * 1000;
-      writeStoredValue(DEADLINE_STORAGE_PREFIX + activeTurnKey, String(deadlineMs));
     }
+    writeStoredValue(DEADLINE_STORAGE_PREFIX + activeTurnKey, String(deadlineMs));
 
     const syncClock = () => {
       const remaining = Math.max(0, Math.ceil((deadlineMs! - Date.now()) / 1000));
@@ -1987,6 +2073,7 @@ const DebateRoom: React.FC = () => {
     hasDebaterSpokenInCurrentRound,
     isCountdownActive,
     isP2pOr2v2,
+    sessionDetails?.currentTurn?.startedAt,
     sessionDetails?.currentTurn?.timeLimitSeconds,
     timedOutRounds,
   ]);
@@ -2297,11 +2384,40 @@ const DebateRoom: React.FC = () => {
     onUserLeft: (data) => {
       roomVideo.handleUserLeft(Number(data.userId));
       if (!isSameUserId(data.userId, currentUserId)) {
-        setRoomFeedback({
-          text: `${data.fullName} đã rời phòng tranh biện.`,
-          type: "warning",
-        });
+        const isHostLeaving = Boolean(
+          sessionDetails && isSameUserId(data.userId, sessionDetails.createdByUserId)
+        );
+        if (isHostLeaving) {
+          setRoomFeedback({
+            text: `Chủ phòng (${data.fullName}) đã rời phòng. Phòng đang bị hủy...`,
+            type: "warning",
+          });
+        } else {
+          setRoomFeedback({
+            text: isWaitingInLobby
+              ? `${data.fullName} đã rời phòng chờ. Phòng đang chờ đối thủ mới tham gia.`
+              : `${data.fullName} đã rời phòng tranh biện.`,
+            type: "warning",
+          });
+        }
       }
+      loadBackendSession(numSessionId);
+    },
+    onParticipantKicked: (data) => {
+      if (isSameUserId(data.targetUserId, currentUserId)) {
+        clearActiveDebateSession(sessionId);
+        setIsRecording(false);
+        setKickedNotice({
+          hostFullName: data.hostFullName || "Chủ phòng",
+          reason: data.reason || "Không có lý do cụ thể.",
+        });
+        void debateHubService.disconnect();
+        return;
+      }
+      setRoomFeedback({
+        text: `${data.targetFullName} đã bị ${data.hostFullName || "chủ phòng"} mời ra khỏi phòng (Lý do: ${data.reason}).`,
+        type: "warning",
+      });
       loadBackendSession(numSessionId);
     },
     onSpeakingStatusChanged: (data) => {
@@ -2311,6 +2427,24 @@ const DebateRoom: React.FC = () => {
         } else {
           setRemoteSpeakingUser((prev) => (prev?.userId === data.userId ? null : prev));
           setRemoteLiveTranscript((prev) => (prev?.userId === data.userId ? null : prev));
+        }
+      }
+    },
+    onTypingStatusChanged: (data) => {
+      if (!isSameUserId(data.userId, currentUserId)) {
+        if (remoteTypingExpiryRef.current !== null) {
+          window.clearTimeout(remoteTypingExpiryRef.current);
+          remoteTypingExpiryRef.current = null;
+        }
+        if (data.isTyping) {
+          setRemoteTypingUser({ userId: data.userId, fullName: data.fullName });
+          // Auto-clear after 4.5s in case the remote peer disconnects mid-type
+          remoteTypingExpiryRef.current = window.setTimeout(() => {
+            setRemoteTypingUser((prev) => (prev?.userId === data.userId ? null : prev));
+            remoteTypingExpiryRef.current = null;
+          }, 4500);
+        } else {
+          setRemoteTypingUser((prev) => (prev?.userId === data.userId ? null : prev));
         }
       }
     },
@@ -2341,6 +2475,7 @@ const DebateRoom: React.FC = () => {
     },
     onArgumentSubmitted: (data) => {
       setRemoteSpeakingUser(null);
+      setRemoteTypingUser(null);
       setRemoteLiveTranscript(null);
       loadBackendTranscript(numSessionId);
       loadBackendSession(numSessionId);
@@ -2403,15 +2538,38 @@ const DebateRoom: React.FC = () => {
       loadBackendSession(numSessionId);
       if (data.status === "Completed") {
         setIsDebateCompleted(true);
+      } else if (data.status === "Waiting") {
+        // Non-host left an in-progress match: return host (and remaining players) cleanly to the in-room waiting lobby
+        clearDebateRoomStorage(sessionId);
+        setMessages([]);
+        setCurrentRound(1);
+        setSecondsRemaining(0);
+        setIsTurnExpired(false);
+        setIsDebateCompleted(false);
+        setIsRecording(false);
+        setRemoteSpeakingUser(null);
+        setRemoteTypingUser(null);
+        setRemoteLiveTranscript(null);
+        setSessionDetails((prev) => (prev ? { ...prev, status: 1, startedAt: undefined } : prev));
+        setRoomFeedback({
+          text: data.reason || "Đối thủ đã rời trận đấu. Phòng đã quay lại trạng thái phòng chờ đối thủ mới.",
+          type: "warning",
+        });
       } else if (data.status === "Cancelled") {
         setSecondsRemaining(0);
         setIsRecording(false);
         setRemoteSpeakingUser(null);
+        setRemoteTypingUser(null);
         setSessionDetails((prev) => (prev ? { ...prev, status: 4 } : prev));
-        setRoomFeedback({
-          text: "Phiên tranh biện đã bị huỷ vì có người rời trận.",
-          type: "warning",
-        });
+        clearDebateRoomStorage(sessionId);
+        void debateHubService.disconnect();
+        setCancelledNotice((prev) =>
+          prev ?? {
+            message:
+              "Chủ phòng đã rời phòng nên phòng tranh biện đã bị hủy. Hệ thống sẽ tự động chuyển bạn ra Danh sách các trận đấu.",
+            secondsLeft: 5,
+          }
+        );
       }
     },
     onReconnecting: () => {
@@ -2436,7 +2594,9 @@ const DebateRoom: React.FC = () => {
       onRoomVideoSignal: (d) => hubCallbacksRef.current.onRoomVideoSignal?.(d),
       onUserJoined: (d) => hubCallbacksRef.current.onUserJoined?.(d),
       onUserLeft: (d) => hubCallbacksRef.current.onUserLeft?.(d),
+      onParticipantKicked: (d) => hubCallbacksRef.current.onParticipantKicked?.(d),
       onSpeakingStatusChanged: (d) => hubCallbacksRef.current.onSpeakingStatusChanged?.(d),
+      onTypingStatusChanged: (d) => hubCallbacksRef.current.onTypingStatusChanged?.(d),
       onLiveTranscriptUpdated: (d) => hubCallbacksRef.current.onLiveTranscriptUpdated?.(d),
       onArgumentSubmitted: (d) => hubCallbacksRef.current.onArgumentSubmitted?.(d),
       onTeamCallSignal: (d) => hubCallbacksRef.current.onTeamCallSignal?.(d),
@@ -4067,15 +4227,10 @@ const DebateRoom: React.FC = () => {
     }
   };
 
-  // A Backend debate that ends DURING this visit (my last turn, the AI's last turn, or the other side's last turn
-  // seen by polling) goes straight to the result page. One opened already completed (history) stays here.
-  const finishDebateRef = useRef(handleFinishDebate);
-  useEffect(() => {
-    finishDebateRef.current = handleFinishDebate; // runs before the effect below (declaration order)
-  });
+  // When a Backend debate finishes during this visit, refresh the transcript so everyone can read the final
+  // closing speech; do NOT auto-redirect to /result — only open the grading popup when the user clicks "Nộp bài".
   const openedCompletedRef = useRef<boolean | null>(null);
-  // One automatic attempt per visit: if it stops on a guard (account / session not loaded), the retry button takes over
-  const autoFinishTriedRef = useRef(false);
+  const completedTranscriptSyncedRef = useRef(false);
   const backendCompleted = sessionDetails ? sessionDetails.status === 3 || String(sessionDetails.status) === "Completed" : null;
   useEffect(() => {
     if (!isBackendSession || backendCompleted === null) return;
@@ -4083,13 +4238,60 @@ const DebateRoom: React.FC = () => {
       openedCompletedRef.current = backendCompleted;
       return;
     }
-    // The Backend says Completed only once the last turn is recorded (and the evaluation has started)
     if (!openedCompletedRef.current && backendCompleted && EffectiveDebateCompleted && !isSubmitting && !isAiGenerating
-      && !autoFinishTriedRef.current) {
-      autoFinishTriedRef.current = true;
-      void finishDebateRef.current();
+      && !completedTranscriptSyncedRef.current) {
+      completedTranscriptSyncedRef.current = true;
+      if (numSessionId > 0) {
+        void loadBackendTranscript(numSessionId);
+      }
     }
-  }, [isBackendSession, backendCompleted, EffectiveDebateCompleted, isSubmitting, isAiGenerating]);
+  }, [isBackendSession, backendCompleted, EffectiveDebateCompleted, isSubmitting, isAiGenerating, numSessionId, loadBackendTranscript]);
+
+  // Auto-leave countdown when a session is cancelled while the user is in the room:
+  // non-host players in P2P/2v2 go directly to the public rooms list ("Danh sách các trận đấu").
+  const cancelledExitPath = isP2pOr2v2
+    ? !isHost
+      ? "/debater/public-rooms"
+      : is2v2
+        ? "/debater/debate-2v2"
+        : "/debater/debate-1v1"
+    : "/debater/dashboard";
+
+  useEffect(() => {
+    if (!cancelledNotice) return;
+    if (cancelledNotice.secondsLeft <= 0) {
+      navigate(cancelledExitPath);
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      setCancelledNotice((prev) =>
+        prev ? { ...prev, secondsLeft: prev.secondsLeft - 1 } : null
+      );
+    }, 1000);
+    return () => window.clearTimeout(timer);
+  }, [cancelledNotice, cancelledExitPath, navigate]);
+
+  // Also trigger cancelled notice via polling if SignalR missed the Cancelled broadcast during an active visit
+  const openedCancelledRef = useRef<boolean | null>(null);
+  useEffect(() => {
+    if (!isBackendSession || !sessionDetails) return;
+    const isNowCancelled =
+      sessionDetails.status === 4 || String(sessionDetails.status) === "Cancelled";
+    if (openedCancelledRef.current === null) {
+      openedCancelledRef.current = isNowCancelled;
+      return;
+    }
+    if (!openedCancelledRef.current && isNowCancelled && !cancelledNotice && !kickedNotice) {
+      clearDebateRoomStorage(sessionId);
+      setIsRecording(false);
+      setCancelledNotice({
+        message: isHost
+          ? "Đối thủ đã rời trận nên phiên tranh biện đã bị hủy. Hệ thống sẽ chuyển bạn ra ngoài phòng chờ đối thủ."
+          : "Chủ phòng đã rời phòng nên phòng tranh biện đã bị hủy. Hệ thống sẽ tự động chuyển bạn ra Danh sách các trận đấu.",
+        secondsLeft: 5,
+      });
+    }
+  }, [isBackendSession, sessionDetails, cancelledNotice, kickedNotice, sessionId, isHost]);
 
   // Team Roster Groups for DebateSidebar (when in 1v1 / 2v2 / competition mode)
   const proTeamGroup: DebateTeamGroup = {
@@ -4152,8 +4354,124 @@ const DebateRoom: React.FC = () => {
     (pendingTurnEvaluation ? TURN_EVALUATION_ERROR : null) ||
     (finishEvaluationFailed ? FINISH_EVALUATION_ERROR : null);
 
+  // Block direct link entry into a Cancelled or Non-Existent room (when not currently showing the live cancel countdown modal)
+  const isOpenedAlreadyCancelled =
+    isBackendSession &&
+    Boolean(sessionDetails) &&
+    (sessionDetails?.status === 4 || String(sessionDetails?.status) === "Cancelled") &&
+    !cancelledNotice;
+
+  // Reject unauthorized 3rd-party debaters pasting the URL of a full/active room
+  const isUnauthorizedThirdParty =
+    isBackendSession &&
+    Boolean(sessionDetails) &&
+    currentUserId !== null &&
+    !isParticipant &&
+    !isCompetition &&
+    user?.role?.toLowerCase() !== "admin" &&
+    user?.role?.toLowerCase() !== "organizer" &&
+    queryRole !== "judge" &&
+    ((sessionDetails?.participants.length ?? 0) >= seatCount ||
+      sessionDetails?.status === 2 ||
+      String(sessionDetails?.status) === "InProgress");
+
+  // Keep ALL hooks above early returns to satisfy React's Rules of Hooks
+  useEffect(() => {
+    if (isOpenedAlreadyCancelled) {
+      void debateHubService.disconnect();
+    }
+  }, [isOpenedAlreadyCancelled]);
+
+  useEffect(() => {
+    if (isUnauthorizedThirdParty && !roomAccessDenied) {
+      setRoomAccessDenied(
+        "Phòng tranh biện đã đủ người hoặc đang diễn ra. Bạn không thể truy cập bằng đường dẫn trực tiếp."
+      );
+      void debateHubService.disconnect();
+    }
+  }, [isUnauthorizedThirdParty, roomAccessDenied]);
+
   if (matchEnded) return <CompetitionMatchEnded info={matchEnded} notice={matchEndedNotice} />;
 
+  if (roomUnavailableMessage || isOpenedAlreadyCancelled) {
+    return (
+      <div
+        data-testid="room-unavailable"
+        className="flex flex-col items-center justify-center min-h-[calc(100vh-8rem)] p-6 text-center"
+      >
+        <div className="w-full max-w-md rounded-2xl border border-amber-200 dark:border-amber-900/60 bg-white dark:bg-[#0F1726] p-7 shadow-xl space-y-4">
+          <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-amber-50 dark:bg-amber-950/60 text-amber-600 dark:text-amber-400">
+            <AlertCircle size={28} />
+          </div>
+          <div className="space-y-1.5">
+            <h2 className="text-lg font-black text-slate-900 dark:text-slate-100">
+              Phòng không tồn tại hoặc đã bị hủy
+            </h2>
+            <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
+              {roomUnavailableMessage ||
+                "Phòng tranh biện này đã bị hủy hoặc không còn tồn tại nên bạn không thể truy cập."}
+            </p>
+          </div>
+          <div className="flex flex-col sm:flex-row items-center gap-2 pt-1">
+            <button
+              type="button"
+              onClick={() => navigate("/debater/dashboard")}
+              className="w-full sm:flex-1 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 hover:bg-slate-100 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs sm:text-sm font-bold transition-colors cursor-pointer"
+            >
+              Quay về trang chủ
+            </button>
+            <button
+              type="button"
+              onClick={() => navigate("/debater/public-rooms")}
+              className="w-full sm:flex-1 py-2.5 rounded-xl bg-[#0B5ED7] hover:bg-[#0a4fb4] text-white text-xs sm:text-sm font-bold transition-colors cursor-pointer"
+            >
+              Danh sách trận đấu
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (roomAccessDenied || isUnauthorizedThirdParty) {
+    return (
+      <div
+        data-testid="room-access-denied"
+        className="flex flex-col items-center justify-center min-h-[calc(100vh-8rem)] p-6 text-center"
+      >
+        <div className="w-full max-w-md rounded-2xl border border-rose-200 dark:border-rose-900/60 bg-white dark:bg-[#0F1726] p-7 shadow-xl space-y-4">
+          <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-rose-50 dark:bg-rose-950/60 text-rose-600 dark:text-rose-400">
+            <ShieldAlert size={28} />
+          </div>
+          <div className="space-y-1.5">
+            <h2 className="text-lg font-black text-slate-900 dark:text-slate-100">
+              Truy cập bị từ chối
+            </h2>
+            <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
+              {roomAccessDenied ||
+                "Phòng tranh biện đã đủ người hoặc đang diễn ra. Bạn không có quyền vào phòng này."}
+            </p>
+          </div>
+          <div className="flex flex-col sm:flex-row items-center gap-2 pt-1">
+            <button
+              type="button"
+              onClick={() => navigate("/debater/dashboard")}
+              className="w-full sm:flex-1 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 hover:bg-slate-100 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs sm:text-sm font-bold transition-colors cursor-pointer"
+            >
+              Quay về trang chủ
+            </button>
+            <button
+              type="button"
+              onClick={() => navigate("/debater/public-rooms")}
+              className="w-full sm:flex-1 py-2.5 rounded-xl bg-[#0B5ED7] hover:bg-[#0a4fb4] text-white text-xs sm:text-sm font-bold transition-colors cursor-pointer"
+            >
+              Danh sách trận đấu
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="w-full flex flex-col h-[calc(100vh-5.5rem)] min-h-[580px] bg-white dark:bg-[#080F1B] rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-2xs overflow-hidden">
@@ -4176,7 +4494,7 @@ const DebateRoom: React.FC = () => {
         isEvaluating={isEvaluating}
         isDebateCompleted={EffectiveDebateCompleted}
         canSubmitDebate={EffectiveDebateCompleted}
-        onExit={() => requestExit("/debater/dashboard")}
+        onExit={() => requestExit(isP2pOr2v2 ? "/debater/public-rooms" : "/debater/dashboard")}
         onSubmitDebate={handleFinishDebate}
       />
 
@@ -4410,6 +4728,17 @@ const DebateRoom: React.FC = () => {
                 <span className="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
                   {is2v2 ? "Tranh biện 2 vs 2" : "Đối kháng 1 vs 1 P2P"}
                 </span>
+                <span
+                  data-testid="waiting-room-visibility-badge"
+                  className={`inline-flex items-center gap-1 text-xs font-bold px-2.5 py-0.5 rounded-full border ${
+                    sessionDetails.isPublic
+                      ? "bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800/60"
+                      : "bg-indigo-50 dark:bg-indigo-950/50 text-indigo-700 dark:text-indigo-300 border-indigo-200 dark:border-indigo-800/60"
+                  }`}
+                >
+                  {sessionDetails.isPublic ? <Globe size={12} /> : <Lock size={12} />}
+                  <span>{sessionDetails.isPublic ? "Công khai (Public)" : "Riêng tư (Private)"}</span>
+                </span>
               </div>
               <h2 className="text-xl sm:text-2xl font-black text-slate-900 dark:text-[#F8FAFC]">
                 {sessionDetails.title || motionText}
@@ -4521,15 +4850,30 @@ const DebateRoom: React.FC = () => {
                         </p>
                       </div>
                     </div>
-                    {is2v2 && mySide === 2 && p.userId !== undefined && p.userId !== null && (
-                      <button
-                        type="button"
-                        onClick={() => handleSendSwapRequest(p.userId!)}
-                        className="text-[11px] px-2.5 py-1 bg-purple-50 text-purple-700 hover:bg-purple-100 rounded-lg font-semibold transition-colors cursor-pointer"
-                      >
-                        Mời tráo phe
-                      </button>
-                    )}
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      {is2v2 && mySide === 2 && p.userId !== undefined && p.userId !== null && (
+                        <button
+                          type="button"
+                          onClick={() => handleSendSwapRequest(p.userId!)}
+                          className="text-[11px] px-2.5 py-1 bg-purple-50 text-purple-700 hover:bg-purple-100 rounded-lg font-semibold transition-colors cursor-pointer"
+                        >
+                          Mời tráo phe
+                        </button>
+                      )}
+                      {isHost && isWaitingInLobby && !p.isAI && p.userId != null && !isSameUserId(p.userId, currentUserId) && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setKickTarget({ userId: p.userId!, speakerName: p.speakerName || "Người tham gia" });
+                            setKickReason("");
+                          }}
+                          className="inline-flex items-center gap-1 text-[11px] px-2.5 py-1 bg-rose-50 text-rose-700 hover:bg-rose-100 dark:bg-rose-950/60 dark:text-rose-300 dark:hover:bg-rose-900/70 rounded-lg font-semibold transition-colors cursor-pointer"
+                        >
+                          <UserX size={12} />
+                          <span>Kick</span>
+                        </button>
+                      )}
+                    </div>
                   </div>
                 ))}
                 {proParticipants.length < seatsPerSide && (
@@ -4571,15 +4915,30 @@ const DebateRoom: React.FC = () => {
                         </p>
                       </div>
                     </div>
-                    {is2v2 && mySide === 1 && p.userId !== undefined && p.userId !== null && (
-                      <button
-                        type="button"
-                        onClick={() => handleSendSwapRequest(p.userId!)}
-                        className="text-[11px] px-2.5 py-1 bg-purple-50 text-purple-700 hover:bg-purple-100 rounded-lg font-semibold transition-colors cursor-pointer"
-                      >
-                        Mời tráo phe
-                      </button>
-                    )}
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      {is2v2 && mySide === 1 && p.userId !== undefined && p.userId !== null && (
+                        <button
+                          type="button"
+                          onClick={() => handleSendSwapRequest(p.userId!)}
+                          className="text-[11px] px-2.5 py-1 bg-purple-50 text-purple-700 hover:bg-purple-100 rounded-lg font-semibold transition-colors cursor-pointer"
+                        >
+                          Mời tráo phe
+                        </button>
+                      )}
+                      {isHost && isWaitingInLobby && !p.isAI && p.userId != null && !isSameUserId(p.userId, currentUserId) && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setKickTarget({ userId: p.userId!, speakerName: p.speakerName || "Người tham gia" });
+                            setKickReason("");
+                          }}
+                          className="inline-flex items-center gap-1 text-[11px] px-2.5 py-1 bg-rose-50 text-rose-700 hover:bg-rose-100 dark:bg-rose-950/60 dark:text-rose-300 dark:hover:bg-rose-900/70 rounded-lg font-semibold transition-colors cursor-pointer"
+                        >
+                          <UserX size={12} />
+                          <span>Kick</span>
+                        </button>
+                      )}
+                    </div>
                   </div>
                 ))}
                 {conParticipants.length < seatsPerSide && (
@@ -4592,7 +4951,16 @@ const DebateRoom: React.FC = () => {
           </div>
 
           <div className="pt-4 border-t border-slate-100 dark:border-slate-800 flex flex-col sm:flex-row items-center justify-between gap-4">
-            <div className="flex items-center gap-2 w-full sm:w-auto">
+            <div className="flex items-center gap-2 flex-wrap w-full sm:w-auto">
+              <button
+                type="button"
+                data-testid="lobby-leave-room-btn"
+                onClick={() => requestExit(isP2pOr2v2 ? "/debater/public-rooms" : "/debater/dashboard")}
+                className="px-4 py-2.5 bg-rose-50 hover:bg-rose-100 dark:bg-rose-950/40 dark:hover:bg-rose-950/70 border border-rose-200 dark:border-rose-800/70 text-rose-700 dark:text-rose-300 rounded-xl text-xs sm:text-sm font-bold transition-colors cursor-pointer flex items-center gap-1.5"
+              >
+                <LogOut size={14} />
+                <span>Rời phòng</span>
+              </button>
               {is2v2 && (
                 <button
                   type="button"
@@ -4702,6 +5070,26 @@ const DebateRoom: React.FC = () => {
                 isCurrentUserRecording={isRecording}
               />
             )}
+            {!remoteSpeakingUser && !remoteLiveTranscript && remoteTypingUser && (
+              <div
+                data-testid="remote-typing-indicator"
+                className="mx-4 mt-2 px-3.5 py-2 rounded-xl bg-sky-50 dark:bg-sky-950/30 border border-sky-200 dark:border-sky-800 flex items-center justify-between text-xs text-sky-800 dark:text-sky-300"
+              >
+                <div className="flex items-center gap-2">
+                  <span className="inline-flex items-center gap-0.5 shrink-0" aria-hidden="true">
+                    <span className="w-1.5 h-1.5 rounded-full bg-sky-500 animate-bounce [animation-delay:-0.25s]" />
+                    <span className="w-1.5 h-1.5 rounded-full bg-sky-500 animate-bounce [animation-delay:-0.12s]" />
+                    <span className="w-1.5 h-1.5 rounded-full bg-sky-500 animate-bounce" />
+                  </span>
+                  <span>
+                    <strong className="font-bold">{remoteTypingUser.fullName}</strong> đang gõ lập luận...
+                  </span>
+                </div>
+                <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-sky-100 dark:bg-sky-900/60 text-sky-700 dark:text-sky-300 tracking-wide uppercase">
+                  Đang gõ
+                </span>
+              </div>
+            )}
             {(remoteSpeakingUser || remoteLiveTranscript) && (
               <div className="mx-4 mt-2 px-3.5 py-2 rounded-xl bg-purple-50 dark:bg-purple-950/30 border border-purple-200 dark:border-purple-800 space-y-1 text-xs text-purple-700 dark:text-purple-300">
                 <div className="flex items-center justify-between">
@@ -4781,6 +5169,7 @@ const DebateRoom: React.FC = () => {
               <PreparationPanel
                 motion={motionText}
                 side={userRoleInRoom === "Debater" && isParticipant ? debaterSide : null}
+                roundNumber={currentRound}
               />
             )}
 
@@ -4920,7 +5309,35 @@ const DebateRoom: React.FC = () => {
               hasNewEvaluation={hasNewEvaluation}
               latestScore={!isBackendSession || competitionMatch === null ? evaluationResult?.overall_score ?? null : null}
               hideRecordingBanner={!isP2pOr2v2 || userRoleInRoom === "Debater"}
-              onArgumentChange={setArgumentText}
+              onArgumentChange={(nextValue) => {
+                setArgumentText(nextValue);
+                if (!isBackendSession || !isP2pOr2v2 || !canSpeak || isSessionCancelled) return;
+                if (localTypingStopTimerRef.current !== null) {
+                  window.clearTimeout(localTypingStopTimerRef.current);
+                  localTypingStopTimerRef.current = null;
+                }
+                const hasText = nextValue.trim().length > 0;
+                if (!hasText) {
+                  if (localTypingSentRef.current) {
+                    localTypingSentRef.current = false;
+                    void debateHubService.sendTypingStatus(false);
+                  }
+                  return;
+                }
+                const nowMs = Date.now();
+                if (!localTypingSentRef.current || nowMs - lastLocalTypingPingMsRef.current >= 2000) {
+                  localTypingSentRef.current = true;
+                  lastLocalTypingPingMsRef.current = nowMs;
+                  void debateHubService.sendTypingStatus(true);
+                }
+                localTypingStopTimerRef.current = window.setTimeout(() => {
+                  localTypingStopTimerRef.current = null;
+                  if (localTypingSentRef.current) {
+                    localTypingSentRef.current = false;
+                    void debateHubService.sendTypingStatus(false);
+                  }
+                }, 2500);
+              }}
               onSend={handleSendArgument}
               onPassTurn={handlePassTurn}
               onToggleRecording={handleToggleRecording}
@@ -5145,6 +5562,173 @@ const DebateRoom: React.FC = () => {
 
       {recordingToast && <AppToast message={recordingToast} tone="warning" onClose={() => setRecordingToast(null)} />}
 
+      {/* Host Kick Participant Modal (Waiting Lobby Only) */}
+      {kickTarget && isWaitingInLobby && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs animate-fade-in"
+          onClick={() => {
+            if (!isKicking) setKickTarget(null);
+          }}
+        >
+          <div
+            className="bg-white dark:bg-[#0F1726] w-full max-w-md rounded-2xl border border-slate-200 dark:border-slate-800 shadow-2xl p-6 space-y-4 text-left"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800">
+              <div className="flex items-center gap-2.5">
+                <div className="w-10 h-10 rounded-xl bg-rose-50 dark:bg-rose-950/60 text-rose-600 dark:text-rose-400 flex items-center justify-center">
+                  <UserX size={20} />
+                </div>
+                <div>
+                  <h3 className="text-sm font-black text-slate-900 dark:text-slate-100">
+                    Kick người tham gia
+                  </h3>
+                  <p className="text-xs text-slate-500 dark:text-slate-400">
+                    Mời <strong className="text-slate-800 dark:text-slate-200">{kickTarget.speakerName}</strong> ra khỏi phòng chờ
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                disabled={isKicking}
+                onClick={() => setKickTarget(null)}
+                className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 p-1 rounded-lg cursor-pointer"
+              >
+                <X size={16} />
+              </button>
+            </div>
+
+            <div className="space-y-1.5">
+              <label className="block text-xs font-bold text-slate-700 dark:text-slate-300">
+                Lý do kick <span className="text-rose-500">*</span>
+              </label>
+              <textarea
+                rows={3}
+                maxLength={500}
+                value={kickReason}
+                onChange={(e) => setKickReason(e.target.value)}
+                placeholder="Nhập lý do mời rời phòng (sẽ hiển thị trực tiếp cho người bị kick)..."
+                className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900/70 px-3 py-2.5 text-xs sm:text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-rose-500/40 focus:border-rose-500 resize-none"
+              />
+              <p className="text-[11px] text-slate-400 text-right">{kickReason.trim().length}/500</p>
+            </div>
+
+            <div className="flex items-center justify-end gap-2 pt-1">
+              <button
+                type="button"
+                disabled={isKicking}
+                onClick={() => setKickTarget(null)}
+                className="px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300 text-xs font-bold transition-colors cursor-pointer"
+              >
+                Hủy
+              </button>
+              <button
+                type="button"
+                disabled={isKicking || !kickReason.trim()}
+                onClick={async () => {
+                  if (!kickTarget || !kickReason.trim() || isKicking) return;
+                  setIsKicking(true);
+                  try {
+                    const res = await debateApi.kickParticipant(numSessionId, {
+                      targetUserId: kickTarget.userId,
+                      reason: kickReason.trim(),
+                    });
+                    if (res.success && res.data) {
+                      setSessionDetails(res.data);
+                      setRoomFeedback({
+                        text: `Đã mời ${kickTarget.speakerName} ra khỏi phòng.`,
+                        type: "success",
+                      });
+                      setKickTarget(null);
+                      setKickReason("");
+                    } else {
+                      setRoomFeedback({
+                        text: res.message || "Không thể kick người tham gia.",
+                        type: "error",
+                      });
+                    }
+                  } catch (err) {
+                    setRoomFeedback({
+                      text: getErrorMessage(err, "Lỗi khi kick người tham gia."),
+                      type: "error",
+                    });
+                  } finally {
+                    setIsKicking(false);
+                  }
+                }}
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+              >
+                {isKicking ? <Loader2 size={14} className="animate-spin" /> : <UserX size={14} />}
+                <span>Xác nhận kick</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Kicked Participant Notification Modal */}
+      {kickedNotice && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/70 backdrop-blur-sm animate-fade-in">
+          <div className="bg-white dark:bg-[#0F1726] w-full max-w-md rounded-2xl border border-rose-200 dark:border-rose-900/60 shadow-2xl p-6 space-y-4 text-center">
+            <div className="w-12 h-12 rounded-2xl bg-rose-50 dark:bg-rose-950/60 text-rose-600 dark:text-rose-400 flex items-center justify-center mx-auto">
+              <UserX size={24} />
+            </div>
+            <div className="space-y-1">
+              <h3 className="text-base font-black text-slate-900 dark:text-slate-100">
+                Bạn đã bị mời ra khỏi phòng
+              </h3>
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                Chủ phòng <strong className="text-slate-800 dark:text-slate-200">{kickedNotice.hostFullName}</strong> đã kick bạn khỏi phòng chờ.
+              </p>
+            </div>
+            <div className="rounded-xl bg-rose-50/80 dark:bg-rose-950/30 border border-rose-200/80 dark:border-rose-800/50 p-3.5 text-left">
+              <p className="text-[11px] font-bold uppercase tracking-wider text-rose-600 dark:text-rose-400 mb-1">
+                Lý do từ chủ phòng
+              </p>
+              <p className="text-xs sm:text-sm font-medium text-rose-900 dark:text-rose-100 whitespace-pre-wrap break-words">
+                {kickedNotice.reason}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => navigate(is2v2 ? "/debater/debate-2v2" : "/debater/debate-1v1")}
+              className="w-full py-2.5 rounded-xl bg-[#0B5ED7] hover:bg-[#0a4fb4] text-white text-xs sm:text-sm font-bold transition-colors cursor-pointer"
+            >
+              Quay lại danh sách phòng
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Cancelled Match Auto-Exit Notification Modal */}
+      {cancelledNotice && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/70 backdrop-blur-sm animate-fade-in">
+          <div className="bg-white dark:bg-[#0F1726] w-full max-w-md rounded-2xl border border-amber-200 dark:border-amber-900/60 shadow-2xl p-6 space-y-4 text-center">
+            <div className="w-12 h-12 rounded-2xl bg-amber-50 dark:bg-amber-950/60 text-amber-600 dark:text-amber-400 flex items-center justify-center mx-auto">
+              <AlertCircle size={24} />
+            </div>
+            <div className="space-y-1.5">
+              <h3 className="text-base font-black text-slate-900 dark:text-slate-100">
+                Trận tranh biện đã bị hủy
+              </h3>
+              <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
+                {cancelledNotice.message}
+              </p>
+            </div>
+            <div className="rounded-xl bg-amber-50/80 dark:bg-amber-950/30 border border-amber-200/80 dark:border-amber-800/50 px-3.5 py-2 text-xs font-semibold text-amber-800 dark:text-amber-300">
+              Tự động rời phòng sau <strong className="font-mono font-bold">{Math.max(0, cancelledNotice.secondsLeft)}s</strong>...
+            </div>
+            <button
+              type="button"
+              onClick={() => navigate(cancelledExitPath)}
+              className="w-full py-2.5 rounded-xl bg-[#0B5ED7] hover:bg-[#0a4fb4] text-white text-xs sm:text-sm font-bold transition-colors cursor-pointer"
+            >
+              {isHost ? "Ra ngoài phòng chờ đối thủ ngay" : "Ra Danh sách các trận đấu ngay"}
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* Active-Debate Navigation Protection Confirmation Modal */}
       <LeaveDebateConfirmModal
         isOpen={isLeaveConfirmOpen}
@@ -5162,9 +5746,13 @@ const DebateRoom: React.FC = () => {
           : isDebateLeaveEnabled() && isBackendSession
           ? {
             title: isWaitingInLobby ? "Bạn có chắc muốn rời phòng chờ?" : "Bạn có chắc muốn rời trận tranh biện?",
-            description: isP2pOr2v2
-              ? "Nếu rời đi, phiên này sẽ bị huỷ cho tất cả người chơi và không thể tiếp tục."
-              : "Nếu rời đi, phiên này sẽ bị huỷ và không thể tiếp tục. Lần sau vào lại chủ đề sẽ là một phiên mới.",
+            description: !isHost && isP2pOr2v2
+              ? isWaitingInLobby
+                ? "Bạn sẽ rời khỏi phòng chờ này. Chủ phòng sẽ tiếp tục ở lại chờ đối thủ khác."
+                : "Bạn sẽ rời khỏi trận đấu này. Chủ phòng sẽ được chuyển về phòng chờ để đợi đối thủ mới."
+              : isP2pOr2v2
+                ? "Nếu chủ phòng rời đi, phòng này sẽ bị huỷ ngay lập tức và tất cả người chơi khác sẽ được chuyển ra Danh sách các trận đấu."
+                : "Nếu rời đi, phiên này sẽ bị huỷ và không thể tiếp tục. Lần sau vào lại chủ đề sẽ là một phiên mới.",
           }
           : {})}
       />

@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useEffect } from "react";
+import React, { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import {
   Shield,
@@ -19,50 +19,20 @@ import Input from "../../../components/common/Input";
 import Button from "../../../components/common/Button";
 import TopicSelectCombobox, { SelectedTopicOption } from "../../../components/topic/TopicSelectCombobox";
 import { debateApi } from "../../../api";
-import { DebateHistoryItemDto, SystemDebateSide } from "../../../types";
-import { readActiveDebateSession } from "../../../hooks/useDebateNavigationGuard";
+import { SystemDebateSide } from "../../../types";
 import { IllustratedPageBanner, AdppMascot } from "../../../components/common";
 import debate2v2Bg from "../../../assets/images/banners/debate-2v2-bg.webp";
 
 const Debate2v2Lobby: React.FC = () => {
   const navigate = useNavigate();
   const { user } = useAuth();
-  const activeDebateSession = useMemo(() => readActiveDebateSession(), []);
-  const [active2v2Rooms, setActive2v2Rooms] = useState<DebateHistoryItemDto[]>([]);
-
-  useEffect(() => {
-    let mounted = true;
-    debateApi
-      .getUserHistory()
-      .then((res) => {
-        if (!mounted || !res?.success || !Array.isArray(res.data)) return;
-        const rooms = res.data.filter((item) => {
-          const isP2p = item.debateType === 2 || String(item.debateType) === "P2pMatch";
-          const isTeam =
-            item.isTeamDebate === true ||
-            (typeof item.maxParticipants === "number" && item.maxParticipants > 2) ||
-            item.title?.toLowerCase().includes("2v2") ||
-            item.title?.toLowerCase().includes("2 vs 2");
-          const isActiveStatus =
-            item.status === 1 ||
-            String(item.status) === "Waiting" ||
-            item.status === 2 ||
-            String(item.status) === "InProgress";
-          return isP2p && isTeam && isActiveStatus;
-        });
-        setActive2v2Rooms(rooms);
-      })
-      .catch(() => {});
-    return () => {
-      mounted = false;
-    };
-  }, []);
 
   const [selectedTopic, setSelectedTopic] = useState<SelectedTopicOption | null>(null);
   const [isUserReady, setIsUserReady] = useState<boolean>(true);
   const [selectedUserRole, setSelectedUserRole] = useState<"PRO1" | "PRO2" | "CON1" | "CON2">("PRO1");
   const [roomTitle, setRoomTitle] = useState<string>("");
   const [timeLimit, setTimeLimit] = useState<number>(180);
+  const [roomVisibility, setRoomVisibility] = useState<"public" | "private" | null>(null);
 
   // API Call States
   const [isCreating2v2, setIsCreating2v2] = useState<boolean>(false);
@@ -77,6 +47,10 @@ const Debate2v2Lobby: React.FC = () => {
   const handleCreate2v2Session = async () => {
     if (!selectedTopic) {
       setFeedbackMsg({ text: "Vui lòng chọn một chủ đề tranh biện hợp lệ từ danh sách.", type: "error" });
+      return;
+    }
+    if (!roomVisibility) {
+      setFeedbackMsg({ text: "Vui lòng chọn chế độ phòng Công khai (Public) hoặc Riêng tư (Private).", type: "error" });
       return;
     }
 
@@ -96,6 +70,7 @@ const Debate2v2Lobby: React.FC = () => {
         topic: selectedTopic.topicText,
         userSide,
         turnTimeLimitSeconds: timeLimit,
+        isPublic: roomVisibility === "public",
       });
 
       if (res?.success && res.data?.sessionId) {
@@ -153,86 +128,6 @@ const Debate2v2Lobby: React.FC = () => {
 
   return (
     <div className="mx-auto max-w-6xl space-y-(--s-7) pb-(--s-8) animate-fade-in motion-reduce:animate-none">
-      {/* Active / Waiting 2v2 Rooms Section */}
-      {active2v2Rooms.length > 0 ? (
-        <div className="space-y-2.5" data-testid="active-2v2-rooms-section">
-          <p className="text-xs font-bold uppercase tracking-wider text-accent">
-            Phòng 2 vs 2 của bạn đang mở ({active2v2Rooms.length})
-          </p>
-          <div className="space-y-2">
-            {active2v2Rooms.map((room) => {
-              const isWaiting = room.status === 1 || String(room.status) === "Waiting";
-              return (
-                <div
-                  key={room.sessionId}
-                  className="flex flex-col gap-3 rounded-ap-lg border border-accent/25 bg-accent-soft/80 p-4 sm:flex-row sm:items-center sm:justify-between"
-                >
-                  <div className="min-w-0 space-y-1">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span
-                        className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
-                          isWaiting
-                            ? "bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300"
-                            : "bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300"
-                        }`}
-                      >
-                        <span
-                          className={`h-1.5 w-1.5 rounded-full animate-pulse ${
-                            isWaiting ? "bg-amber-500" : "bg-emerald-500"
-                          }`}
-                        />
-                        {isWaiting ? "Đang chờ đủ người" : "Chuẩn bị / Đang thi đấu"}
-                      </span>
-                      <span className="rounded-md bg-elevated px-2 py-0.5 font-mono text-xs font-bold text-accent">
-                        Mã phòng: {room.roomCode || `#${room.sessionId}`}
-                      </span>
-                      {typeof room.participantCount === "number" && (
-                        <span className="text-xs text-label-secondary">
-                          ({room.participantCount}/{room.maxParticipants || 4} người)
-                        </span>
-                      )}
-                    </div>
-                    <p className="truncate text-sm font-semibold text-label">
-                      {room.title || room.topic}
-                    </p>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => navigate(`/debater/debate/${room.sessionId}?mode=2v2`)}
-                    className="inline-flex h-10 shrink-0 cursor-pointer items-center justify-center gap-2 rounded-ap-pill bg-accent px-4 text-xs font-semibold text-accent-contrast transition-colors hover:bg-accent-hover"
-                  >
-                    <span>Vào lại phòng</span>
-                    <ArrowRight size={14} aria-hidden="true" />
-                  </button>
-                </div>
-              );
-            })}
-          </div>
-        </div>
-      ) : (
-        activeDebateSession &&
-        activeDebateSession.mode === "2v2" && (
-          <div
-            data-testid="active-debate-recovery-banner"
-            className="flex flex-col gap-(--s-3) rounded-ap-lg bg-accent-soft p-(--s-4) sm:flex-row sm:items-center sm:justify-between"
-          >
-            <div className="min-w-0 space-y-0.5">
-              <p className="text-(length:--text-callout) font-semibold text-accent">Bạn đang có một trận tranh biện 2 vs 2 đang diễn ra</p>
-              <p className="truncate text-(length:--text-callout) text-label-secondary">&ldquo;{activeDebateSession.topicTitle}&rdquo;</p>
-            </div>
-            <button
-              type="button"
-              data-testid="resume-active-debate-btn"
-              onClick={() => navigate(activeDebateSession.url)}
-              className="inline-flex h-11 shrink-0 cursor-pointer items-center justify-center gap-(--s-2) rounded-ap-pill bg-accent px-(--s-5) text-(length:--text-callout) font-medium text-accent-contrast transition-colors hover:bg-accent-hover focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-accent/40"
-            >
-              <span>Tiếp tục trận tranh biện</span>
-              <ArrowRight size={16} aria-hidden="true" />
-            </button>
-          </div>
-        )
-      )}
-
       {/* Feedback Banner */}
       {feedbackMsg && (
         <div
@@ -375,6 +270,47 @@ const Debate2v2Lobby: React.FC = () => {
               <option value={300}>300 giây (5 phút)</option>
             </select>
           </div>
+        </div>
+
+        <div className="space-y-2">
+          <label className={labelClass}>
+            Chế độ phòng <span className="text-rose-500">*</span>
+          </label>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <button
+              type="button"
+              onClick={() => setRoomVisibility("public")}
+              className={`rounded-xl border p-3.5 text-left transition-all cursor-pointer ${
+                roomVisibility === "public"
+                  ? "border-emerald-500 bg-emerald-50/80 dark:bg-emerald-950/40 ring-2 ring-emerald-500/20"
+                  : "border-slate-200 dark:border-slate-700 hover:border-slate-300"
+              }`}
+            >
+              <p className="text-xs font-bold text-slate-900 dark:text-slate-100">Công khai (Public)</p>
+              <p className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">
+                Hiển thị trong Danh sách các trận đấu để người khác vào thẳng không cần mã phòng.
+              </p>
+            </button>
+            <button
+              type="button"
+              onClick={() => setRoomVisibility("private")}
+              className={`rounded-xl border p-3.5 text-left transition-all cursor-pointer ${
+                roomVisibility === "private"
+                  ? "border-[#0B5ED7] bg-blue-50/80 dark:bg-blue-950/40 ring-2 ring-[#0B5ED7]/20"
+                  : "border-slate-200 dark:border-slate-700 hover:border-slate-300"
+              }`}
+            >
+              <p className="text-xs font-bold text-slate-900 dark:text-slate-100">Riêng tư (Private)</p>
+              <p className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">
+                Ẩn khỏi danh sách công khai, chỉ người có Mã phòng mới tham gia được.
+              </p>
+            </button>
+          </div>
+          {roomVisibility === null && (
+            <p className="text-[11px] font-medium text-amber-600 dark:text-amber-400">
+              Vui lòng chọn Công khai hoặc Riêng tư trước khi tạo phòng 2 vs 2.
+            </p>
+          )}
         </div>
       </section>
 
@@ -549,7 +485,7 @@ const Debate2v2Lobby: React.FC = () => {
           <button
             type="button"
             onClick={handleCreate2v2Session}
-            disabled={isCreating2v2 || !selectedTopic}
+            disabled={isCreating2v2 || !selectedTopic || roomVisibility === null}
             data-testid="create-2v2-submit-btn"
             className="inline-flex h-12 cursor-pointer items-center justify-center gap-(--s-2) rounded-ap-pill bg-accent px-(--s-6) text-(length:--text-body) font-medium text-accent-contrast transition-[background-color,transform] duration-(--t-fast) ease-ap hover:bg-accent-hover active:scale-[0.97] motion-reduce:active:scale-100 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-accent/40 disabled:cursor-not-allowed disabled:opacity-50"
           >

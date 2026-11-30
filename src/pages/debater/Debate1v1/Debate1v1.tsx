@@ -60,6 +60,7 @@ const Debate1v1: React.FC = () => {
   const [selectedP2pTopic, setSelectedP2pTopic] = useState<SelectedTopicOption | null>(null);
   const [p2pSide, setP2pSide] = useState<number>(SystemDebateSide.PRO);
   const [p2pTimeLimit, setP2pTimeLimit] = useState<number>(180);
+  const [p2pVisibility, setP2pVisibility] = useState<"public" | "private" | null>(null);
   const [isSubmittingP2p, setIsSubmittingP2p] = useState(false);
 
   // Join P2P Room by ID State (POST /api/Debate/{id}/join)
@@ -140,6 +141,10 @@ const Debate1v1: React.FC = () => {
       setFeedbackMsg({ text: "Vui lòng chọn một chủ đề tranh biện hợp lệ từ danh sách.", type: "error" });
       return;
     }
+    if (!p2pVisibility) {
+      setFeedbackMsg({ text: "Vui lòng chọn chế độ phòng Công khai (Public) hoặc Riêng tư (Private).", type: "error" });
+      return;
+    }
 
     setIsSubmittingP2p(true);
     try {
@@ -149,6 +154,7 @@ const Debate1v1: React.FC = () => {
         topic: selectedP2pTopic.topicText,
         userSide: p2pSide,
         turnTimeLimitSeconds: p2pTimeLimit,
+        isPublic: p2pVisibility === "public",
       };
 
       const res = await debateApi.createP2pSession(payload);
@@ -434,84 +440,6 @@ const Debate1v1: React.FC = () => {
       />
 
       <section className="space-y-(--s-5)">
-
-        {/* Active / Waiting 1v1 P2P Rooms Banner */}
-        {(() => {
-          const active1v1Rooms = historyList.filter((item) => {
-            const isP2p = item.debateType === 2 || String(item.debateType) === "P2pMatch";
-            const isTeam =
-              item.isTeamDebate === true ||
-              (typeof item.maxParticipants === "number" && item.maxParticipants > 2) ||
-              item.title?.toLowerCase().includes("2v2") ||
-              item.title?.toLowerCase().includes("2 vs 2");
-            const isActiveStatus =
-              item.status === 1 ||
-              String(item.status) === "Waiting" ||
-              item.status === 2 ||
-              String(item.status) === "InProgress";
-            return isP2p && !isTeam && isActiveStatus;
-          });
-
-          if (active1v1Rooms.length === 0) return null;
-
-          return (
-            <div className="space-y-2.5" data-testid="active-1v1-rooms-section">
-              <p className="text-xs font-bold uppercase tracking-wider text-accent">
-                Phòng 1 vs 1 của bạn đang mở ({active1v1Rooms.length})
-              </p>
-              <div className="space-y-2">
-                {active1v1Rooms.map((room) => {
-                  const isWaiting = room.status === 1 || String(room.status) === "Waiting";
-                  return (
-                    <div
-                      key={room.sessionId}
-                      className="flex flex-col gap-3 rounded-ap-lg border border-accent/25 bg-accent-soft/80 p-4 sm:flex-row sm:items-center sm:justify-between"
-                    >
-                      <div className="min-w-0 space-y-1">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <span
-                            className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
-                              isWaiting
-                                ? "bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300"
-                                : "bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300"
-                            }`}
-                          >
-                            <span
-                              className={`h-1.5 w-1.5 rounded-full animate-pulse ${
-                                isWaiting ? "bg-amber-500" : "bg-emerald-500"
-                              }`}
-                            />
-                            {isWaiting ? "Đang chờ đối thủ" : "Chuẩn bị / Đang thi đấu"}
-                          </span>
-                          <span className="rounded-md bg-elevated px-2 py-0.5 font-mono text-xs font-bold text-accent">
-                            Mã phòng: {room.roomCode || `#${room.sessionId}`}
-                          </span>
-                          {typeof room.participantCount === "number" && (
-                            <span className="text-xs text-label-secondary">
-                              ({room.participantCount}/{room.maxParticipants || 2} người)
-                            </span>
-                          )}
-                        </div>
-                        <p className="truncate text-sm font-semibold text-label">
-                          {room.title || room.topic}
-                        </p>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => navigate(`/debater/debate/${room.sessionId}?mode=1v1`)}
-                        className="inline-flex h-10 shrink-0 cursor-pointer items-center justify-center gap-2 rounded-ap-pill bg-accent px-4 text-xs font-semibold text-accent-contrast transition-colors hover:bg-accent-hover"
-                      >
-                        <span>Vào lại phòng</span>
-                        <ArrowRight size={14} aria-hidden="true" />
-                      </button>
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-          );
-        })()}
-
         <div className="flex flex-wrap items-center justify-end gap-x-(--s-5) gap-y-(--s-2)">
           <button
             type="button"
@@ -865,7 +793,7 @@ const Debate1v1: React.FC = () => {
               variant="primary"
               size="sm"
               data-testid="submit-create-p2p-1v1-btn"
-              disabled={isSubmittingP2p || !selectedP2pTopic}
+              disabled={isSubmittingP2p || !selectedP2pTopic || p2pVisibility === null}
               onClick={handleCreateP2pRoom}
             >
               {isSubmittingP2p ? <Loader2 size={15} className="animate-spin" /> : <Swords size={15} />}
@@ -925,6 +853,47 @@ const Debate1v1: React.FC = () => {
                 <option value={300}>5 phút (300s)</option>
               </select>
             </div>
+          </div>
+
+          <div className="space-y-1.5">
+            <label className={labelClass}>
+              Chế độ phòng <span className="text-rose-500">*</span>
+            </label>
+            <div className="grid grid-cols-2 gap-2.5">
+              <button
+                type="button"
+                onClick={() => setP2pVisibility("public")}
+                className={`rounded-xl border p-3 text-left transition-all cursor-pointer ${
+                  p2pVisibility === "public"
+                    ? "border-emerald-500 bg-emerald-50/80 dark:bg-emerald-950/40 ring-2 ring-emerald-500/20"
+                    : "border-slate-200 dark:border-slate-700 hover:border-slate-300"
+                }`}
+              >
+                <p className="text-xs font-bold text-slate-900 dark:text-slate-100">Công khai (Public)</p>
+                <p className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">
+                  Hiển thị trong Danh sách các trận đấu, ai cũng có thể vào không cần mã.
+                </p>
+              </button>
+              <button
+                type="button"
+                onClick={() => setP2pVisibility("private")}
+                className={`rounded-xl border p-3 text-left transition-all cursor-pointer ${
+                  p2pVisibility === "private"
+                    ? "border-[#0B5ED7] bg-blue-50/80 dark:bg-blue-950/40 ring-2 ring-[#0B5ED7]/20"
+                    : "border-slate-200 dark:border-slate-700 hover:border-slate-300"
+                }`}
+              >
+                <p className="text-xs font-bold text-slate-900 dark:text-slate-100">Riêng tư (Private)</p>
+                <p className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">
+                  Không hiện công khai, chỉ vào được bằng Mã phòng.
+                </p>
+              </button>
+            </div>
+            {p2pVisibility === null && (
+              <p className="text-[11px] font-medium text-amber-600 dark:text-amber-400">
+                Vui lòng chọn Công khai hoặc Riêng tư trước khi tạo phòng.
+              </p>
+            )}
           </div>
         </div>
       </Modal>

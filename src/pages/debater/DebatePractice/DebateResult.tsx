@@ -208,7 +208,10 @@ const DebateResult: React.FC = () => {
     // Right after the last turn the Backend is still grading: GET /evaluation waits for it (15-30 s)
     return (
       <div data-testid="result-loading" className="max-w-4xl mx-auto py-16">
-        <GradingOverlay message="Đang tổng hợp kết quả..." />
+        <GradingOverlay
+          message="Đang tổng hợp kết quả..."
+          onBack={() => (sessionId ? navigate(`/debater/debate/${sessionId}`) : navigate(-1))}
+        />
       </div>
     );
   }

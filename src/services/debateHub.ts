@@ -18,11 +18,34 @@ export interface UserLeftEvent {
   timestamp?: string;
 }
 
+export interface ParticipantKickedEvent {
+  sessionId: number;
+  targetUserId: number;
+  targetFullName: string;
+  hostUserId: number;
+  hostFullName: string;
+  reason: string;
+  timestamp?: string;
+}
+
 export interface SpeakingStatusEvent {
   sessionId: number;
   userId: number;
   fullName: string;
   isSpeaking: boolean;
+}
+
+export interface TypingStatusEvent {
+  sessionId: number;
+  userId: number;
+  fullName: string;
+  isTyping: boolean;
+}
+
+export interface PublicRoomsChangedEvent {
+  sessionId: number;
+  action: string;
+  timestamp?: string;
 }
 
 export interface LiveTranscriptEvent {
@@ -134,7 +157,9 @@ export interface RoomVideoSignalResult {
 export interface DebateHubCallbacks {
   onUserJoined?: (data: UserJoinedEvent) => void;
   onUserLeft?: (data: UserLeftEvent) => void;
+  onParticipantKicked?: (data: ParticipantKickedEvent) => void;
   onSpeakingStatusChanged?: (data: SpeakingStatusEvent) => void;
+  onTypingStatusChanged?: (data: TypingStatusEvent) => void;
   onLiveTranscriptUpdated?: (data: LiveTranscriptEvent) => void;
   onArgumentSubmitted?: (data: ArgumentSubmittedEvent) => void;
   onSessionStarted?: (data: unknown) => void;
@@ -158,6 +183,8 @@ export class DebateHubService {
   private disconnectTimer: ReturnType<typeof setTimeout> | null = null;
   private opQueue: Promise<void> = Promise.resolve();
   private connectGeneration = 0;
+  private publicLobbyConn: signalR.HubConnection | null = null;
+  private publicLobbyGen = 0;
 
   public connect(sessionId: number, callbacks: DebateHubCallbacks): Promise<void> {
     if (this.disconnectTimer !== null) {
@@ -265,6 +292,16 @@ export class DebateHubService {
         await this.connection.invoke("SendSpeakingStatus", this.currentSessionId, isSpeaking);
       } catch (err) {
         console.warn("Failed to send speaking status via SignalR", err);
+      }
+    }
+  }
+
+  public async sendTypingStatus(isTyping: boolean): Promise<void> {
+    if (this.connection && this.connection.state === signalR.HubConnectionState.Connected && this.currentSessionId) {
+      try {
+        await this.connection.invoke("SendTypingStatus", this.currentSessionId, isTyping);
+      } catch (err) {
+        console.warn("Failed to send typing status via SignalR", err);
       }
     }
   }
@@ -413,8 +450,16 @@ export class DebateHubService {
       this.callbacks.onUserLeft?.(data);
     });
 
+    conn.on("ParticipantKicked", (data: ParticipantKickedEvent) => {
+      this.callbacks.onParticipantKicked?.(data);
+    });
+
     conn.on("UserSpeakingStatusChanged", (data: SpeakingStatusEvent) => {
       this.callbacks.onSpeakingStatusChanged?.(data);
+    });
+
+    conn.on("UserTypingStatusChanged", (data: TypingStatusEvent) => {
+      this.callbacks.onTypingStatusChanged?.(data);
     });
 
     conn.on("LiveTranscriptUpdated", (data: LiveTranscriptEvent) => {
@@ -466,6 +511,82 @@ export class DebateHubService {
       }
     };
     conn.on("CreditTransactionCreated", onTxCreated);
+  }
+
+  public async connectPublicRoomsLobby(
+    onChanged: (data: PublicRoomsChangedEvent) => void,
+    onConnectedChange?: (connected: boolean) => void
+  ): Promise<void> {
+    const gen = ++this.publicLobbyGen;
+    await this.disconnectPublicRoomsLobbyInternal();
+    if (gen !== this.publicLobbyGen) return;
+
+    const hubUrl = `${window.location.origin}/hubs/debate`;
+    const conn = new signalR.HubConnectionBuilder()
+      .withUrl(hubUrl, {
+        accessTokenFactory: () => getToken() || "",
+      })
+      .withAutomaticReconnect([0, 2000, 5000, 10000])
+      .configureLogging(signalR.LogLevel.Warning)
+      .build();
+
+    conn.on("PublicRoomsChanged", (data: PublicRoomsChangedEvent) => {
+      onChanged(data);
+    });
+
+    conn.onreconnecting(() => {
+      if (this.publicLobbyConn === conn) onConnectedChange?.(false);
+    });
+
+    conn.onreconnected(async () => {
+      if (this.publicLobbyConn === conn) {
+        try {
+          await conn.invoke("JoinPublicRoomsLobby");
+          onConnectedChange?.(true);
+        } catch (err) {
+          console.warn("Failed to rejoin PublicRoomsLobby after reconnect:", err);
+        }
+      }
+    });
+
+    conn.onclose(() => {
+      if (this.publicLobbyConn === conn) onConnectedChange?.(false);
+    });
+
+    this.publicLobbyConn = conn;
+    try {
+      await conn.start();
+      if (gen !== this.publicLobbyGen || this.publicLobbyConn !== conn) {
+        await conn.stop().catch(() => {});
+        return;
+      }
+      await conn.invoke("JoinPublicRoomsLobby");
+      onConnectedChange?.(true);
+    } catch (err) {
+      console.warn("PublicRoomsLobby SignalR connection failed, falling back to polling:", err);
+      onConnectedChange?.(false);
+    }
+  }
+
+  public disconnectPublicRoomsLobby(): void {
+    this.publicLobbyGen++;
+    void this.disconnectPublicRoomsLobbyInternal();
+  }
+
+  private async disconnectPublicRoomsLobbyInternal(): Promise<void> {
+    const conn = this.publicLobbyConn;
+    this.publicLobbyConn = null;
+    if (!conn) return;
+    try {
+      if (conn.state === signalR.HubConnectionState.Connected) {
+        await conn.invoke("LeavePublicRoomsLobby").catch(() => {});
+      }
+      if (conn.state !== signalR.HubConnectionState.Disconnected) {
+        await conn.stop();
+      }
+    } catch {
+      // ignore disconnect errors
+    }
   }
 }
 

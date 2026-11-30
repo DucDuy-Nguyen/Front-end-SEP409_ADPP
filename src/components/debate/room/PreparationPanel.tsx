@@ -6,10 +6,12 @@ interface PreparationPanelProps {
   motion: string;
   /** The side of the learner; null for someone who only watches (judge, spectator). */
   side: "pro" | "con" | null;
+  /** The round about to begin (1 = Mở đầu, 2 = Phản biện, 3 = Kết luận). */
+  roundNumber?: number;
 }
 
 /** A small hint card while the learner prepares: what is debated and on which side (the clock is in RoundStatusBar). */
-const PreparationPanel: React.FC<PreparationPanelProps> = ({ motion, side }) => (
+const PreparationPanel: React.FC<PreparationPanelProps> = ({ motion, side, roundNumber = 1 }) => (
   <section
     data-testid="preparation-panel"
     aria-label="Gợi ý chuẩn bị"
@@ -33,7 +35,9 @@ const PreparationPanel: React.FC<PreparationPanelProps> = ({ motion, side }) => 
           </span>
         </p>
       )}
-      <p className="text-xs text-slate-600 dark:text-slate-300">Vòng 1 – {roundLabelOf(1)} sắp bắt đầu</p>
+      <p className="text-xs text-slate-600 dark:text-slate-300">
+        Vòng {roundNumber} – {roundLabelOf(roundNumber)} sắp bắt đầu
+      </p>
     </div>
   </section>
 );
