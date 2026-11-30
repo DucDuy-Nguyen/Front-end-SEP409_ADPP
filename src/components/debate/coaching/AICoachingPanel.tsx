@@ -1,10 +1,12 @@
 import React, { useState } from "react";
-import { Bot, ChevronDown, ChevronUp, Lightbulb, Target, AlertTriangle, Zap, RefreshCw, Coins } from "lucide-react";
+import { Bot, BookOpenCheck, ChevronDown, ChevronUp, Lightbulb, Target, AlertTriangle, Zap, RefreshCw, Coins } from "lucide-react";
+import type { SuggestedEvidenceItem } from "../../../utils/aiHintFormatter";
 
 export interface CoachingAdvice {
   type: "weakness" | "strategy" | "evidence" | "logic_error";
   label: string;
   content: string | unknown;
+  suggestedEvidence?: SuggestedEvidenceItem[];
 }
 
 export class AICoachingErrorBoundary extends React.Component<
@@ -221,14 +223,41 @@ const AICoachingPanel: React.FC<AICoachingPanelProps> = ({
                 const cfg = TYPE_CONFIG[item.type];
                 const Icon = cfg.icon;
                 return (
-                  <div key={i} className={`p-4 rounded-xl border ${cfg.bg} space-y-2`}>
+                  <div key={i} className={`p-4 rounded-xl border ${cfg.bg} space-y-2.5`}>
                     <div className="flex items-center gap-2">
                       <Icon size={14} className={cfg.color} />
                       <span className={`text-[14px] font-bold ${cfg.color}`}>{item.label}</span>
                     </div>
-                    <p className={`text-[15px] leading-[1.65] whitespace-pre-line ${cfg.textColor}`}>
-                      {typeof item.content === "string" ? item.content : JSON.stringify(item.content, null, 2)}
-                    </p>
+                    {Boolean(item.content) && (
+                      <p className={`text-[14px] leading-[1.65] whitespace-pre-line ${cfg.textColor}`}>
+                        {typeof item.content === "string" ? item.content : JSON.stringify(item.content, null, 2)}
+                      </p>
+                    )}
+                    {item.suggestedEvidence && item.suggestedEvidence.length > 0 && (
+                      <div className="pt-2 border-t border-slate-200/70 dark:border-slate-700/60 space-y-2">
+                        <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-300">
+                          <BookOpenCheck size={13} />
+                          <span>Dẫn chứng xác thực từ Kho tri thức (RAG)</span>
+                        </div>
+                        <div className="space-y-2">
+                          {item.suggestedEvidence.map((ev, evIdx) => (
+                            <div
+                              key={ev.factId || evIdx}
+                              className="p-2.5 rounded-lg bg-emerald-50/80 dark:bg-emerald-950/35 border border-emerald-200/80 dark:border-emerald-800/50 space-y-1.5"
+                            >
+                              <p className="text-xs sm:text-[13px] text-slate-800 dark:text-emerald-50 leading-relaxed">
+                                {ev.content}
+                              </p>
+                              {ev.citation && (
+                                <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-white/90 dark:bg-emerald-900/60 border border-emerald-200 dark:border-emerald-700/60 text-[11px] font-semibold text-emerald-800 dark:text-emerald-200">
+                                  Nguồn: {ev.citation}
+                                </span>
+                              )}
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    )}
                   </div>
                 );
               })}

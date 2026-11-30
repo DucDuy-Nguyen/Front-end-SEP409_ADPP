@@ -24,11 +24,22 @@ export interface IdeaDevelopmentLike {
   EvidenceToLookFor?: string[];
 }
 
+export interface SuggestedEvidenceLike {
+  fact_id?: string;
+  FactId?: string;
+  content?: string;
+  Content?: string;
+  citation?: string | null;
+  Citation?: string | null;
+}
+
 export interface AiHintObjectLike {
   focus_criteria?: CoachingCriterionLike[];
   FocusCriteria?: CoachingCriterionLike[];
   idea_development?: IdeaDevelopmentLike;
   IdeaDevelopment?: IdeaDevelopmentLike;
+  suggested_evidence?: SuggestedEvidenceLike[];
+  SuggestedEvidence?: SuggestedEvidenceLike[];
   raw_model_output?: string;
   RawModelOutput?: string;
   message?: string;
@@ -36,7 +47,29 @@ export interface AiHintObjectLike {
   [key: string]: unknown;
 }
 
-export function formatAiHintContent(hint: unknown): string {
+export interface SuggestedEvidenceItem {
+  factId?: string;
+  content: string;
+  citation?: string;
+}
+
+export function extractSuggestedEvidence(hint: unknown): SuggestedEvidenceItem[] {
+  if (!hint || typeof hint !== "object") return [];
+  const h = hint as AiHintObjectLike;
+  const ragEvidence = h.suggested_evidence || h.SuggestedEvidence;
+  if (!Array.isArray(ragEvidence) || ragEvidence.length === 0) return [];
+  return ragEvidence
+    .filter((ev): ev is SuggestedEvidenceLike => Boolean(ev && typeof ev === "object" && (ev.content || ev.Content)))
+    .map((ev) => ({
+      factId: (ev.fact_id || ev.FactId || undefined)?.trim() || undefined,
+      content: (ev.content || ev.Content || "").trim(),
+      citation: (ev.citation || ev.Citation || "").trim() || undefined,
+    }))
+    .filter((ev) => ev.content.length > 0);
+}
+
+export function formatAiHintContent(hint: unknown, options?: { includeEvidence?: boolean }): string {
+  const includeEvidence = options?.includeEvidence ?? true;
   if (hint === null || hint === undefined) {
     return "";
   }
@@ -91,6 +124,17 @@ export function formatAiHintContent(hint: unknown): string {
 
       if (critBlocks.length > 0) {
         sections.push(`⚖️ Trọng tâm cải thiện:\n` + critBlocks.join("\n\n"));
+      }
+    }
+
+    // 3. Process suggested_evidence from RAG Knowledge Base (verified fact_cards)
+    if (includeEvidence) {
+      const ragEvidence = extractSuggestedEvidence(h);
+      if (ragEvidence.length > 0) {
+        const evidenceLines = ragEvidence.map((ev) =>
+          ev.citation ? `• ${ev.content} (${ev.citation})` : `• ${ev.content}`
+        );
+        sections.push(`📚 Dẫn chứng tham khảo từ Kho tri thức:\n` + evidenceLines.join("\n"));
       }
     }
 

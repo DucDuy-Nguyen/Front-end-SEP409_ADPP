@@ -22,7 +22,11 @@ import {
   LogOut,
 } from "lucide-react";
 import paymentApi from "../../../api/paymentApi";
-import { formatAiHintContent } from "../../../utils/aiHintFormatter";
+import {
+  extractSuggestedEvidence,
+  formatAiHintContent,
+  type SuggestedEvidenceItem,
+} from "../../../utils/aiHintFormatter";
 import { useCredit } from "../../../hooks/useCredit";
 import DebateHeader from "../../../components/debate/DebateHeader";
 import DebateChat from "../../../components/debate/DebateChat";
@@ -802,6 +806,14 @@ const DebateRoom: React.FC = () => {
       return null;
     }
   });
+  const [aiHintEvidence, setAiHintEvidence] = useState<SuggestedEvidenceItem[]>(() => {
+    try {
+      const raw = sessionStorage.getItem(AI_HINT_STORAGE_PREFIX + "evidence_" + sessionId);
+      return raw ? (JSON.parse(raw) as SuggestedEvidenceItem[]) : [];
+    } catch {
+      return [];
+    }
+  });
 
   useEffect(() => {
     try {
@@ -810,10 +822,15 @@ const DebateRoom: React.FC = () => {
       } else {
         sessionStorage.removeItem(AI_HINT_STORAGE_PREFIX + sessionId);
       }
+      if (aiHintEvidence.length > 0) {
+        sessionStorage.setItem(AI_HINT_STORAGE_PREFIX + "evidence_" + sessionId, JSON.stringify(aiHintEvidence));
+      } else {
+        sessionStorage.removeItem(AI_HINT_STORAGE_PREFIX + "evidence_" + sessionId);
+      }
     } catch {
       // Ignore storage errors
     }
-  }, [aiHintText, sessionId]);
+  }, [aiHintText, aiHintEvidence, sessionId]);
   const [insufficientHintModal, setInsufficientHintModal] = useState<{
     required: number;
     current: number;
@@ -4012,7 +4029,11 @@ const DebateRoom: React.FC = () => {
       });
 
       if (res?.success && res.data) {
-        setAiHintText(formatAiHintContent(res.data.hint));
+        const extractedEvidence = extractSuggestedEvidence(res.data.hint);
+        setAiHintEvidence(extractedEvidence);
+        setAiHintText(
+          formatAiHintContent(res.data.hint, { includeEvidence: extractedEvidence.length === 0 })
+        );
         setSidebarTab("coach");
         setIsSidebarOpen(true);
         if (typeof window !== "undefined") {
@@ -4063,12 +4084,13 @@ const DebateRoom: React.FC = () => {
 
   // Convert evaluation suggestions & AI Coaching result (/coaching/argument) to coaching advice cards
   const coachingAdvice: CoachingAdvice[] = [
-    ...(aiHintText
+    ...(aiHintText || aiHintEvidence.length > 0
       ? [
         {
           type: "strategy" as const,
           label: "Gợi ý chiến thuật (AI Hint - 5 Credit)",
-          content: aiHintText,
+          content: aiHintText || "",
+          suggestedEvidence: aiHintEvidence.length > 0 ? aiHintEvidence : undefined,
         },
       ]
       : []),
