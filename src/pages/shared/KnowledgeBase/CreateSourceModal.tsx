@@ -211,144 +211,150 @@ const CreateSourceModal: React.FC<CreateSourceModalProps> = ({
             </div>
           )}
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div>
-              <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5">
-                Danh mục chủ đề *
-              </label>
-              <select
-                value={topic}
-                onChange={(e) => setTopic(e.target.value as KnowledgeTopic)}
-                className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#12231C] text-sm text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-[#008A64]/30"
-              >
-                {TOPIC_CATEGORIES.map((c) => (
-                  <option key={c.code} value={c.code}>
-                    {c.label} ({c.code})
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div>
-              <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5">
-                Loại nguồn *
-              </label>
-              <select
-                value={sourceType}
-                onChange={(e) => setSourceType(e.target.value as KnowledgeSourceType)}
-                className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#12231C] text-sm text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-[#008A64]/30"
-              >
-                {SOURCE_TYPES.map((st) => (
-                  <option key={st.value} value={st.value}>
-                    {st.label}
-                  </option>
-                ))}
-              </select>
-            </div>
-          </div>
-
-          <div>
-            <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5">
-              Tiêu đề nguồn *
-            </label>
-            <input
-              type="text"
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-              placeholder="Ví dụ: Báo cáo UNESCO 2025"
-              className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#12231C] text-sm text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-[#008A64]/30"
-            />
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-            <div className="sm:col-span-2">
-              <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5">
-                Trích dẫn (Citation)
-              </label>
-              <input
-                type="text"
-                value={citation}
-                onChange={(e) => setCitation(e.target.value)}
-                placeholder="Ví dụ: UNESCO Global Report 2025"
-                className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#12231C] text-sm text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-[#008A64]/30"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5">
-                Ngày xuất bản
-              </label>
-              <input
-                type="date"
-                value={publishedDate}
-                onChange={(e) => setPublishedDate(e.target.value)}
-                className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#12231C] text-sm text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-[#008A64]/30"
-              />
-            </div>
-          </div>
-
-          <div>
-            <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5">
-              URL tham khảo
-            </label>
-            <input
-              type="url"
-              value={url}
-              onChange={(e) => setUrl(e.target.value)}
-              placeholder="https://example.org/unesco"
-              className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#12231C] text-sm text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-[#008A64]/30"
-            />
-          </div>
-
-          {/* Content mode switcher */}
-          <div className="space-y-3 pt-1">
-            <div className="flex items-center gap-2 border-b border-slate-200 dark:border-slate-800 pb-2">
+          {/* Mode switcher at the very top */}
+          <div className="flex flex-wrap items-center gap-2 border-b border-slate-200 dark:border-slate-800 pb-3">
+            {onUploadFile && (
               <button
                 type="button"
-                onClick={() => setInputMode("rawText")}
-                className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
-                  inputMode === "rawText"
-                    ? "bg-[#ECFDF5] text-[#008A64] dark:bg-emerald-950/60 dark:text-[#34D399]"
+                onClick={() => setInputMode("file")}
+                className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold transition-colors cursor-pointer ${
+                  inputMode === "file"
+                    ? "bg-[#ECFDF5] text-[#008A64] dark:bg-emerald-950/60 dark:text-[#34D399] ring-1 ring-[#008A64]/30"
                     : "text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800"
                 }`}
               >
-                Dán văn bản dài (tự tách đoạn)
+                <Upload size={14} />
+                <span>Tải file Excel / Word</span>
               </button>
-              <button
-                type="button"
-                onClick={() => setInputMode("facts")}
-                className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
-                  inputMode === "facts"
-                    ? "bg-[#ECFDF5] text-[#008A64] dark:bg-emerald-950/60 dark:text-[#34D399]"
-                    : "text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800"
-                }`}
-              >
-                Nhập từng Fact thủ công
-              </button>
-              {onUploadFile && (
-                <button
-                  type="button"
-                  onClick={() => setInputMode("file")}
-                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
-                    inputMode === "file"
-                      ? "bg-[#ECFDF5] text-[#008A64] dark:bg-emerald-950/60 dark:text-[#34D399]"
-                      : "text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800"
-                  }`}
-                >
-                  <Upload size={13} />
-                  <span>Tải file Excel / Word</span>
-                </button>
-              )}
-            </div>
+            )}
+            <button
+              type="button"
+              onClick={() => setInputMode("rawText")}
+              className={`px-3.5 py-2 rounded-xl text-xs font-bold transition-colors cursor-pointer ${
+                inputMode === "rawText"
+                  ? "bg-[#ECFDF5] text-[#008A64] dark:bg-emerald-950/60 dark:text-[#34D399] ring-1 ring-[#008A64]/30"
+                  : "text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800"
+              }`}
+            >
+              Dán văn bản dài (tự tách đoạn)
+            </button>
+            <button
+              type="button"
+              onClick={() => setInputMode("facts")}
+              className={`px-3.5 py-2 rounded-xl text-xs font-bold transition-colors cursor-pointer ${
+                inputMode === "facts"
+                  ? "bg-[#ECFDF5] text-[#008A64] dark:bg-emerald-950/60 dark:text-[#34D399] ring-1 ring-[#008A64]/30"
+                  : "text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800"
+              }`}
+            >
+              Nhập từng Fact thủ công
+            </button>
+          </div>
 
+          {/* Metadata inputs ONLY for manual text / facts modes (not shown for Excel upload) */}
+          {inputMode !== "file" && (
+            <>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5">
+                    Danh mục chủ đề *
+                  </label>
+                  <select
+                    value={topic}
+                    onChange={(e) => setTopic(e.target.value as KnowledgeTopic)}
+                    className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#12231C] text-sm text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-[#008A64]/30"
+                  >
+                    {TOPIC_CATEGORIES.map((c) => (
+                      <option key={c.code} value={c.code}>
+                        {c.label} ({c.code})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5">
+                    Loại nguồn *
+                  </label>
+                  <select
+                    value={sourceType}
+                    onChange={(e) => setSourceType(e.target.value as KnowledgeSourceType)}
+                    className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#12231C] text-sm text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-[#008A64]/30"
+                  >
+                    {SOURCE_TYPES.map((st) => (
+                      <option key={st.value} value={st.value}>
+                        {st.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5">
+                  Tiêu đề nguồn *
+                </label>
+                <input
+                  type="text"
+                  value={title}
+                  onChange={(e) => setTitle(e.target.value)}
+                  placeholder="Ví dụ: Báo cáo UNESCO 2025"
+                  className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#12231C] text-sm text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-[#008A64]/30"
+                />
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div className="sm:col-span-2">
+                  <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5">
+                    Trích dẫn (Citation)
+                  </label>
+                  <input
+                    type="text"
+                    value={citation}
+                    onChange={(e) => setCitation(e.target.value)}
+                    placeholder="Ví dụ: UNESCO Global Report 2025"
+                    className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#12231C] text-sm text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-[#008A64]/30"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5">
+                    Ngày xuất bản
+                  </label>
+                  <input
+                    type="date"
+                    value={publishedDate}
+                    onChange={(e) => setPublishedDate(e.target.value)}
+                    className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#12231C] text-sm text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-[#008A64]/30"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5">
+                  URL tham khảo
+                </label>
+                <input
+                  type="url"
+                  value={url}
+                  onChange={(e) => setUrl(e.target.value)}
+                  placeholder="https://example.org/unesco"
+                  className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#12231C] text-sm text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-[#008A64]/30"
+                />
+              </div>
+            </>
+          )}
+
+          {/* Content area per mode */}
+          <div className="space-y-3">
             {inputMode === "file" ? (
               <div className="space-y-3">
-                <div className="flex flex-wrap items-center justify-between gap-2 p-3 rounded-xl bg-slate-50 dark:bg-slate-900/40 border border-slate-200 dark:border-slate-800">
+                <div className="flex flex-wrap items-center justify-between gap-2 p-3.5 rounded-xl bg-slate-50 dark:bg-slate-900/40 border border-slate-200 dark:border-slate-800">
                   <div className="text-xs text-slate-600 dark:text-slate-300 space-y-0.5">
                     <p className="font-bold text-slate-800 dark:text-slate-100">
                       Hỗ trợ .xlsx, .csv (nhập hàng loạt theo cột) và .docx, .txt (tự tách đoạn)
                     </p>
                     <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                      Với file Excel, mỗi dòng là 1 Fact Card; tiêu đề/URL/trích dẫn ở trên dùng làm giá trị mặc định nếu dòng để trống.
+                      File Excel/CSV đã có sẵn các cột topic, title, url, citation, content — chỉ cần chọn file và bấm Nạp!
                     </p>
                   </div>
                   {onDownloadTemplate && (
@@ -368,14 +374,14 @@ const CreateSourceModal: React.FC<CreateSourceModalProps> = ({
                   )}
                 </div>
 
-                <label className="flex flex-col items-center justify-center gap-2 p-6 rounded-xl border-2 border-dashed border-slate-300 dark:border-slate-700 hover:border-[#008A64] bg-white dark:bg-[#12231C] cursor-pointer transition-colors">
+                <label className="flex flex-col items-center justify-center gap-2 p-7 rounded-xl border-2 border-dashed border-slate-300 dark:border-slate-700 hover:border-[#008A64] bg-white dark:bg-[#12231C] cursor-pointer transition-colors">
                   <input
                     type="file"
                     accept=".xlsx,.csv,.docx,.txt"
                     onChange={(e) => setSelectedFile(e.target.files?.[0] ?? null)}
                     className="hidden"
                   />
-                  <FileSpreadsheet size={28} className="text-[#008A64] dark:text-[#34D399]" />
+                  <FileSpreadsheet size={30} className="text-[#008A64] dark:text-[#34D399]" />
                   {selectedFile ? (
                     <div className="text-center">
                       <p className="text-sm font-bold text-slate-800 dark:text-slate-100">
@@ -395,33 +401,66 @@ const CreateSourceModal: React.FC<CreateSourceModalProps> = ({
                   )}
                 </label>
 
+                {/* Word/Text files need topic + optional title & chunking settings */}
                 {selectedFile && !isTabularFile && (
-                  <div className="grid grid-cols-2 gap-3">
-                    <div>
-                      <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-1">
-                        Số câu mỗi đoạn (chunkSentences)
-                      </label>
-                      <input
-                        type="number"
-                        min={1}
-                        max={10}
-                        value={chunkSentences}
-                        onChange={(e) => setChunkSentences(Math.max(1, Number(e.target.value) || 1))}
-                        className="w-full px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#12231C] text-sm"
-                      />
+                  <div className="space-y-3 p-3.5 rounded-xl bg-slate-50 dark:bg-slate-900/40 border border-slate-200 dark:border-slate-800">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div>
+                        <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
+                          Danh mục chủ đề *
+                        </label>
+                        <select
+                          value={topic}
+                          onChange={(e) => setTopic(e.target.value as KnowledgeTopic)}
+                          className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#12231C] text-sm text-slate-800 dark:text-slate-100"
+                        >
+                          {TOPIC_CATEGORIES.map((c) => (
+                            <option key={c.code} value={c.code}>
+                              {c.label} ({c.code})
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                      <div>
+                        <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
+                          Tiêu đề nguồn (tùy chọn)
+                        </label>
+                        <input
+                          type="text"
+                          value={title}
+                          onChange={(e) => setTitle(e.target.value)}
+                          placeholder="Để trống sẽ dùng tên file"
+                          className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#12231C] text-sm text-slate-800 dark:text-slate-100"
+                        />
+                      </div>
                     </div>
-                    <div>
-                      <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-1">
-                        Số câu chồng lấp (chunkOverlap &lt; {chunkSentences})
-                      </label>
-                      <input
-                        type="number"
-                        min={0}
-                        max={Math.max(0, chunkSentences - 1)}
-                        value={chunkOverlap}
-                        onChange={(e) => setChunkOverlap(Math.max(0, Number(e.target.value) || 0))}
-                        className="w-full px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#12231C] text-sm"
-                      />
+                    <div className="grid grid-cols-2 gap-3">
+                      <div>
+                        <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-1">
+                          Số câu mỗi đoạn (chunkSentences)
+                        </label>
+                        <input
+                          type="number"
+                          min={1}
+                          max={10}
+                          value={chunkSentences}
+                          onChange={(e) => setChunkSentences(Math.max(1, Number(e.target.value) || 1))}
+                          className="w-full px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#12231C] text-sm"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-1">
+                          Số câu chồng lấp (chunkOverlap &lt; {chunkSentences})
+                        </label>
+                        <input
+                          type="number"
+                          min={0}
+                          max={Math.max(0, chunkSentences - 1)}
+                          value={chunkOverlap}
+                          onChange={(e) => setChunkOverlap(Math.max(0, Number(e.target.value) || 0))}
+                          className="w-full px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#12231C] text-sm"
+                        />
+                      </div>
                     </div>
                   </div>
                 )}
