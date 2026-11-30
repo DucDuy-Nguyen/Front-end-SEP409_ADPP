@@ -9,6 +9,7 @@ import MatchReview from "../pages/organizer/Review/MatchReview";
 import MatchWatch from "../pages/organizer/Sessions/MatchWatch";
 import Payments from "../pages/debater/Payments/Payments";
 import DebaterSettings from "../pages/debater/Settings/Settings";
+import KnowledgeBaseManagement from "../pages/shared/KnowledgeBase/KnowledgeBaseManagement";
 import RoleProtectedRoute from "./RoleProtectedRoute";
 import { ROLES } from "../utils/constants";
 
@@ -32,6 +33,7 @@ const OrganizerRoutes: React.FC = () => {
           but still tops up credit to create competitions. */}
       <Route element={<RoleProtectedRoute allowedRoles={[ROLES.ORGANIZER]} />}>
         <Route path="dashboard" element={<OrganizerDashboard />} />
+        <Route path="knowledge-base" element={<KnowledgeBaseManagement />} />
         <Route path="profile" element={<OrganizerProfile />} />
         <Route path="payments" element={<Payments />} />
         <Route path="settings" element={<DebaterSettings />} />

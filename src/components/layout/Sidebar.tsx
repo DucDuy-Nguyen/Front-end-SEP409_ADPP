@@ -133,7 +133,11 @@ const Sidebar: React.FC<SidebarProps> = ({
       return [
         {
           title: "BAN TỔ CHỨC",
-          items: [{ label: "Tổng quan", path: "/organizer/dashboard", icon: LayoutDashboard }, ...organizerItems],
+          items: [
+            { label: "Tổng quan", path: "/organizer/dashboard", icon: LayoutDashboard },
+            ...organizerItems,
+            { label: "Kho tri thức & Dẫn chứng", path: "/organizer/knowledge-base", icon: Database },
+          ],
         },
       ];
     }
