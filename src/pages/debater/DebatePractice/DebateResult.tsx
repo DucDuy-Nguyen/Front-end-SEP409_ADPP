@@ -152,6 +152,9 @@ const DebateResult: React.FC = () => {
 
   // Number of the latest load; 0 once the page is gone. An answer of an older load (or after leaving) is ignored.
   const latestLoadRef = useRef(0);
+  const [activeTab, setActiveTab] = useState<string>("overview");
+  const roundSectionRef = useRef<HTMLElement | null>(null);
+
   useEffect(() => () => {
     latestLoadRef.current = 0;
   }, []);
@@ -263,310 +266,434 @@ const DebateResult: React.FC = () => {
 
   const scoredCriteriaCount = result.criteria.filter((c) => c.score !== null).length;
   const explainedCriteria = result.criteria.filter((c) => c.score !== null);
+  const roundDetails = result.roundDetails ?? [];
+  const selectedRound = roundDetails.find((r) => r.stage === activeTab) ?? null;
+
+  // SVG progress ring geometry for Hero score
+  const ringRadius = 56;
+  const ringCircumference = 2 * Math.PI * ringRadius;
+  const scoreRatio = Math.max(0, Math.min(1, result.overallScore / PERCENT_MAX));
+  const ringOffset = ringCircumference * (1 - scoreRatio);
+  const scoreStrokeColor =
+    result.overallScore >= 80 ? "#10B981" : result.overallScore >= 60 ? "#0B5ED7" : "#F59E0B";
+
+  const selectRoundTab = (stage: string) => {
+    setActiveTab(stage);
+    roundSectionRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  };
 
   return (
-    <div className="space-y-6 max-w-6xl mx-auto pb-10">
+    <div className="space-y-6 max-w-6xl mx-auto pb-12">
       {result.matchOutcome && <MatchOutcomeBanner outcome={result.matchOutcome} />}
 
-      {/* 3 Main Columns */}
-      <div className="grid grid-cols-1 md:grid-cols-12 gap-5 items-stretch">
-        {/* LEFT COLUMN: Kết quả tranh biện & Circular Score (~30%) */}
-        <div className="md:col-span-4 bg-white dark:bg-[#0C1627] p-6 rounded-3xl border border-slate-200 dark:border-slate-800 shadow-xs flex flex-col justify-between">
-          <div className="space-y-2">
-            <h2 className="text-base sm:text-lg font-black text-slate-900 dark:text-[#F8FAFC] tracking-tight">
-              Kết quả tranh biện
-            </h2>
-            <p className="text-xs text-slate-600 dark:text-[#94A3B8] line-clamp-2">
-              Chủ đề: <span className="font-semibold text-[#0B5ED7] dark:text-[#60A5FA]">&ldquo;{result.topicTitle}&rdquo;</span>
-            </p>
-          </div>
-
-          {/* Circular Score Badge Center */}
-          <div className="my-6 flex flex-col items-center justify-center">
-            <div className="w-32 h-32 rounded-full border-4 border-[#0B5ED7] flex flex-col items-center justify-center bg-[#EAF2FF]/50 dark:bg-[rgba(59,130,246,0.1)] shadow-sm shadow-[#0B5ED7]/10">
-              <span data-testid="result-overall-score" className="text-4xl font-black text-slate-900 dark:text-[#F8FAFC] font-mono leading-none">
-                {result.overallScore}
-              </span>
-              <span className="text-[11px] font-bold text-slate-500 dark:text-[#94A3B8] mt-1">/ {PERCENT_MAX}</span>
+      {/* 1. HERO OVERVIEW CARD: Large Progress Ring + 3 Clickable Round KPI Cards */}
+      <section className="bg-white dark:bg-[#0C1627] p-6 sm:p-8 rounded-3xl border border-slate-200 dark:border-slate-800 shadow-xs space-y-6">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6">
+          {/* Left: Overall Score Progress Ring + Topic */}
+          <div className="flex flex-col sm:flex-row items-center sm:items-center gap-6">
+            <div className="relative w-36 h-36 shrink-0 flex items-center justify-center">
+              <svg className="w-full h-full -rotate-90" viewBox="0 0 132 132" aria-hidden="true">
+                <circle
+                  cx="66"
+                  cy="66"
+                  r={ringRadius}
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="10"
+                  className="text-slate-100 dark:text-slate-800"
+                />
+                <circle
+                  cx="66"
+                  cy="66"
+                  r={ringRadius}
+                  fill="none"
+                  stroke={scoreStrokeColor}
+                  strokeWidth="10"
+                  strokeLinecap="round"
+                  strokeDasharray={ringCircumference}
+                  strokeDashoffset={ringOffset}
+                  className="transition-all duration-700 ease-out"
+                />
+              </svg>
+              <div className="absolute inset-0 flex flex-col items-center justify-center">
+                <span
+                  data-testid="result-overall-score"
+                  className="text-4xl font-black text-slate-900 dark:text-[#F8FAFC] font-mono leading-none"
+                >
+                  {result.overallScore}
+                </span>
+                <span className="text-xs font-bold text-slate-500 dark:text-[#94A3B8] mt-1">
+                  / {PERCENT_MAX}
+                </span>
+              </div>
             </div>
-            <span className="mt-4 px-3.5 py-1 rounded-full text-xs font-bold bg-[#EAF2FF] text-[#0B5ED7] dark:bg-[rgba(59,130,246,0.15)] dark:text-[#60A5FA] border border-[#0B5ED7]/30">
-              {result.ratingText}
-            </span>
-            <p className="mt-3 max-w-[220px] text-center text-[11px] leading-snug text-slate-500 dark:text-[#94A3B8]">
-              Điểm tổng được đánh giá toàn diện, không phải trung bình các tiêu chí.
-            </p>
+
+            <div className="space-y-2.5 text-center sm:text-left">
+              <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2">
+                <h1 className="text-xl sm:text-2xl font-black text-slate-900 dark:text-[#F8FAFC] tracking-tight">
+                  Kết quả tranh biện
+                </h1>
+                <span className="px-3 py-1 rounded-full text-xs font-bold bg-[#EAF2FF] text-[#0B5ED7] dark:bg-[rgba(59,130,246,0.15)] dark:text-[#60A5FA] border border-[#0B5ED7]/30">
+                  {result.ratingText}
+                </span>
+              </div>
+              <p className="text-sm text-slate-600 dark:text-[#94A3B8] max-w-xl leading-relaxed">
+                Chủ đề:{" "}
+                <span className="font-semibold text-[#0B5ED7] dark:text-[#60A5FA]">
+                  &ldquo;{result.topicTitle}&rdquo;
+                </span>
+              </p>
+              <p className="text-xs text-slate-500 dark:text-[#94A3B8]">
+                Điểm tổng được AI Evaluator đánh giá toàn diện, không phải trung bình cộng các tiêu chí
+                {scoredCriteriaCount > 0 && ` • Rubric ${scoredCriteriaCount} tiêu chí`}.
+              </p>
+            </div>
           </div>
 
-          {/* Stage breakdown if available */}
+          {/* Right: 3 Quick Round KPI Cards */}
           {result.stageBreakdown && result.stageBreakdown.length > 0 && (
-            <div className="p-3 bg-slate-50 dark:bg-[#060d1a] rounded-2xl border border-slate-200/80 dark:border-slate-800 text-xs space-y-2 mb-3">
-              <p className="font-bold text-slate-700 dark:text-slate-300">Điểm theo giai đoạn:</p>
-              <div className="grid grid-cols-3 gap-2 text-center">
-                {result.stageBreakdown.map((s) => (
-                  <div key={s.stage} className="p-1.5 bg-white dark:bg-[#0b1c3a] rounded-xl border border-slate-100 dark:border-slate-800">
-                    <span className="text-slate-500 dark:text-slate-400 block text-[10px]">{s.label}</span>
+            <div className="grid grid-cols-3 gap-3 lg:w-[400px] shrink-0">
+              {result.stageBreakdown.map((s, idx) => {
+                const hasRoundDetail = roundDetails.some((r) => r.stage === s.stage);
+                const isSelected = activeTab === s.stage;
+                const pct = s.score !== null ? Math.round((s.score / s.maxScore) * 100) : 0;
+                return (
+                  <button
+                    key={s.stage}
+                    type="button"
+                    disabled={!hasRoundDetail}
+                    onClick={() => hasRoundDetail && selectRoundTab(s.stage)}
+                    className={`p-3.5 rounded-2xl border text-left transition-all flex flex-col justify-between gap-2 ${
+                      isSelected
+                        ? "border-[#0B5ED7] bg-[#EAF2FF]/60 dark:bg-blue-950/40 ring-2 ring-[#0B5ED7]/25"
+                        : "border-slate-200/80 dark:border-slate-800 bg-slate-50/80 dark:bg-[#081020] hover:border-[#0B5ED7]/50"
+                    } ${hasRoundDetail ? "cursor-pointer" : "cursor-default"}`}
+                  >
+                    <div className="space-y-0.5">
+                      <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500 block">
+                        Vòng {idx + 1}
+                      </span>
+                      <span className="text-xs font-bold text-slate-700 dark:text-slate-200 block truncate">
+                        {s.label}
+                      </span>
+                    </div>
                     {s.score === null ? (
-                      <span className="font-semibold text-slate-500 dark:text-slate-400 text-[10px]">
+                      <span className="text-xs font-semibold text-slate-400 dark:text-slate-500">
                         Không phát biểu
                       </span>
                     ) : (
-                      <span className="font-bold text-[#0B5ED7] dark:text-[#60A5FA] text-xs">
-                        {s.score}/{s.maxScore}
-                      </span>
+                      <div className="space-y-1.5">
+                        <span className="text-lg font-black font-mono text-[#0B5ED7] dark:text-[#60A5FA] block leading-none">
+                          {s.score}
+                          <span className="text-xs font-bold text-slate-400">/{s.maxScore}</span>
+                        </span>
+                        <div className="w-full h-1.5 rounded-full bg-slate-200/80 dark:bg-slate-800 overflow-hidden">
+                          <div
+                            className="h-full rounded-full bg-[#0B5ED7] dark:bg-[#60A5FA] transition-all"
+                            style={{ width: `${Math.min(100, Math.max(0, pct))}%` }}
+                          />
+                        </div>
+                      </div>
                     )}
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
-
-          <div className="pt-3 border-t border-slate-100 dark:border-slate-800/60 text-xs text-slate-500 dark:text-[#94A3B8] text-center">
-            Đánh giá tự động bởi AI Evaluator Service
-            {scoredCriteriaCount > 0 && ` • Rubric ${scoredCriteriaCount} tiêu chí`}
-          </div>
-        </div>
-
-        {/* CENTER COLUMN: Điểm theo tiêu chí (~35%) */}
-        <div className="md:col-span-4 bg-white dark:bg-[#0C1627] p-6 rounded-3xl border border-slate-200 dark:border-slate-800 shadow-xs space-y-4">
-          <h2 className="text-base sm:text-lg font-black text-slate-900 dark:text-[#F8FAFC] tracking-tight">
-            Điểm theo tiêu chí
-          </h2>
-          <div className="pt-2">
-            <ScoreBreakdown criteria={result.criteria} />
-          </div>
-
-          {explainedCriteria.length > 0 && (
-            <div className="space-y-2 pt-3 border-t border-slate-100 dark:border-slate-800 text-xs">
-              <p className="font-bold text-slate-700 dark:text-slate-300">Giải trình tiêu chí:</p>
-              <div className="space-y-2 max-h-48 overflow-y-auto pr-1">
-                {explainedCriteria.map((c) => (
-                  <div key={c.key} className="p-2 bg-slate-50 dark:bg-[#060d1a] rounded-xl border border-slate-200/80 dark:border-slate-800 space-y-0.5">
-                    <div className="flex justify-between font-bold text-slate-800 dark:text-slate-200">
-                      <span>{c.label}</span>
-                      <span className="text-[#0B5ED7] dark:text-[#60A5FA]">{c.score}/{c.maxScore}</span>
-                    </div>
-                    {c.reasoning && (
-                      <p className="text-slate-500 dark:text-slate-400 text-[11px] leading-relaxed">{c.reasoning}</p>
-                    )}
-                  </div>
-                ))}
-              </div>
+                  </button>
+                );
+              })}
             </div>
           )}
         </div>
+      </section>
 
-        {/* RIGHT COLUMN: Nhận xét chi tiết (~35%) */}
-        <div className="md:col-span-4 bg-white dark:bg-[#0C1627] p-6 rounded-3xl border border-slate-200 dark:border-slate-800 shadow-xs flex flex-col justify-between space-y-4">
-          <div className="space-y-4">
-            <h2 className="text-base sm:text-lg font-black text-slate-900 dark:text-[#F8FAFC] tracking-tight">
-              Nhận xét chi tiết
-            </h2>
-
-            {/* Tiến trình & Xu hướng */}
-            {result.progressTrend && (
-              <div className="p-3 bg-blue-50/70 dark:bg-blue-950/20 rounded-2xl border border-blue-200/80 dark:border-blue-800/40 text-xs space-y-1">
-                <span className="font-bold text-blue-800 dark:text-blue-300 flex items-center gap-1">
-                  <CheckCircle2 size={13} className="text-[#0B5ED7]" />
-                  Tổng quan chất lượng
-                </span>
-                <p className="text-slate-600 dark:text-slate-300 leading-relaxed">{result.progressTrend}</p>
-              </div>
-            )}
-
-            {/* Điểm mạnh */}
-            <div className="space-y-2">
-              <span className="text-xs font-bold text-blue-800 dark:text-blue-400 flex items-center gap-1.5 uppercase tracking-wider">
-                <CheckCircle2 size={14} className="text-[#0B5ED7]" />
-                Điểm mạnh
+      {/* 3. TABBED EVALUATION SECTION: Overview + Individual Rounds (clean, spacious text-sm) */}
+      <section
+        ref={roundSectionRef}
+        data-testid="result-round-details"
+        className="bg-white dark:bg-[#0C1627] rounded-3xl border border-slate-200 dark:border-slate-800 shadow-xs overflow-hidden"
+      >
+        {/* Tab Bar */}
+        <div className="px-4 sm:px-6 pt-4 pb-0 border-b border-slate-200/80 dark:border-slate-800 bg-slate-50/60 dark:bg-[#081020] flex items-center gap-2 overflow-x-auto">
+          <button
+            type="button"
+            onClick={() => setActiveTab("overview")}
+            className={`px-4 py-2.5 text-sm font-bold border-b-2 transition-colors whitespace-nowrap cursor-pointer ${
+              activeTab === "overview"
+                ? "border-[#0B5ED7] text-[#0B5ED7] dark:text-[#60A5FA]"
+                : "border-transparent text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200"
+            }`}
+          >
+            Tổng quan cả trận
+          </button>
+          {roundDetails.map((round) => (
+            <button
+              key={`${round.roundNumber}-${round.stage}`}
+              type="button"
+              onClick={() => setActiveTab(round.stage)}
+              className={`px-4 py-2.5 text-sm font-bold border-b-2 transition-colors whitespace-nowrap flex items-center gap-2 cursor-pointer ${
+                activeTab === round.stage
+                  ? "border-[#0B5ED7] text-[#0B5ED7] dark:text-[#60A5FA]"
+                  : "border-transparent text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200"
+              }`}
+            >
+              <span>
+                Vòng {round.roundNumber} · {round.label}
               </span>
-              <ul className="space-y-1.5 pl-1">
-                {result.strengths.length === 0 && (
-                  <li className="text-xs text-slate-400">Chưa có dữ liệu.</li>
-                )}
-                {result.strengths.map((str, idx) => (
-                  <li key={idx} className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed flex items-start gap-1.5">
-                    <span className="text-[#0B5ED7] font-bold mt-0.5">•</span>
-                    <span>{str}</span>
-                  </li>
-                ))}
-              </ul>
-            </div>
-
-            {/* Cần cải thiện */}
-            <div className="space-y-2 pt-2 border-t border-slate-100 dark:border-slate-800">
-              <span className="text-xs font-bold text-amber-800 dark:text-amber-400 flex items-center gap-1.5 uppercase tracking-wider">
-                <AlertCircle size={14} className="text-amber-500" />
-                Cần cải thiện
-              </span>
-              <ul className="space-y-1.5 pl-1">
-                {result.improvements.length === 0 && (
-                  <li className="text-xs text-slate-400">Chưa có dữ liệu.</li>
-                )}
-                {result.improvements.map((imp, idx) => (
-                  <li key={idx} className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed flex items-start gap-1.5">
-                    <span className="text-amber-500 font-bold mt-0.5">•</span>
-                    <span>{imp}</span>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      {/* Per-round Evaluator Breakdown (Vòng 1 · Vòng 2 · Vòng 3) */}
-      {result.roundDetails && result.roundDetails.length > 0 && (
-        <section
-          data-testid="result-round-details"
-          className="bg-white dark:bg-[#0C1627] p-5 sm:p-6 rounded-3xl border border-slate-200 dark:border-slate-800 shadow-xs space-y-4"
-        >
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-2">
-              <div className="w-8 h-8 rounded-xl bg-[#EAF2FF] dark:bg-blue-950/50 text-[#0B5ED7] dark:text-[#60A5FA] flex items-center justify-center">
-                <Layers size={16} />
-              </div>
-              <div>
-                <h2 className="text-base sm:text-lg font-black text-slate-900 dark:text-[#F8FAFC] tracking-tight">
-                  Chi tiết chấm điểm từng vòng
-                </h2>
-                <p className="text-xs text-slate-500 dark:text-slate-400">
-                  Tổng hợp điểm số, tiêu chí và nhận xét của AI Evaluator cho từng vòng đấu
-                </p>
-              </div>
-            </div>
-          </div>
-
-          <div className="space-y-4">
-            {result.roundDetails.map((round) => (
-              <div
-                key={`${round.roundNumber}-${round.stage}`}
-                data-testid={`round-detail-${round.stage}`}
-                className="rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-slate-50/70 dark:bg-[#081020] p-4 sm:p-5 space-y-3.5"
+              <span
+                className={`px-2 py-0.5 rounded-full text-xs font-mono font-bold ${
+                  round.score === null
+                    ? "bg-slate-200/80 dark:bg-slate-800 text-slate-500"
+                    : activeTab === round.stage
+                    ? "bg-[#EAF2FF] dark:bg-blue-950/60 text-[#0B5ED7] dark:text-[#60A5FA]"
+                    : "bg-slate-200/70 dark:bg-slate-800 text-slate-600 dark:text-slate-300"
+                }`}
               >
-                {/* Round Header */}
-                <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-slate-200/70 dark:border-slate-800">
-                  <div className="flex items-center gap-2.5">
-                    <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-[#0B5ED7] text-white">
-                      Vòng {round.roundNumber}
-                    </span>
-                    <h3 className="text-sm sm:text-base font-bold text-slate-900 dark:text-slate-100">
-                      {round.label}
+                {round.score === null ? "—" : `${round.score}/${round.maxScore}`}
+              </span>
+            </button>
+          ))}
+        </div>
+
+        {/* Tab Content */}
+        <div className="p-6 sm:p-8">
+          {activeTab === "overview" || !selectedRound ? (
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
+              {/* Left 6 cols: Criteria Bars + Readable Reasoning */}
+              <div className="lg:col-span-6 space-y-5">
+                <h2 className="text-lg font-black text-slate-900 dark:text-[#F8FAFC] tracking-tight">
+                  Điểm theo tiêu chí
+                </h2>
+                <ScoreBreakdown criteria={result.criteria} />
+
+                {explainedCriteria.length > 0 && (
+                  <div className="space-y-3 pt-4 border-t border-slate-100 dark:border-slate-800">
+                    <h3 className="text-sm font-bold text-slate-800 dark:text-slate-200">
+                      Giải trình chi tiết từng tiêu chí
                     </h3>
+                    <div className="space-y-2.5">
+                      {explainedCriteria.map((c) => (
+                        <div
+                          key={c.key}
+                          className="p-3.5 bg-slate-50 dark:bg-[#081020] rounded-2xl border border-slate-200/70 dark:border-slate-800 space-y-1"
+                        >
+                          <div className="flex items-center justify-between text-sm font-bold text-slate-800 dark:text-slate-200">
+                            <span>{c.label}</span>
+                            <span className="font-mono text-[#0B5ED7] dark:text-[#60A5FA]">
+                              {c.score}/{c.maxScore}
+                            </span>
+                          </div>
+                          {c.reasoning && (
+                            <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
+                              {c.reasoning}
+                            </p>
+                          )}
+                        </div>
+                      ))}
+                    </div>
                   </div>
-                  {round.score === null ? (
-                    <span className="px-3 py-1 rounded-full text-xs font-semibold bg-slate-200/70 dark:bg-slate-800 text-slate-500 dark:text-slate-400">
-                      Không phát biểu
+                )}
+              </div>
+
+              {/* Right 6 cols: Overall Summary + Strengths + Improvements */}
+              <div className="lg:col-span-6 space-y-5">
+                <h2 className="text-lg font-black text-slate-900 dark:text-[#F8FAFC] tracking-tight">
+                  Nhận xét tổng kết
+                </h2>
+
+                {result.progressTrend && (
+                  <div className="p-4 bg-blue-50/70 dark:bg-blue-950/25 rounded-2xl border border-blue-200/80 dark:border-blue-800/40 space-y-1.5">
+                    <span className="text-xs font-bold text-[#0B5ED7] dark:text-[#60A5FA] flex items-center gap-1.5 uppercase tracking-wider">
+                      <CheckCircle2 size={14} className="text-[#0B5ED7]" />
+                      Tổng quan chất lượng
                     </span>
-                  ) : (
-                    <span className="px-3 py-1 rounded-full text-xs font-black font-mono bg-[#EAF2FF] dark:bg-blue-950/60 text-[#0B5ED7] dark:text-[#60A5FA] border border-[#0B5ED7]/25">
-                      {round.score}/{round.maxScore} điểm
-                    </span>
-                  )}
+                    <p className="text-sm text-slate-700 dark:text-slate-200 leading-relaxed">
+                      {result.progressTrend}
+                    </p>
+                  </div>
+                )}
+
+                {/* Điểm mạnh */}
+                <div className="p-4 rounded-2xl bg-slate-50 dark:bg-[#081020] border border-slate-200/70 dark:border-slate-800 space-y-2.5">
+                  <span className="text-xs font-bold text-blue-800 dark:text-blue-400 flex items-center gap-1.5 uppercase tracking-wider">
+                    <CheckCircle2 size={15} className="text-[#0B5ED7]" />
+                    Điểm mạnh
+                  </span>
+                  <ul className="space-y-2">
+                    {result.strengths.length === 0 && (
+                      <li className="text-sm text-slate-400">Chưa có dữ liệu.</li>
+                    )}
+                    {result.strengths.map((str, idx) => (
+                      <li
+                        key={idx}
+                        className="text-sm text-slate-700 dark:text-slate-300 leading-relaxed flex items-start gap-2"
+                      >
+                        <span className="text-[#0B5ED7] font-bold mt-0.5">•</span>
+                        <span>{str}</span>
+                      </li>
+                    ))}
+                  </ul>
                 </div>
 
-                {round.score === null ? (
-                  <p className="text-xs text-slate-500 dark:text-slate-400 italic">
-                    Bạn không gửi lập luận ở vòng này nên không có điểm đánh giá.
-                  </p>
+                {/* Cần cải thiện */}
+                <div className="p-4 rounded-2xl bg-slate-50 dark:bg-[#081020] border border-slate-200/70 dark:border-slate-800 space-y-2.5">
+                  <span className="text-xs font-bold text-amber-800 dark:text-amber-400 flex items-center gap-1.5 uppercase tracking-wider">
+                    <AlertCircle size={15} className="text-amber-500" />
+                    Cần cải thiện
+                  </span>
+                  <ul className="space-y-2">
+                    {result.improvements.length === 0 && (
+                      <li className="text-sm text-slate-400">Chưa có dữ liệu.</li>
+                    )}
+                    {result.improvements.map((imp, idx) => (
+                      <li
+                        key={idx}
+                        className="text-sm text-slate-700 dark:text-slate-300 leading-relaxed flex items-start gap-2"
+                      >
+                        <span className="text-amber-500 font-bold mt-0.5">•</span>
+                        <span>{imp}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              </div>
+            </div>
+          ) : (
+            /* Single Selected Round View */
+            <div data-testid={`round-detail-${selectedRound.stage}`} className="space-y-6">
+              <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-slate-200/70 dark:border-slate-800">
+                <div className="flex items-center gap-3">
+                  <div className="w-9 h-9 rounded-xl bg-[#EAF2FF] dark:bg-blue-950/60 text-[#0B5ED7] dark:text-[#60A5FA] flex items-center justify-center">
+                    <Layers size={18} />
+                  </div>
+                  <div>
+                    <h2 className="text-lg font-black text-slate-900 dark:text-slate-100">
+                      Vòng {selectedRound.roundNumber} · {selectedRound.label}
+                    </h2>
+                    <p className="text-xs text-slate-500 dark:text-slate-400">
+                      Đánh giá chi tiết từ AI Evaluator cho vòng này
+                    </p>
+                  </div>
+                </div>
+                {selectedRound.score === null ? (
+                  <span className="px-4 py-1.5 rounded-full text-sm font-semibold bg-slate-200/70 dark:bg-slate-800 text-slate-500 dark:text-slate-400">
+                    Không phát biểu
+                  </span>
                 ) : (
-                  <>
-                    {/* Round Criteria */}
-                    {round.criteria.length > 0 && (
-                      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
-                        {round.criteria.map((c) => (
+                  <span className="px-4 py-1.5 rounded-full text-base font-black font-mono bg-[#EAF2FF] dark:bg-blue-950/60 text-[#0B5ED7] dark:text-[#60A5FA] border border-[#0B5ED7]/25">
+                    {selectedRound.score}/{selectedRound.maxScore} điểm
+                  </span>
+                )}
+              </div>
+
+              {selectedRound.score === null ? (
+                <p className="text-sm text-slate-500 dark:text-slate-400 italic py-4">
+                  Bạn không gửi lập luận ở vòng này nên không có điểm đánh giá.
+                </p>
+              ) : (
+                <>
+                  {/* Round Criteria with progress bars */}
+                  {selectedRound.criteria.length > 0 && (
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                      {selectedRound.criteria.map((c) => {
+                        const pct = c.score !== null ? Math.round((c.score / c.maxScore) * 100) : 0;
+                        return (
                           <div
                             key={c.key}
-                            className="p-3 rounded-xl bg-white dark:bg-[#0D1A30] border border-slate-200/70 dark:border-slate-800 space-y-1"
+                            className="p-4 rounded-2xl bg-slate-50 dark:bg-[#081020] border border-slate-200/70 dark:border-slate-800 space-y-2"
                           >
-                            <div className="flex items-center justify-between gap-2 text-xs">
-                              <span className="font-bold text-slate-800 dark:text-slate-200">{c.label}</span>
+                            <div className="flex items-center justify-between gap-2 text-sm">
+                              <span className="font-bold text-slate-900 dark:text-slate-100">{c.label}</span>
                               <span className="font-mono font-bold text-[#0B5ED7] dark:text-[#60A5FA]">
                                 {c.score}/{c.maxScore}
                               </span>
                             </div>
+                            <div className="w-full h-1.5 rounded-full bg-slate-200/80 dark:bg-slate-800 overflow-hidden">
+                              <div
+                                className="h-full rounded-full bg-[#0B5ED7] dark:bg-[#60A5FA]"
+                                style={{ width: `${Math.min(100, Math.max(0, pct))}%` }}
+                              />
+                            </div>
                             {c.reasoning && (
-                              <p className="text-[11px] text-slate-600 dark:text-slate-300 leading-relaxed">
+                              <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed pt-1">
                                 {c.reasoning}
                               </p>
                             )}
                           </div>
-                        ))}
-                      </div>
-                    )}
+                        );
+                      })}
+                    </div>
+                  )}
 
-                    {/* Consistency Note */}
-                    {round.consistencyNote && (
-                      <div className="p-3 rounded-xl bg-blue-50/70 dark:bg-blue-950/25 border border-blue-200/70 dark:border-blue-800/40 text-xs text-slate-700 dark:text-slate-300 leading-relaxed">
-                        <span className="font-bold text-[#0B5ED7] dark:text-[#60A5FA] mr-1.5">Tính nhất quán:</span>
-                        {round.consistencyNote}
-                      </div>
-                    )}
+                  {/* Consistency Note */}
+                  {selectedRound.consistencyNote && (
+                    <div className="p-4 rounded-2xl bg-blue-50/70 dark:bg-blue-950/25 border border-blue-200/70 dark:border-blue-800/40 text-sm text-slate-700 dark:text-slate-200 leading-relaxed">
+                      <span className="font-bold text-[#0B5ED7] dark:text-[#60A5FA] mr-1.5">Tính nhất quán:</span>
+                      {selectedRound.consistencyNote}
+                    </div>
+                  )}
 
-                    {/* Round Strengths / Weaknesses / Suggestions */}
-                    {(round.strengths.length > 0 || round.weaknesses.length > 0 || round.suggestions.length > 0) && (
-                      <div className="grid grid-cols-1 md:grid-cols-3 gap-3 pt-1">
-                        {round.strengths.length > 0 && (
-                          <div className="p-3 rounded-xl bg-white dark:bg-[#0D1A30] border border-slate-200/70 dark:border-slate-800 space-y-1.5">
-                            <span className="text-[11px] font-bold text-blue-700 dark:text-blue-400 flex items-center gap-1 uppercase tracking-wide">
-                              <CheckCircle2 size={12} />
-                              Điểm mạnh
-                            </span>
-                            <ul className="space-y-1">
-                              {round.strengths.map((item, i) => (
-                                <li key={i} className="text-[11px] text-slate-600 dark:text-slate-300 leading-relaxed flex gap-1.5">
-                                  <span className="text-[#0B5ED7] font-bold">•</span>
-                                  <span>{item}</span>
-                                </li>
-                              ))}
-                            </ul>
-                          </div>
-                        )}
-                        {round.weaknesses.length > 0 && (
-                          <div className="p-3 rounded-xl bg-white dark:bg-[#0D1A30] border border-slate-200/70 dark:border-slate-800 space-y-1.5">
-                            <span className="text-[11px] font-bold text-amber-700 dark:text-amber-400 flex items-center gap-1 uppercase tracking-wide">
-                              <AlertCircle size={12} />
-                              Điểm yếu
-                            </span>
-                            <ul className="space-y-1">
-                              {round.weaknesses.map((item, i) => (
-                                <li key={i} className="text-[11px] text-slate-600 dark:text-slate-300 leading-relaxed flex gap-1.5">
-                                  <span className="text-amber-500 font-bold">•</span>
-                                  <span>{item}</span>
-                                </li>
-                              ))}
-                            </ul>
-                          </div>
-                        )}
-                        {round.suggestions.length > 0 && (
-                          <div className="p-3 rounded-xl bg-white dark:bg-[#0D1A30] border border-slate-200/70 dark:border-slate-800 space-y-1.5">
-                            <span className="text-[11px] font-bold text-emerald-700 dark:text-emerald-400 flex items-center gap-1 uppercase tracking-wide">
-                              <Lightbulb size={12} />
-                              Gợi ý cải thiện
-                            </span>
-                            <ul className="space-y-1">
-                              {round.suggestions.map((item, i) => (
-                                <li key={i} className="text-[11px] text-slate-600 dark:text-slate-300 leading-relaxed flex gap-1.5">
-                                  <span className="text-emerald-500 font-bold">•</span>
-                                  <span>{item}</span>
-                                </li>
-                              ))}
-                            </ul>
-                          </div>
-                        )}
-                      </div>
-                    )}
-                  </>
-                )}
-              </div>
-            ))}
-          </div>
-        </section>
-      )}
+                  {/* Strengths / Weaknesses / Suggestions */}
+                  {(selectedRound.strengths.length > 0 ||
+                    selectedRound.weaknesses.length > 0 ||
+                    selectedRound.suggestions.length > 0) && (
+                    <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                      {selectedRound.strengths.length > 0 && (
+                        <div className="p-4 rounded-2xl bg-slate-50 dark:bg-[#081020] border border-slate-200/70 dark:border-slate-800 space-y-2">
+                          <span className="text-xs font-bold text-blue-700 dark:text-blue-400 flex items-center gap-1.5 uppercase tracking-wide">
+                            <CheckCircle2 size={14} />
+                            Điểm mạnh
+                          </span>
+                          <ul className="space-y-1.5">
+                            {selectedRound.strengths.map((item, i) => (
+                              <li key={i} className="text-sm text-slate-700 dark:text-slate-300 leading-relaxed flex gap-2">
+                                <span className="text-[#0B5ED7] font-bold">•</span>
+                                <span>{item}</span>
+                              </li>
+                            ))}
+                          </ul>
+                        </div>
+                      )}
+                      {selectedRound.weaknesses.length > 0 && (
+                        <div className="p-4 rounded-2xl bg-slate-50 dark:bg-[#081020] border border-slate-200/70 dark:border-slate-800 space-y-2">
+                          <span className="text-xs font-bold text-amber-700 dark:text-amber-400 flex items-center gap-1.5 uppercase tracking-wide">
+                            <AlertCircle size={14} />
+                            Điểm yếu
+                          </span>
+                          <ul className="space-y-1.5">
+                            {selectedRound.weaknesses.map((item, i) => (
+                              <li key={i} className="text-sm text-slate-700 dark:text-slate-300 leading-relaxed flex gap-2">
+                                <span className="text-amber-500 font-bold">•</span>
+                                <span>{item}</span>
+                              </li>
+                            ))}
+                          </ul>
+                        </div>
+                      )}
+                      {selectedRound.suggestions.length > 0 && (
+                        <div className="p-4 rounded-2xl bg-slate-50 dark:bg-[#081020] border border-slate-200/70 dark:border-slate-800 space-y-2">
+                          <span className="text-xs font-bold text-emerald-700 dark:text-emerald-400 flex items-center gap-1.5 uppercase tracking-wide">
+                            <Lightbulb size={14} />
+                            Gợi ý cải thiện
+                          </span>
+                          <ul className="space-y-1.5">
+                            {selectedRound.suggestions.map((item, i) => (
+                              <li key={i} className="text-sm text-slate-700 dark:text-slate-300 leading-relaxed flex gap-2">
+                                <span className="text-emerald-500 font-bold">•</span>
+                                <span>{item}</span>
+                              </li>
+                            ))}
+                          </ul>
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </>
+              )}
+            </div>
+          )}
+        </div>
+      </section>
 
-      {/* Voice & facial delivery evaluation aggregated from recorded turns */}
+      {/* 4. Voice & facial delivery evaluation + Evidence check */}
       <DeliveryEvaluationPanel summary={result.deliverySummary ?? null} />
 
-      {/* Evidence check of the debater's figures (RAG); only the debater's own side is graded */}
       <EvidenceCheckPanel rounds={result.evidenceRounds} />
 
       {/* BOTTOM ACTIONS BAR */}
