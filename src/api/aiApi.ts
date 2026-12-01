@@ -1,4 +1,5 @@
 import { streamOpponentTurn, type OpponentTurnStreamHandlers } from "../services/opponentTurnStream";
+import { getAbsoluteApiBaseUrl, getGatewayOrigin, resolveAiServiceBaseUrl } from "../utils/apiOrigin";
 import axios from "axios";
 import {
   CreateOpponentSessionRequest,
@@ -30,10 +31,11 @@ import {
 export const isAiTurnStreamEnabled = (): boolean => import.meta.env.VITE_AI_TURN_STREAM !== "false";
 
 // Dedicated client for AI Opponent Generation Service (port 8002)
-const AI_OPPONENT_BASE_URL =
-  import.meta.env.VITE_AI_OPPONENT_URL ||
-  import.meta.env.VITE_AI_API_BASE_URL ||
-  "/opponent";
+const AI_OPPONENT_BASE_URL = resolveAiServiceBaseUrl(
+  import.meta.env.VITE_AI_OPPONENT_URL || import.meta.env.VITE_AI_API_BASE_URL,
+  "/opponent",
+  "/opponent"
+);
 
 const aiOpponentClient = axios.create({
   baseURL: AI_OPPONENT_BASE_URL,
@@ -57,9 +59,11 @@ aiOpponentClient.interceptors.response.use(
 );
 
 // Dedicated client for AI Evaluator Service (port 8000)
-const AI_EVALUATOR_BASE_URL =
-  import.meta.env.VITE_AI_EVALUATOR_URL ||
-  "/evaluate";
+const AI_EVALUATOR_BASE_URL = resolveAiServiceBaseUrl(
+  import.meta.env.VITE_AI_EVALUATOR_URL,
+  "/evaluate",
+  "/evaluate"
+);
 
 const aiEvaluatorClient = axios.create({
   baseURL: AI_EVALUATOR_BASE_URL,
@@ -79,8 +83,14 @@ aiEvaluatorClient.interceptors.response.use(
 );
 
 // Dedicated client for AI Coaching endpoints on Evaluator Service (port 8000: /coaching/*)
+const AI_COACHING_BASE_URL = resolveAiServiceBaseUrl(
+  import.meta.env.VITE_AI_COACHING_URL,
+  "/coaching",
+  "/coaching"
+);
+
 const aiCoachingClient = axios.create({
-  baseURL: "/coaching",
+  baseURL: AI_COACHING_BASE_URL,
   headers: {
     "Content-Type": "application/json",
   },
@@ -97,9 +107,11 @@ aiCoachingClient.interceptors.response.use(
 );
 
 // Dedicated client for AI Multimodal Debate Service (port 8003: /multimodal/*)
-export const AI_MULTIMODAL_BASE_URL =
-  import.meta.env.VITE_AI_MULTIMODAL_URL ||
-  "/multimodal";
+export const AI_MULTIMODAL_BASE_URL = resolveAiServiceBaseUrl(
+  import.meta.env.VITE_AI_MULTIMODAL_URL,
+  "/multimodal",
+  "/multimodal"
+);
 
 const aiMultimodalClient = axios.create({
   baseURL: AI_MULTIMODAL_BASE_URL,
@@ -121,6 +133,10 @@ aiMultimodalClient.interceptors.response.use(
 const aiApi = {
   // ── AI Opponent Generation Service (port 8002: /opponent/*) ──
   checkOpponentHealth: async (): Promise<AIHealthResponse> => {
+    if (getAbsoluteApiBaseUrl()) {
+      const res = await axios.get(`${getGatewayOrigin()}/health`);
+      return res.data;
+    }
     try {
       const res = await axios.get("/ai-health");
       return res.data;
@@ -160,6 +176,10 @@ const aiApi = {
 
   // ── AI Evaluator Service (port 8000: /evaluate/*) ────────────
   checkEvaluatorHealth: async (): Promise<AIHealthResponse> => {
+    if (getAbsoluteApiBaseUrl()) {
+      const res = await axios.get(`${getGatewayOrigin()}/health`);
+      return res.data;
+    }
     try {
       const res = await axios.get("/evaluator-health");
       return res.data;
@@ -201,6 +221,10 @@ const aiApi = {
 
   // ── AI Multimodal Debate Service (port 8003: /multimodal/*) ──
   checkMultimodalHealth: async (): Promise<MultimodalHealthResponse> => {
+    if (getAbsoluteApiBaseUrl()) {
+      const res = await axios.get(`${AI_MULTIMODAL_BASE_URL}/realtime-stt/config`);
+      return { status: res.data?.configured ? "ok" : "degraded", ...res.data };
+    }
     try {
       const res = await axios.get("/multimodal-health");
       return res.data;

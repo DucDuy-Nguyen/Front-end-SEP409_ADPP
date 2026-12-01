@@ -1,5 +1,6 @@
 import * as signalR from "@microsoft/signalr";
 import { getToken } from "../utils/token";
+import { resolveHubUrl } from "../utils/apiOrigin";
 
 export interface CreditBalanceUpdatedEvent {
   userId: number;
@@ -148,7 +149,7 @@ class CreditHubService {
       return;
     }
 
-    const hubUrl = `${window.location.origin}/hubs/debate`;
+    const hubUrl = resolveHubUrl("/hubs/debate");
 
     const conn = new signalR.HubConnectionBuilder()
       .withUrl(hubUrl, {

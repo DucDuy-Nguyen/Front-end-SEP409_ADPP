@@ -1,3 +1,12 @@
+import { resolveAiServiceBaseUrl, toWebSocketUrl } from "../utils/apiOrigin";
+
+const getRealtimeSttBaseUrl = (): string =>
+  resolveAiServiceBaseUrl(
+    import.meta.env.VITE_AI_MULTIMODAL_URL,
+    "/multimodal",
+    "/api/multimodal"
+  );
+
 export type RealtimeSttStatus = "idle" | "connecting" | "connected" | "closed" | "error";
 
 export interface RealtimeSttTranscriptPayload {
@@ -206,7 +215,7 @@ export async function createPcm16WorkletNode(
 
 export async function fetchRealtimeSttConfig(): Promise<RealtimeSttConfigResponse | null> {
   try {
-    const res = await fetch("/api/multimodal/realtime-stt/config");
+    const res = await fetch(`${getRealtimeSttBaseUrl()}/realtime-stt/config`);
     if (!res.ok) return null;
     return (await res.json()) as RealtimeSttConfigResponse;
   } catch {
@@ -248,7 +257,6 @@ export class RealtimeSttClient {
     this.pendingChunks = [];
 
     const encoding = params?.encoding ?? "webm";
-    const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
     const query = new URLSearchParams({
       model: params?.model ?? "nova-2",
       mode: params?.mode ?? "vi",
@@ -261,7 +269,7 @@ export class RealtimeSttClient {
       query.set("sample_rate", String(params?.sampleRate ?? 16000));
     }
 
-    const wsUrl = `${protocol}//${window.location.host}/api/multimodal/ws/transcribe?${query.toString()}`;
+    const wsUrl = toWebSocketUrl(getRealtimeSttBaseUrl(), `/ws/transcribe?${query.toString()}`);
     this.callbacks.onStatusChange?.("connecting");
 
     const ws = new WebSocket(wsUrl);

@@ -1,5 +1,6 @@
 import * as signalR from "@microsoft/signalr";
 import { getToken } from "../utils/token";
+import { resolveHubUrl } from "../utils/apiOrigin";
 import type { RoundStartedEvent } from "../types/debate.types";
 
 export interface UserJoinedEvent {
@@ -237,7 +238,7 @@ export class DebateHubService {
     }
 
     this.currentSessionId = sessionId;
-    const hubUrl = `${window.location.origin}/hubs/debate`;
+    const hubUrl = resolveHubUrl("/hubs/debate");
 
     const conn = new signalR.HubConnectionBuilder()
       .withUrl(hubUrl, {
@@ -528,7 +529,7 @@ export class DebateHubService {
     await this.disconnectPublicRoomsLobbyInternal();
     if (gen !== this.publicLobbyGen) return;
 
-    const hubUrl = `${window.location.origin}/hubs/debate`;
+    const hubUrl = resolveHubUrl("/hubs/debate");
     const conn = new signalR.HubConnectionBuilder()
       .withUrl(hubUrl, {
         accessTokenFactory: () => getToken() || "",
