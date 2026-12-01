@@ -119,9 +119,9 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     };
   }, []);
 
+  // `loading` is only the start-up session check: setting it here would make GuestRoute swap /login for its
+  // full-screen loader, so the page would remount and lose the error of a failed sign-in (the page has its own spinner)
   const login = useCallback(async (credentials: LoginRequest) => {
-    setLoading(true);
-
     try {
       const res = await authApi.login({
         email: (credentials.email || "").trim(),
@@ -167,14 +167,10 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
         success: false,
         message: getAuthErrorMessage(apiError, "Email hoặc mật khẩu không chính xác."),
       };
-    } finally {
-      setLoading(false);
     }
   }, []);
 
   const googleLogin = useCallback(async (idToken: string) => {
-    setLoading(true);
-
     try {
       const res = await authApi.googleLogin({ idToken });
 
@@ -217,8 +213,6 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
         success: false,
         message: getAuthErrorMessage(apiError, "Không thể xác thực tài khoản Google với máy chủ."),
       };
-    } finally {
-      setLoading(false);
     }
   }, []);
 

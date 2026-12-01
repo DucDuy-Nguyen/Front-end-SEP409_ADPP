@@ -194,7 +194,7 @@ const DebaterDashboard: React.FC = () => {
             <img
               src={learningProgress3D}
               alt="Minh họa 3D tiến trình luyện tập tranh biện"
-              className="h-44 w-auto object-contain drop-shadow-[0_18px_28px_rgba(0,0,0,0.3)]"
+              className="h-44 w-auto rounded-ap-lg object-contain drop-shadow-[0_18px_28px_rgba(0,0,0,0.3)]"
             />
           </div>
         </div>
