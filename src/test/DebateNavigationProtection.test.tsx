@@ -52,7 +52,7 @@ const renderWithSidebarAndRoutes = async (initialEntry: string) => {
         <Routes>
           <Route path="/debater/dashboard" element={<div data-testid="dashboard-page">Dashboard Page</div>} />
           <Route path="/debater/topics" element={<div data-testid="topics-page">Topics Page</div>} />
-          <Route path="/debater/public-rooms" element={<div data-testid="public-rooms-page">Public Rooms Page</div>} />
+          <Route path="/debater/matches" element={<div data-testid="public-rooms-page">Public Rooms Page</div>} />
           <Route path="/debater/debate/:sessionId" element={<DebateRoom />} />
           <Route path="/debater/debate/:sessionId/result" element={<div data-testid="result-page">Result Page</div>} />
         </Routes>

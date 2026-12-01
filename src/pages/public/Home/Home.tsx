@@ -1,5 +1,6 @@
 import React, { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
+import { matchesTabPath } from "../../../constants/matchesRoutes";
 import { motion } from "framer-motion";
 import {
   ArrowRight,
@@ -620,7 +621,7 @@ export const Home: React.FC = () => {
               </div>
               <div className="mt-4 flex items-end justify-between gap-2">
                 <Link
-                  to="/debater/1v1"
+                  to={matchesTabPath("1v1")}
                   className="inline-flex items-center gap-1 text-xs font-semibold text-sky-700 hover:underline dark:text-sky-300"
                 >
                   Vào phòng 1v1 <ArrowRight className="h-3.5 w-3.5" />

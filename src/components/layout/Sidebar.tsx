@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { NavLink, useLocation } from "react-router-dom";
+import { Link, NavLink, useLocation } from "react-router-dom";
 import { useAuth } from "../../hooks/useAuth";
 import {
   ACTIVE_DEBATE_CHANGED_EVENT,
@@ -8,6 +8,7 @@ import {
 import AppLogo from "../common/AppLogo";
 import { ROLES } from "../../utils/constants";
 import organizerApi from "../../api/organizerApi";
+import { MATCHES_PATH, matchesTabPath, parseMatchTab } from "../../constants/matchesRoutes";
 import {
   LayoutDashboard,
   BookOpen,
@@ -25,7 +26,7 @@ import {
   PanelLeftOpen,
   Database,
   Gavel,
-  Globe,
+  ChevronDown,
   LucideIcon,
 } from "lucide-react";
 
@@ -40,7 +41,19 @@ interface NavItem {
   label: string;
   path: string;
   icon: LucideIcon;
+  /** A group: the header opens/closes these links. */
+  children?: { label: string; path: string }[];
 }
+
+const OPEN_GROUPS_KEY = "adpp_sidebar_open_groups";
+const readOpenGroups = (): Record<string, boolean> => {
+  try {
+    const saved = JSON.parse(localStorage.getItem(OPEN_GROUPS_KEY) || "{}");
+    return saved && typeof saved === "object" && !Array.isArray(saved) ? saved : {};
+  } catch {
+    return {};
+  }
+};
 
 interface NavSection {
   title?: string;
@@ -99,8 +112,8 @@ const Sidebar: React.FC<SidebarProps> = ({
       queryMode ||
       (storedMeta && storedMeta.sessionId === roomSessionId ? storedMeta.mode : null);
 
-    if (resolvedMode === "1v1" || resolvedMode === "p2p") return "/debater/debate-1v1";
-    if (resolvedMode === "2v2" || resolvedMode === "team") return "/debater/debate-2v2";
+    if (resolvedMode === "1v1" || resolvedMode === "p2p") return matchesTabPath("1v1");
+    if (resolvedMode === "2v2" || resolvedMode === "team") return matchesTabPath("2v2");
     if (resolvedMode === "competition") return "/debater/competitions";
     return "/debater/debate";
   })();
@@ -150,9 +163,16 @@ const Sidebar: React.FC<SidebarProps> = ({
           { label: "Bảng điều khiển", path: "/debater/dashboard", icon: LayoutDashboard },
           { label: "Chủ đề tranh biện", path: "/debater/topics", icon: BookOpen },
           { label: "Tranh biện với AI", path: "/debater/debate", icon: Bot },
-          { label: "Tranh biện 1 vs 1", path: "/debater/debate-1v1", icon: Swords },
-          { label: "Tranh biện 2 vs 2", path: "/debater/debate-2v2", icon: Users },
-          { label: "Danh sách các trận đấu", path: "/debater/public-rooms", icon: Globe },
+          {
+            label: "Thi đấu trực tuyến",
+            path: MATCHES_PATH,
+            icon: Swords,
+            children: [
+              { label: "Danh sách các trận đấu", path: matchesTabPath("rooms") },
+              { label: "Tranh biện 1 vs 1", path: matchesTabPath("1v1") },
+              { label: "Tranh biện 2 vs 2", path: matchesTabPath("2v2") },
+            ],
+          },
           { label: "Giải đấu & Cuộc thi", path: "/debater/competitions", icon: Trophy },
           { label: "Sự kiện học tập", path: "/debater/events", icon: Calendar },
         ],
@@ -170,6 +190,152 @@ const Sidebar: React.FC<SidebarProps> = ({
   };
 
   const sections = getSections();
+
+  // ── A group (e.g. "Thi đấu trực tuyến"): a header that opens/closes its links ──
+  const [openGroups, setOpenGroups] = useState<Record<string, boolean>>(readOpenGroups);
+  const currentMatchPath =
+    location.pathname === MATCHES_PATH
+      ? matchesTabPath(parseMatchTab(new URLSearchParams(location.search).get("tab")))
+      : null;
+  const activeChildPath = overrideDebateActivePath ?? currentMatchPath;
+
+  const toggleGroup = (path: string, open: boolean) =>
+    setOpenGroups((prev) => {
+      const next = { ...prev, [path]: open };
+      try {
+        localStorage.setItem(OPEN_GROUPS_KEY, JSON.stringify(next));
+      } catch {
+        /* the choice is just not remembered */
+      }
+      return next;
+    });
+
+  const renderGroup = (item: NavItem) => {
+    const Icon = item.icon;
+    const children = item.children ?? [];
+    const groupActive = children.some((c) => c.path === activeChildPath);
+    // Open by default while one of its pages is open
+    const open = openGroups[item.path] ?? groupActive;
+    const listId = `sidebar-group-${item.path.replace(/\W+/g, "-")}`;
+
+    // Icon-only sidebar: the header is a link to the page, its name in the tooltip
+    if (isCollapsed) {
+      return (
+        <Link
+          key={item.path}
+          to={item.path}
+          title={item.label}
+          aria-current={groupActive ? "page" : undefined}
+          onClick={() => onClose?.()}
+          className={`group relative flex h-11 w-full cursor-pointer items-center justify-center rounded-ap-md transition-colors duration-(--t-fast) ease-ap focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-accent/30 ${
+            groupActive ? "bg-accent-soft font-medium text-accent" : "text-label-secondary hover:bg-canvas-secondary hover:text-label"
+          }`}
+        >
+          <Icon size={19} className="shrink-0" aria-hidden="true" />
+          <span className="pointer-events-none absolute left-full z-50 ml-3 whitespace-nowrap rounded-ap-sm bg-slate-900 px-3 py-1.5 text-(length:--text-caption) font-medium text-white opacity-0 shadow-ap-md transition-opacity duration-(--t-fast) group-hover:opacity-100">
+            {item.label}
+          </span>
+        </Link>
+      );
+    }
+
+    return (
+      <div key={item.path}>
+        <button
+          type="button"
+          aria-expanded={open}
+          aria-controls={open ? listId : undefined}
+          onClick={() => toggleGroup(item.path, !open)}
+          className={`relative flex h-11 w-full cursor-pointer items-center rounded-ap-md px-(--s-3) text-left transition-colors duration-(--t-fast) ease-ap focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-accent/30 ${
+            groupActive && !open
+              ? "bg-accent-soft font-medium text-accent"
+              : groupActive
+                ? "font-medium text-label hover:bg-canvas-secondary"
+                : "text-label-secondary hover:bg-canvas-secondary hover:text-label"
+          }`}
+        >
+          {groupActive && !open && (
+            <span aria-hidden="true" className="absolute left-0 top-2.5 bottom-2.5 w-[3px] rounded-full bg-accent" />
+          )}
+          <Icon size={19} className="shrink-0" aria-hidden="true" />
+          <span className="ml-(--s-3) flex-1 truncate text-(length:--text-callout)">{item.label}</span>
+          <ChevronDown
+            size={16}
+            aria-hidden="true"
+            className={`shrink-0 text-label-tertiary transition-transform duration-(--t-base) ease-ap motion-reduce:transition-none ${open ? "rotate-180" : ""}`}
+          />
+        </button>
+
+        {open && (
+          <ul id={listId} className="ml-[21px] mt-1 space-y-0.5 border-l border-separator pl-(--s-2)">
+            {children.map((child) => {
+              const active = child.path === activeChildPath;
+              return (
+                <li key={child.path}>
+                  <Link
+                    to={child.path}
+                    aria-current={active ? "page" : undefined}
+                    onClick={() => onClose?.()}
+                    className={`flex min-h-10 cursor-pointer items-center rounded-ap-md px-(--s-3) text-(length:--text-callout) transition-colors duration-(--t-fast) ease-ap focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-accent/30 ${
+                      active ? "bg-accent-soft font-medium text-accent" : "text-label-secondary hover:bg-canvas-secondary hover:text-label"
+                    }`}
+                  >
+                    <span className="truncate">{child.label}</span>
+                  </Link>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </div>
+    );
+  };
+
+  const renderLink = (item: NavItem) => {
+    const Icon = item.icon;
+    return (
+      <NavLink
+        key={item.path}
+        to={item.path}
+        title={item.label}
+        onClick={() => onClose?.()}
+        className={({ isActive }) => {
+          const effectiveActive = overrideDebateActivePath
+            ? item.path === overrideDebateActivePath
+            : isActive;
+          return `group relative flex h-11 cursor-pointer items-center rounded-ap-md transition-colors duration-(--t-fast) ease-ap focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-accent/30 ${
+            isCollapsed ? "w-full justify-center" : "px-(--s-3)"
+          } ${
+            effectiveActive
+              ? "bg-accent-soft font-medium text-accent"
+              : "text-label-secondary hover:bg-canvas-secondary hover:text-label"
+          }`;
+        }}
+      >
+        {({ isActive }) => {
+          const effectiveActive = overrideDebateActivePath
+            ? item.path === overrideDebateActivePath
+            : isActive;
+          return (
+            <>
+              {/* The mark of the open tab */}
+              {effectiveActive && !isCollapsed && (
+                <span aria-hidden="true" className="absolute left-0 top-2.5 bottom-2.5 w-[3px] rounded-full bg-accent" />
+              )}
+              <Icon size={19} className="shrink-0" aria-hidden="true" />
+              {!isCollapsed && <span className="ml-(--s-3) truncate text-(length:--text-callout)">{item.label}</span>}
+
+              {isCollapsed && (
+                <span className="pointer-events-none absolute left-full z-50 ml-3 whitespace-nowrap rounded-ap-sm bg-slate-900 px-3 py-1.5 text-(length:--text-caption) font-medium text-white opacity-0 shadow-ap-md transition-opacity duration-(--t-fast) group-hover:opacity-100">
+                  {item.label}
+                </span>
+              )}
+            </>
+          );
+        }}
+      </NavLink>
+    );
+  };
 
   const getProfilePath = () => {
     if (role === ROLES.ADMIN) return "/admin/profile";
@@ -264,51 +430,7 @@ const Sidebar: React.FC<SidebarProps> = ({
                   </div>
                 )}
 
-                {sec.items.map((item) => {
-                  const Icon = item.icon;
-                  return (
-                    <NavLink
-                      key={item.path}
-                      to={item.path}
-                      title={item.label}
-                      onClick={() => onClose?.()}
-                      className={({ isActive }) => {
-                        const effectiveActive = overrideDebateActivePath
-                          ? item.path === overrideDebateActivePath
-                          : isActive;
-                        return `group relative flex h-11 cursor-pointer items-center rounded-ap-md transition-colors duration-(--t-fast) ease-ap focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-accent/30 ${
-                          isCollapsed ? "w-full justify-center" : "px-(--s-3)"
-                        } ${
-                          effectiveActive
-                            ? "bg-accent-soft font-medium text-accent"
-                            : "text-label-secondary hover:bg-canvas-secondary hover:text-label"
-                        }`;
-                      }}
-                    >
-                      {({ isActive }) => {
-                        const effectiveActive = overrideDebateActivePath
-                          ? item.path === overrideDebateActivePath
-                          : isActive;
-                        return (
-                          <>
-                            {/* The mark of the open tab */}
-                            {effectiveActive && !isCollapsed && (
-                              <span aria-hidden="true" className="absolute left-0 top-2.5 bottom-2.5 w-[3px] rounded-full bg-accent" />
-                            )}
-                            <Icon size={19} className="shrink-0" aria-hidden="true" />
-                            {!isCollapsed && <span className="ml-(--s-3) truncate text-(length:--text-callout)">{item.label}</span>}
-
-                            {isCollapsed && (
-                              <span className="pointer-events-none absolute left-full z-50 ml-3 whitespace-nowrap rounded-ap-sm bg-slate-900 px-3 py-1.5 text-(length:--text-caption) font-medium text-white opacity-0 shadow-ap-md transition-opacity duration-(--t-fast) group-hover:opacity-100">
-                                {item.label}
-                              </span>
-                            )}
-                          </>
-                        );
-                      }}
-                    </NavLink>
-                  );
-                })}
+                {sec.items.map((item) => (item.children ? renderGroup(item) : renderLink(item)))}
               </div>
             ))}
           </nav>

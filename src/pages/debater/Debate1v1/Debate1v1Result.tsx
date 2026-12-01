@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { useNavigate, Link, useLocation, useParams } from "react-router-dom";
+import { matchesTabPath } from "../../../constants/matchesRoutes";
 import {
   Trophy,
   Swords,
@@ -238,7 +239,7 @@ const Debate1v1Result: React.FC = () => {
         </p>
         <div className="pt-2 flex items-center justify-center gap-3">
           <Link
-            to="/debater/debate-1v1"
+            to={matchesTabPath("1v1")}
             className="px-5 py-2.5 bg-[#0B5ED7] hover:bg-[#0a4fb4] text-white text-xs font-bold rounded-xl shadow-xs transition-colors"
           >
             Quay lại Tranh biện 1v1
@@ -446,7 +447,7 @@ const Debate1v1Result: React.FC = () => {
           </Link>
           <button
             type="button"
-            onClick={() => navigate("/debater/debate-1v1")}
+            onClick={() => navigate(matchesTabPath("1v1"))}
             className="px-4 py-2.5 bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 text-xs font-semibold rounded-xl inline-flex items-center gap-2 shadow-xs transition-all"
           >
             <RotateCcw size={14} />Tái đấu

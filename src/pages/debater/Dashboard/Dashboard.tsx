@@ -30,6 +30,7 @@ import learningProgress3D from "../../../assets/images/learning-progress-3d.webp
 import emptyState3D from "../../../assets/images/empty-state-3d.webp";
 import aiOpponent3D from "../../../assets/images/ai-opponent-3d.webp";
 import AdppMascot from "../../../components/common/AdppMascot";
+import { matchesTabPath } from "../../../constants/matchesRoutes";
 import AccountResourceOverview from "../../../components/payment/AccountResourceOverview";
 
 
@@ -110,8 +111,8 @@ const DebaterDashboard: React.FC = () => {
 
   // The first tile is the one thing to do; the others are the ways around it
   const practice = [
-    { to: "/debater/debate-1v1", title: "Tranh biện 1 vs 1", text: "Đấu với một người học khác theo luật WSDC.", icon: Swords },
-    { to: "/debater/debate-2v2", title: "Tranh biện 2 vs 2", text: "Phối hợp cùng đồng đội, gọi tiếng trong phút chuẩn bị.", icon: Users },
+    { to: matchesTabPath("1v1"), title: "Tranh biện 1 vs 1", text: "Đấu với một người học khác theo luật WSDC.", icon: Swords },
+    { to: matchesTabPath("2v2"), title: "Tranh biện 2 vs 2", text: "Phối hợp cùng đồng đội, gọi tiếng trong phút chuẩn bị.", icon: Users },
     { to: "/debater/topics", title: "Kho chủ đề", text: "Chọn kiến nghị và phe để bắt đầu.", icon: BookOpen },
     { to: "/debater/events", title: "Sự kiện học tập", text: "Hội thảo và buổi huấn luyện sắp tới.", icon: CalendarDays },
   ];
