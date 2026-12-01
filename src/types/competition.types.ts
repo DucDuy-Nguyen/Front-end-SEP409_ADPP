@@ -9,7 +9,11 @@ export type CompetitionLifecycleStatus =
 export type CompetitionType = "INDIVIDUAL" | "TEAM";
 
 export type RegistrationStatus = "Pending" | "Approved" | "Rejected" | "Cancelled";
-export type TeamStatus = "Active" | "Withdrawn";
+/**
+ * Forming: the captain is building the team (invites a teammate) · Pending: registration sent, the organizer decides ·
+ * Active: approved, plays · Rejected: turned down (change the teammate, send again) · Withdrawn: left the competition.
+ */
+export type TeamStatus = "Forming" | "Pending" | "Active" | "Rejected" | "Withdrawn";
 export type TeamRequestType = "Invitation" | "JoinRequest";
 export type TeamRequestStatus = "Pending" | "Accepted" | "Rejected" | "Cancelled";
 
@@ -65,7 +69,7 @@ export interface CreateCompetitionDto {
   title: string;
   description?: string;
   competitionType: CompetitionType;
-  formatId?: number | null;
+  /** No formatId: the Backend picks the format from competitionType (TEAM → "2 vs 2", INDIVIDUAL → "1 vs 1"). */
   maxParticipants?: number | null;
   registrationStart: string;
   registrationEnd: string;
@@ -78,7 +82,6 @@ export interface CreateCompetitionDto {
 export interface PatchCompetitionDto {
   title?: string;
   description?: string;
-  formatId?: number | null;
   maxParticipants?: number | null;
   registrationStart?: string;
   registrationEnd?: string;
@@ -99,6 +102,8 @@ export interface CompetitionRegistration {
   registrationId: number;
   competitionId: number;
   userId: number;
+  /** Public 5-character user ID (e.g. "47th5"): the only ID shown to people. */
+  userCode?: string | null;
   userName: string;
   userEmail: string;
   status: RegistrationStatus | string;
@@ -114,6 +119,7 @@ export interface CompetitionTeam {
   competitionId: number;
   teamName: string;
   captainUserId: number;
+  captainUserCode?: string | null;
   status: TeamStatus | string;
   createdAt: string;
 }
@@ -121,6 +127,8 @@ export interface CompetitionTeam {
 export interface CompetitionTeamMember {
   teamMemberId: number;
   userId: number;
+  /** Public 5-character user ID (e.g. "47th5"): the only ID shown to people. */
+  userCode?: string | null;
   fullName: string;
   email: string;
   avatarUrl?: string | null;
@@ -132,11 +140,38 @@ export interface CompetitionTeamDetail extends CompetitionTeam {
   members: CompetitionTeamMember[];
 }
 
+/** GET .../teams/{teamId}/invitation-candidates: someone the captain may invite. */
+export interface InvitationCandidate {
+  userId: number;
+  /** Public 5-character user ID (e.g. "47th5"): the only ID shown to people. */
+  userCode?: string | null;
+  fullName: string;
+  avatarUrl?: string | null;
+  /** Already invited (a request is waiting for an answer): cannot be invited again. */
+  hasPendingRequest: boolean;
+  /** False while the team has a pending invitation (to anyone): cancel it to invite someone else. */
+  canInvite?: boolean;
+}
+
+/** GET .../teams/{teamId}/invitations/pending: the one invitation of the team still waiting for an answer. */
+export interface PendingTeamInvitation {
+  requestId: number;
+  userId: number;
+  /** Public 5-character user ID (e.g. "47th5"): the only ID shown to people. */
+  userCode?: string | null;
+  userName: string;
+  avatarUrl?: string | null;
+  /** When it was sent. */
+  createdAt?: string | null;
+}
+
 export interface CompetitionTeamRequest {
   requestId: number;
   teamId: number;
   teamName: string;
   userId: number;
+  /** Public 5-character user ID (e.g. "47th5"): the only ID shown to people. */
+  userCode?: string | null;
   userName: string;
   createdByUserId: number;
   createdByName: string;
@@ -153,6 +188,8 @@ export interface CompetitionJudge {
   competitionJudgeId: number;
   competitionId: number;
   userId: number;
+  /** Public 5-character user ID (e.g. "47th5"): the only ID shown to people. */
+  userCode?: string | null;
   fullName: string;
   email: string;
   assignedAt: string;

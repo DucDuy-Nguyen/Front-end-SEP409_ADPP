@@ -2,6 +2,7 @@ import React, { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { Calendar, Trophy, Users, Clock, ChevronRight, CheckCircle, AlertCircle, Zap, BookOpen, Swords } from "lucide-react";
 import competitionApi from "../../../api/competitionApi";
+import { visibleToLearners } from "../../../utils/competitionVisibility";
 import { IllustratedPageBanner, AdppMascot } from "../../../components/common";
 import learningEventsBg from "../../../assets/images/banners/learning-events-bg.webp";
 
@@ -208,7 +209,7 @@ const Events: React.FC = () => {
         setLoading(true);
         const res = await competitionApi.getCompetitions();
         if (res.success && res.data) {
-          const mapped: DebateEvent[] = res.data.map((c) => {
+          const mapped: DebateEvent[] = visibleToLearners(res.data).map((c) => {
             const rawStatus = String(c.status || "").toUpperCase();
             let status: "upcoming" | "ongoing" | "ended" = "upcoming";
             if (rawStatus === "IN_PROGRESS" || rawStatus === "ONGOING") {

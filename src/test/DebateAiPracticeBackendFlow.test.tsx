@@ -105,6 +105,15 @@ describe("AI practice against a simulated Backend: the Backend decides whose tur
     await flush();
   };
 
+  // The debate ended during the visit: the room stays (everyone reads the closing speech); "Nộp bài" opens the result
+  const openResult = async () => {
+    expect(screen.queryByTestId("result-page")).not.toBeInTheDocument();
+    await act(async () => {
+      fireEvent.click(screen.getByTestId("header-submit-debate-btn"));
+    });
+    await flush();
+  };
+
   const opponentTurns = () => mockGenerateOpponentTurn.mock.calls.map(([, body]) => body.turn_index);
 
   beforeEach(() => {
@@ -169,16 +178,17 @@ describe("AI practice against a simulated Backend: the Backend decides whose tur
 
     expect(calls).toEqual(["user:0", "ai:1", "user:2", "ai:3", "ai:4", "user:5"]);
     expect(opponentTurns()).toEqual([2, 4, 5]); // opponent service turn_index = turnIndex + 1
-    // The debate ended during the visit: straight to the result page (the Backend grades in the background)
+    await openResult();
     expect(screen.getByTestId("result-page")).toBeInTheDocument();
   });
 
-  it("the debate ending during the visit opens the result page by itself: the FE grades nothing", async () => {
+  it("the debate ending during the visit: 'Nộp bài' opens the result page, the FE grades nothing", async () => {
     await renderRoom("PRO");
     await submit("PRO mở đầu");
     await submit("PRO phản biện");
     await submit("PRO kết luận"); // the last turn: the Backend grades it in the background
 
+    await openResult();
     expect(screen.getByTestId("result-page")).toBeInTheDocument();
     expect(screen.getByTestId("result-page")).toHaveTextContent("no state"); // the page loads GET /evaluation itself
     expect(mockEvaluateDebateRound).not.toHaveBeenCalled();
@@ -221,7 +231,7 @@ describe("AI practice against a simulated Backend: the Backend decides whose tur
 
     expect(calls).toEqual(["ai:0", "user:1", "ai:2", "user:3", "user:4", "ai:5"]);
     expect(opponentTurns()).toEqual([1, 3, 6]);
-    // The debate ended during the visit: straight to the result page (the Backend grades in the background)
+    await openResult();
     expect(screen.getByTestId("result-page")).toBeInTheDocument();
   });
 

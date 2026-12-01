@@ -1,13 +1,13 @@
 import React, { useState } from "react";
-import { Link } from "react-router-dom";
-import { AlertTriangle, ArrowRight, Loader2, Sparkles, Swords } from "lucide-react";
+import { ArrowRight, Loader2, Sparkles, Swords } from "lucide-react";
 import AiVoicePicker from "../AiVoicePicker";
 import type { PracticeSide } from "../../../utils/debateTopicHistory";
 import { useCredit } from "../../../hooks/useCredit";
+import { AiDifficultyCards } from "../AiDifficulty";
+import { DebatePassesStatus } from "../OutOfPassesDialog";
+import { DEFAULT_AI_DIFFICULTY, type AIDifficultyLevel } from "../../../constants/aiDifficulty";
 
-export type AIDifficultyLevel = "Dễ" | "Trung bình" | "Khó";
-
-const DIFFICULTIES: AIDifficultyLevel[] = ["Dễ", "Trung bình", "Khó"];
+export type { AIDifficultyLevel };
 
 interface PracticeStartPanelProps {
   idPrefix: string;
@@ -28,7 +28,7 @@ const PracticeStartPanel: React.FC<PracticeStartPanelProps> = ({
 }) => {
   const { debatePasses } = useCredit();
   const [side, setSide] = useState<PracticeSide>(defaultSide ?? "PRO");
-  const [difficulty, setDifficulty] = useState<AIDifficultyLevel>("Trung bình");
+  const [difficulty, setDifficulty] = useState<AIDifficultyLevel>(DEFAULT_AI_DIFFICULTY);
   const [enableRag, setEnableRag] = useState<boolean>(initialEnableRag);
 
   const remainingPasses = debatePasses?.totalRemainingPasses ?? null;
@@ -45,11 +45,11 @@ const PracticeStartPanel: React.FC<PracticeStartPanelProps> = ({
 
   return (
     <div data-testid="start-panel" className="space-y-(--s-4) border-t border-separator pt-(--s-4)">
-      <div className="grid grid-cols-1 gap-(--s-5) sm:grid-cols-2">
-        <fieldset className="space-y-(--s-2)">
-          <legend className="mb-(--s-2) text-(length:--text-caption) font-medium text-label-secondary">
-            Phe của bạn
-          </legend>
+      <fieldset>
+        <legend className="mb-(--s-2) text-(length:--text-caption) font-medium text-label-secondary">
+          Phe của bạn
+        </legend>
+        <div className="grid grid-cols-1 gap-(--s-2) sm:grid-cols-2">
           {(["PRO", "CON"] as const).map((value) => (
             <label key={value} className={option(side === value, value === "CON" ? "danger" : "accent")}>
               <input
@@ -62,26 +62,10 @@ const PracticeStartPanel: React.FC<PracticeStartPanelProps> = ({
               <span>{value === "PRO" ? "Ủng hộ (Pro)" : "Phản đối (Con)"}</span>
             </label>
           ))}
-        </fieldset>
+        </div>
+      </fieldset>
 
-        <fieldset className="space-y-(--s-2)">
-          <legend className="mb-(--s-2) text-(length:--text-caption) font-medium text-label-secondary">
-            Độ khó của AI
-          </legend>
-          {DIFFICULTIES.map((level) => (
-            <label key={level} className={option(difficulty === level)}>
-              <input
-                type="radio"
-                name={`difficulty-${idPrefix}`}
-                checked={difficulty === level}
-                onChange={() => setDifficulty(level)}
-                className="h-4 w-4 accent-accent"
-              />
-              <span>{level}</span>
-            </label>
-          ))}
-        </fieldset>
-      </div>
+      <AiDifficultyCards name={`difficulty-${idPrefix}`} value={difficulty} onChange={setDifficulty} />
 
       {/* RAG Knowledge Retrieval Toggle */}
       <div className="space-y-(--s-2) rounded-ap-md bg-canvas-secondary p-(--s-3)">
@@ -123,28 +107,10 @@ const PracticeStartPanel: React.FC<PracticeStartPanelProps> = ({
             Chi phí phiên luyện tập:
           </span>
           <span className="font-semibold tabular-nums text-accent">
-            1 lượt AI Debate{remainingPasses !== null ? ` • Còn ${remainingPasses} lượt` : ""}
+            1 lượt AI Debate
           </span>
         </div>
       </div>
-
-      {outOfPasses && (
-        <div
-          role="alert"
-          className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs text-amber-900 dark:border-amber-800/60 dark:bg-amber-950/40 dark:text-amber-200"
-        >
-          <span className="inline-flex items-center gap-1.5 font-medium">
-            <AlertTriangle size={14} className="shrink-0 text-amber-600" />
-            Bạn đã hết lượt AI Debate. Vui lòng mua thêm gói hoặc lượt.
-          </span>
-          <Link
-            to="/debater/payments?tab=debater"
-            className="rounded-full bg-[#172554] px-3 py-1 text-[11px] font-semibold text-white hover:bg-indigo-700"
-          >
-            Mua gói / lượt
-          </Link>
-        </div>
-      )}
 
       <AiVoicePicker variant="compact" />
 
@@ -153,6 +119,8 @@ const PracticeStartPanel: React.FC<PracticeStartPanelProps> = ({
           {error}
         </p>
       )}
+
+      <DebatePassesStatus remaining={remainingPasses} />
 
       <button
         type="button"

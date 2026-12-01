@@ -308,7 +308,7 @@ describe("Final grading reads the official result (GET /evaluation) and shows th
   });
 
   describe("the debate ends while I am in the room", () => {
-    it("the other side's last turn (seen by polling) opens my result page by itself", async () => {
+    it("the other side's last turn (seen by polling) ends the debate; 'Nộp bài' opens my result", async () => {
       seedSession(2, oneVsOne, fullOneVsOne().slice(0, 5), { status: IN_PROGRESS, currentTurn: { turnId: 6 } });
       renderRoom();
       await screen.findByText("Tôi vòng 3");
@@ -317,7 +317,11 @@ describe("Final grading reads the official result (GET /evaluation) and shows th
       // The opponent submits the last turn: the Backend completes the session and grades it in the background
       seedSession(2, oneVsOne, fullOneVsOne());
 
-      await screen.findByTestId("result-page", undefined, { timeout: 8000 });
+      // The room stays so everyone reads the closing speech; "Nộp bài" (shown once completed) opens the result
+      const submitButton = await screen.findByTestId("header-submit-debate-btn", undefined, { timeout: 8000 });
+      expect(screen.queryByTestId("result-page")).not.toBeInTheDocument();
+      fireEvent.click(submitButton);
+      await screen.findByTestId("result-page");
       expect(await shownScore()).toBe("80");
     });
   });
@@ -363,7 +367,7 @@ describe("Final grading reads the official result (GET /evaluation) and shows th
       expect(await shownScore()).toBe("80");
     });
 
-    it("a signed-in user missing from the participants gets no result (no guessed side)", async () => {
+    it("a signed-in user missing from the participants of a full room is turned away, no result shown", async () => {
       seedSession(
         2,
         [
@@ -373,10 +377,10 @@ describe("Final grading reads the official result (GET /evaluation) and shows th
         fullOneVsOne()
       );
       renderRoom();
-      await clickSubmitOnce("Tôi vòng 1");
 
-      expect((await screen.findAllByText(/bạn không tham gia phiên tranh biện này/)).length).toBeGreaterThan(0);
-      // The result page opens at once and explains it; the score of a side that is not the user's is never shown
+      // Not a debater of this full room: "Truy cập bị từ chối", never a guessed side or its score
+      expect(await screen.findByTestId("room-access-denied")).toBeInTheDocument();
+      expect(screen.queryByTestId("result-page")).not.toBeInTheDocument();
       expect(screen.queryByTestId("result-overall-score")).not.toBeInTheDocument();
     });
 

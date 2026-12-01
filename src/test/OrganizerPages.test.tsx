@@ -105,6 +105,151 @@ describe("Organizer pages", () => {
     expect(screen.getAllByText("6/8")).toHaveLength(2);
   });
 
+  describe("status tabs", () => {
+    const LocationProbe = () => <p data-testid="location">{useLocation().search}</p>;
+    const renderList = (entry = "/organizer/competitions") =>
+      render(
+        <MemoryRouter initialEntries={[entry]}>
+          <Routes>
+            <Route path="/organizer/competitions" element={<><OrganizerCompetitions /><LocationProbe /></>} />
+          </Routes>
+        </MemoryRouter>
+      );
+    const mixed = () =>
+      ok([
+        item({ competitionId: 1, title: "Giải nháp", status: "Draft" }),
+        item({ competitionId: 2, title: "Giải mở đăng ký", status: "OpenRegistration" }),
+        item({ competitionId: 3, title: "Giải đang đấu", status: "Ongoing" }),
+        item({ competitionId: 4, title: "Giải đã xong", status: "Completed" }),
+        item({ competitionId: 5, title: "Giải bị hủy", status: "Cancelled" }),
+        item({ competitionId: 6, title: "Giải bị hủy 2", status: "Cancelled" }),
+      ]) as never;
+
+    it("'Tất cả' by default: every competition, cancelled and finished ones too, each tab with its count", async () => {
+      org.getMyCompetitions.mockResolvedValue(mixed());
+      renderList();
+
+      expect(await screen.findByText("Giải bị hủy")).toBeInTheDocument();
+      expect(screen.getByRole("tab", { name: "Tất cả, 6 giải" })).toHaveAttribute("aria-selected", "true");
+      expect(screen.getByRole("tab", { name: "Nháp, 1 giải" })).toBeInTheDocument();
+      expect(screen.getByRole("tab", { name: "Đã đóng đăng ký, 0 giải" })).toBeInTheDocument();
+      expect(screen.getByRole("tab", { name: "Đã hủy, 2 giải" })).toBeInTheDocument();
+      expect(screen.getAllByRole("listitem")).toHaveLength(6);
+    });
+
+    it("tabs go: Tất cả, Đang diễn ra, Đã đóng đăng ký, Đang mở đăng ký, Nháp, Đã kết thúc, Đã hủy", async () => {
+      org.getMyCompetitions.mockResolvedValue(mixed());
+      renderList();
+      await screen.findByText("Giải bị hủy");
+      expect(screen.getAllByRole("tab").map((t) => t.textContent?.replace(/\d+$/, ""))).toEqual([
+        "Tất cả",
+        "Đang diễn ra",
+        "Đã đóng đăng ký",
+        "Đang mở đăng ký",
+        "Nháp",
+        "Đã kết thúc",
+        "Đã hủy",
+      ]);
+    });
+
+    it("'Tất cả' is split into sections in the same order, empty ones left out, each card under its section", async () => {
+      org.getMyCompetitions.mockResolvedValue(mixed());
+      renderList();
+      await screen.findByText("Giải bị hủy");
+
+      // No competition is "Đã đóng đăng ký": no such section
+      expect(screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent)).toEqual([
+        "Đang diễn ra1 giải",
+        "Đang mở đăng ký1 giải",
+        "Nháp1 giải",
+        "Đã kết thúc1 giải",
+        "Đã hủy2 giải",
+      ]);
+      const cancelled = screen.getByRole("region", { name: /^Đã hủy\s*2\s*giải$/ });
+      expect(within(cancelled).getAllByRole("heading", { level: 3 }).map((h) => h.textContent)).toEqual(["Giải bị hủy", "Giải bị hủy 2"]);
+      expect(within(screen.getByTestId("competition-section-ongoing")).getByText("Giải đang đấu")).toBeInTheDocument();
+    });
+
+    it("a competition with a status no tab knows still shows in 'Tất cả', under 'Khác'", async () => {
+      org.getMyCompetitions.mockResolvedValue(ok([item({ competitionId: 9, title: "Giải lạ", status: "Paused" })]) as never);
+      renderList();
+      expect(within(await screen.findByTestId("competition-section-other")).getByText("Giải lạ")).toBeInTheDocument();
+    });
+
+    it("a status tab has no sections, the card titles are headings of the page", async () => {
+      org.getMyCompetitions.mockResolvedValue(mixed());
+      renderList("/organizer/competitions?status=cancelled");
+      await screen.findByText("Giải bị hủy");
+      expect(screen.queryByTestId("competition-section-cancelled")).not.toBeInTheDocument();
+      expect(screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent)).toEqual(["Giải bị hủy", "Giải bị hủy 2"]);
+    });
+
+    it("a tab shows only its status and goes into the URL; 'Tất cả' takes it out", async () => {
+      org.getMyCompetitions.mockResolvedValue(mixed());
+      renderList();
+
+      fireEvent.click(await screen.findByRole("tab", { name: "Đã hủy, 2 giải" }));
+      expect(screen.getByTestId("location")).toHaveTextContent("?status=cancelled");
+      expect(screen.getAllByRole("listitem")).toHaveLength(2);
+      expect(screen.queryByText("Giải nháp")).not.toBeInTheDocument();
+      expect(screen.getAllByTestId("competition-status-badge").map((b) => b.textContent)).toEqual(["Đã hủy", "Đã hủy"]);
+
+      fireEvent.click(screen.getByRole("tab", { name: "Nháp, 1 giải" }));
+      expect(screen.getByText("Giải nháp")).toBeInTheDocument();
+      expect(screen.getAllByRole("listitem")).toHaveLength(1);
+
+      fireEvent.click(screen.getByRole("tab", { name: "Tất cả, 6 giải" }));
+      expect(screen.getByTestId("location")).toHaveTextContent(/^$/);
+      expect(screen.getAllByRole("listitem")).toHaveLength(6);
+    });
+
+    it("opening ?status=completed shows that tab", async () => {
+      org.getMyCompetitions.mockResolvedValue(mixed());
+      renderList("/organizer/competitions?status=completed");
+      expect(await screen.findByText("Giải đã xong")).toBeInTheDocument();
+      expect(screen.getByRole("tab", { name: "Đã kết thúc, 1 giải" })).toHaveAttribute("aria-selected", "true");
+      expect(screen.getAllByRole("listitem")).toHaveLength(1);
+    });
+
+    it("an unknown ?status falls back to 'Tất cả'", async () => {
+      org.getMyCompetitions.mockResolvedValue(mixed());
+      renderList("/organizer/competitions?status=archived");
+      expect(await screen.findByRole("tab", { name: "Tất cả, 6 giải" })).toHaveAttribute("aria-selected", "true");
+    });
+
+    it("an empty tab says so and offers the whole list", async () => {
+      org.getMyCompetitions.mockResolvedValue(mixed());
+      renderList("/organizer/competitions?status=closed");
+      expect(await screen.findByTestId("competition-status-empty")).toHaveTextContent("Không có giải nào đã đóng đăng ký");
+      fireEvent.click(screen.getByRole("button", { name: "Xem tất cả giải" }));
+      expect(screen.getAllByRole("listitem")).toHaveLength(6);
+    });
+
+    it("arrow keys move between the tabs", async () => {
+      org.getMyCompetitions.mockResolvedValue(mixed());
+      renderList();
+      const all = await screen.findByRole("tab", { name: "Tất cả, 6 giải" });
+      fireEvent.keyDown(all, { key: "ArrowRight" });
+      const ongoing = screen.getByRole("tab", { name: "Đang diễn ra, 1 giải" });
+      expect(ongoing).toHaveAttribute("aria-selected", "true");
+      expect(ongoing).toHaveFocus();
+      fireEvent.keyDown(ongoing, { key: "ArrowLeft" });
+      fireEvent.keyDown(screen.getByRole("tab", { name: "Tất cả, 6 giải" }), { key: "ArrowLeft" });
+      expect(screen.getByRole("tab", { name: "Đã hủy, 2 giải" })).toHaveAttribute("aria-selected", "true");
+      fireEvent.keyDown(screen.getByRole("tab", { name: "Đã hủy, 2 giải" }), { key: "Home" });
+      expect(screen.getByRole("tab", { name: "Tất cả, 6 giải" })).toHaveFocus();
+      fireEvent.keyDown(screen.getByRole("tab", { name: "Tất cả, 6 giải" }), { key: "End" });
+      expect(screen.getByRole("tab", { name: "Đã hủy, 2 giải" })).toHaveAttribute("aria-selected", "true");
+    });
+
+    it("no competition at all: no tabs, just the empty state", async () => {
+      org.getMyCompetitions.mockResolvedValue(ok([]) as never);
+      renderList();
+      expect(await screen.findByText("Bạn chưa làm chủ giải hay giám khảo giải nào.")).toBeInTheDocument();
+      expect(screen.queryByRole("tablist")).not.toBeInTheDocument();
+    });
+  });
+
   it("hides management tabs for a judge", async () => {
     org.getMyCompetitions.mockResolvedValue(ok([item({ myRole: "Judge" })]) as never);
     comp.getCompetitionById.mockResolvedValue(ok(detail()) as never);
@@ -116,13 +261,32 @@ describe("Organizer pages", () => {
     expect(screen.queryByRole("button", { name: "Mở đăng ký" })).not.toBeInTheDocument();
   });
 
+  it("a TEAM competition: 'Quản lý đội' (with the pending count) instead of 'Người đăng ký'; a judge sees it too", async () => {
+    org.getMyCompetitions.mockResolvedValue(ok([item()]) as never);
+    comp.getCompetitionById.mockResolvedValue(ok(detail({ competitionType: "TEAM" })) as never);
+    const { unmount } = renderDetail();
+    expect(await screen.findByRole("tab", { name: /^Quản lý đội\s*2 chờ duyệt$/ })).toBeInTheDocument();
+    expect(screen.queryByRole("tab", { name: /Người đăng ký/ })).not.toBeInTheDocument();
+    unmount();
+
+    org.getMyCompetitions.mockResolvedValue(ok([item({ myRole: "Judge", pendingRegistrations: 0 })]) as never);
+    renderDetail();
+    expect(await screen.findByRole("tab", { name: "Quản lý đội" })).toBeInTheDocument();
+  });
+
   it("owner of a Draft competition opens registration; a 409 shows the server message", async () => {
     org.getMyCompetitions.mockResolvedValue(ok([item()]) as never);
-    comp.getCompetitionById.mockResolvedValue(ok(detail()) as never);
+    // Registration planned for later, whatever today is (a fixed date stops being "later" once it is reached)
+    const inDays = (days: number) => new Date(Date.now() + days * 86_400_000).toISOString();
+    comp.getCompetitionById.mockResolvedValue(
+      ok(detail({ registrationStart: inDays(10), registrationEnd: inDays(14), startDate: inDays(20) })) as never
+    );
     comp.openRegistration.mockRejectedValueOnce({ status: 409, message: "Giải không ở trạng thái Nháp." });
     renderDetail();
 
-    expect(await screen.findByRole("tab", { name: "Người đăng ký" })).toBeInTheDocument();
+    // The registrations tab carries the dashboard's "chờ duyệt" count (pendingRegistrations: 2)
+    expect(await screen.findByRole("tab", { name: /^Người đăng ký\s*2 chờ duyệt$/ })).toBeInTheDocument();
+    expect(screen.getByTestId("registrations-pending-count")).toHaveTextContent("2");
     expect(screen.getByRole("button", { name: "Sửa" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Hủy giải" })).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Mở đăng ký" }));
@@ -151,7 +315,7 @@ describe("Organizer pages", () => {
     expect(await screen.findByRole("tab", { name: "Tổng quan", selected: true })).toBeInTheDocument();
     expect(screen.getByTestId("location")).toHaveTextContent(/^\/organizer\/competitions\/5$/);
     // Tabs in the order a competition is run
-    expect(screen.getAllByRole("tab").map((t) => t.textContent)).toEqual([
+    expect(screen.getAllByRole("tab").map((t) => t.textContent?.replace(/\d+$/, ""))).toEqual([
       "Tổng quan",
       "Người đăng ký",
       "Giám khảo",

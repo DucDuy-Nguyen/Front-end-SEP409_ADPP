@@ -7,6 +7,8 @@ import ConfirmPasswordInput from "../auth/ConfirmPasswordInput";
 import userApi from "../../api/userApi";
 import authApi from "../../api/authApi";
 import { useAuth } from "../../hooks/useAuth";
+import { CopyUserCodeButton, UserCodeTag } from "../common/UserCode";
+import AppToast from "../common/AppToast";
 import {
   Camera,
   CheckCircle2,
@@ -29,6 +31,9 @@ const ProfileSettings: React.FC<ProfileSettingsProps> = ({ portalTitle: _portalT
   const { user: authUser, setUser } = useAuth();
 
   const [activeTab, setActiveTab] = useState<"info" | "security">("info");
+  // The public ID ("47th5"): from the profile, else what the login saved
+  const [userCode, setUserCode] = useState<string | null>(authUser?.userCode ?? null);
+  const [toast, setToast] = useState<string | null>(null);
   const [, setLoading] = useState<boolean>(true);
   const [saving, setSaving] = useState<boolean>(false);
   const [changingPassword, setChangingPassword] = useState<boolean>(false);
@@ -91,6 +96,7 @@ const ProfileSettings: React.FC<ProfileSettingsProps> = ({ portalTitle: _portalT
       const res = await userApi.getMyProfile();
       if (res && res.success && res.data) {
         const d = res.data;
+        if (d.userCode) setUserCode(d.userCode);
         const localSavedAvatar = localStorage.getItem(`adpp_user_avatar_${d.email}`);
         const effectiveAvatar = localSavedAvatar || (d.avatarUrl && d.avatarUrl !== "string" ? d.avatarUrl : "");
 
@@ -305,6 +311,12 @@ const ProfileSettings: React.FC<ProfileSettingsProps> = ({ portalTitle: _portalT
                     : "Học viên"}
                 </span>
               </div>
+              {userCode && (
+                <div className="mt-1 flex items-center gap-1">
+                  <UserCodeTag code={userCode} className="text-(length:--text-callout) text-label-secondary" />
+                  <CopyUserCodeButton code={userCode} onCopied={setToast} />
+                </div>
+              )}
               <p className="text-xs sm:text-sm text-slate-500 mt-1.5 flex items-center gap-2">
                 <Mail size={16} className="text-[#0B5ED7]" />
                 <span>{profileData.email || authUser?.email}</span>
@@ -590,6 +602,7 @@ const ProfileSettings: React.FC<ProfileSettingsProps> = ({ portalTitle: _portalT
           </form>
         </div>
       )}
+      {toast && <AppToast message={toast} onClose={() => setToast(null)} />}
     </div>
   );
 };

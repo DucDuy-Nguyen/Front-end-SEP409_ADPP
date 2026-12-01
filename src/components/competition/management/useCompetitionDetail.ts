@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback } from "react";
+import { isUserCode, normalizeUserCode } from "../../../utils/userCode";
 import competitionApi from "../../../api/competitionApi";
 import {
   CompetitionDetail,
@@ -39,7 +40,6 @@ export const useCompetitionDetail = ({ competitionId, isOpen, currentUser, initi
   const [myTeam, setMyTeam] = useState<CompetitionTeamDetail | null>(null);
   const [isCaptain, setIsCaptain] = useState(false);
   const [myInvitations, setMyInvitations] = useState<CompetitionTeamRequest[]>([]);
-  const [teamJoinRequests, setTeamJoinRequests] = useState<CompetitionTeamRequest[]>([]);
 
   // Team action modals
   const [showCreateTeamModal, setShowCreateTeamModal] = useState(false);
@@ -55,13 +55,15 @@ export const useCompetitionDetail = ({ competitionId, isOpen, currentUser, initi
   const isJudge = Boolean(currentUserId && judges.some((j) => j.userId === currentUserId));
   const isOrganizerOrJudge = isCreator || isJudge;
 
+  // A team plays once the organizer approved it (Active); a sent registration waits (Pending)
   const isParticipantApproved = Boolean(
     (competition?.competitionType === "INDIVIDUAL" && myRegistration?.status === "Approved") ||
-    (competition?.competitionType === "TEAM" && myTeam != null && myTeam.status !== "Withdrawn")
+    (competition?.competitionType === "TEAM" && myTeam?.status === "Active")
   );
 
   const isParticipantPending = Boolean(
-    competition?.competitionType === "INDIVIDUAL" && myRegistration?.status === "Pending"
+    (competition?.competitionType === "INDIVIDUAL" && myRegistration?.status === "Pending") ||
+    (competition?.competitionType === "TEAM" && myTeam?.status === "Pending")
   );
 
   const isRegistrationPhase =
@@ -74,6 +76,56 @@ export const useCompetitionDetail = ({ competitionId, isOpen, currentUser, initi
   );
 
   const canModifyTeam = Boolean(myTeam && isRegistrationPhase);
+
+  /**
+   * Teams of a TEAM competition, with their members, and my own team (any status but Withdrawn: Forming, Pending,
+   * Active or Rejected). No loading state, so it also refreshes the team page quietly.
+   */
+  const loadTeams = useCallback(async () => {
+    if (!competitionId) return;
+    const teamsRes = await competitionApi.getTeams(competitionId);
+    if (!teamsRes.success || !teamsRes.data) return;
+    // Fetch detail for each team to get member list
+    const detailedTeams: CompetitionTeamDetail[] = await Promise.all(
+      teamsRes.data.map(async (t) => {
+        try {
+          const d = await competitionApi.getTeamById(competitionId, t.teamId);
+          return d.data || { ...t, captainName: "", members: [] };
+        } catch {
+          return { ...t, captainName: "", members: [] };
+        }
+      })
+    );
+    setTeams(detailedTeams);
+    if (!currentUserId) return;
+
+    const mine = detailedTeams.find(
+      (t) =>
+        t.status !== "Withdrawn" &&
+        (t.captainUserId === currentUserId || t.members?.some((m) => m.userId === currentUserId))
+    );
+    setMyTeam(mine || null);
+    setIsCaptain(mine?.captainUserId === currentUserId);
+
+    // Invitations sent to me (only useful while I have no team)
+    try {
+      const invRes = await competitionApi.getMyInvitations(competitionId);
+      if (invRes.success && invRes.data) {
+        setMyInvitations(invRes.data as unknown as CompetitionTeamRequest[]);
+      }
+    } catch {
+      setMyInvitations([]);
+    }
+  }, [competitionId, currentUserId]);
+
+  /** Reload the teams without the loading state (the team page polls this while its registration is not final). */
+  const refreshTeams = useCallback(async () => {
+    try {
+      await loadTeams();
+    } catch {
+      // Keep what is shown; the next refresh tries again
+    }
+  }, [loadTeams]);
 
   const loadData = useCallback(async () => {
     if (!competitionId) return;
@@ -95,58 +147,7 @@ export const useCompetitionDetail = ({ competitionId, isOpen, currentUser, initi
         }
 
         // 3. If TEAM, fetch teams, invitations, and user's team details
-        if (detailRes.data.competitionType === "TEAM") {
-          const teamsRes = await competitionApi.getTeams(competitionId);
-          if (teamsRes.success && teamsRes.data) {
-            // Fetch detail for each team to get member list
-            const detailedTeams: CompetitionTeamDetail[] = await Promise.all(
-              teamsRes.data.map(async (t) => {
-                try {
-                  const d = await competitionApi.getTeamById(competitionId, t.teamId);
-                  return d.data || { ...t, captainName: "", members: [] };
-                } catch {
-                  return { ...t, captainName: "", members: [] };
-                }
-              })
-            );
-            setTeams(detailedTeams);
-
-            // Determine if current user belongs to any active team
-            if (currentUserId) {
-              const activeTeam = detailedTeams.find(
-                (t) =>
-                  t.status === "Active" &&
-                  (t.captainUserId === currentUserId ||
-                    t.members?.some((m) => m.userId === currentUserId))
-              );
-              setMyTeam(activeTeam || null);
-              const userIsCaptain = activeTeam?.captainUserId === currentUserId;
-              setIsCaptain(userIsCaptain);
-
-              // If captain, fetch incoming join requests
-              if (activeTeam && userIsCaptain) {
-                try {
-                  const reqRes = await competitionApi.getTeamJoinRequests(competitionId, activeTeam.teamId);
-                  if (reqRes.success && reqRes.data) {
-                    setTeamJoinRequests(reqRes.data as unknown as CompetitionTeamRequest[]);
-                  }
-                } catch {
-                  setTeamJoinRequests([]);
-                }
-              }
-
-              // Fetch my invitations
-              try {
-                const invRes = await competitionApi.getMyInvitations(competitionId);
-                if (invRes.success && invRes.data) {
-                  setMyInvitations(invRes.data as unknown as CompetitionTeamRequest[]);
-                }
-              } catch {
-                setMyInvitations([]);
-              }
-            }
-          }
-        }
+        if (detailRes.data.competitionType === "TEAM") await loadTeams();
 
         // 4. Fetch judges
         try {
@@ -164,7 +165,7 @@ export const useCompetitionDetail = ({ competitionId, isOpen, currentUser, initi
     } finally {
       setLoading(false);
     }
-  }, [competitionId, currentUserId]);
+  }, [competitionId, loadTeams]);
 
   useEffect(() => {
     if (isOpen && competitionId) {
@@ -339,16 +340,16 @@ export const useCompetitionDetail = ({ competitionId, isOpen, currentUser, initi
     e.preventDefault();
     if (!competitionId || !myTeam || !inviteUserId.trim()) return;
 
-    const targetUserId = parseInt(inviteUserId.trim(), 10);
-    if (isNaN(targetUserId)) {
-      showNotification("User ID phải là số hợp lệ.", true);
+    // The public ID ("47th5"), never the numeric userId
+    if (!isUserCode(inviteUserId)) {
+      showNotification("ID phải gồm 5 ký tự chữ hoặc số.", true);
       return;
     }
 
     setActionLoading(true);
     try {
       const res = await competitionApi.sendTeamInvitation(competitionId, myTeam.teamId, {
-        userId: targetUserId,
+        userCode: normalizeUserCode(inviteUserId),
       });
       if (res.success) {
         showNotification("Đã gửi lời mời tham gia đội thành công.");
@@ -405,59 +406,22 @@ export const useCompetitionDetail = ({ competitionId, isOpen, currentUser, initi
     }
   };
 
-  const handleJoinRequest = async (teamId: number) => {
-    if (!competitionId) return;
+  /** The captain sends the team's registration to the organizer (Forming/Rejected → Pending). */
+  const handleSubmitTeam = async () => {
+    if (!competitionId || !myTeam) return;
     setActionLoading(true);
     try {
-      const res = await competitionApi.createJoinRequest(competitionId, teamId);
+      const res = await competitionApi.submitTeam(competitionId, myTeam.teamId);
       if (res.success) {
-        showNotification("Đã gửi yêu cầu gia nhập đội! Vui lòng chờ Đội trưởng duyệt.");
-        await loadData();
-      } else {
-        showNotification(res.message || "Gửi yêu cầu gia nhập thất bại.", true);
-      }
-    } catch (err: unknown) {
-      const e = err as { message?: string };
-      showNotification(e.message || "Gửi yêu cầu thất bại.", true);
-    } finally {
-      setActionLoading(false);
-    }
-  };
-
-  const handleApproveJoinRequest = async (teamId: number, requestId: number) => {
-    if (!competitionId) return;
-    setActionLoading(true);
-    try {
-      const res = await competitionApi.approveJoinRequest(competitionId, teamId, requestId);
-      if (res.success) {
-        showNotification("Đã duyệt thành viên vào đội thành công!");
-        await loadData();
+        showNotification("Đã gửi đơn đăng ký. Ban tổ chức sẽ xét duyệt đội của bạn.");
+        await loadTeams();
         onStatusChanged?.();
       } else {
-        showNotification(res.message || "Duyệt yêu cầu thất bại.", true);
+        showNotification(res.message || "Gửi đơn đăng ký thất bại.", true);
       }
     } catch (err: unknown) {
       const e = err as { message?: string };
-      showNotification(e.message || "Duyệt yêu cầu thất bại.", true);
-    } finally {
-      setActionLoading(false);
-    }
-  };
-
-  const handleRejectJoinRequest = async (teamId: number, requestId: number) => {
-    if (!competitionId) return;
-    setActionLoading(true);
-    try {
-      const res = await competitionApi.rejectJoinRequest(competitionId, teamId, requestId);
-      if (res.success) {
-        showNotification("Đã từ chối yêu cầu gia nhập.");
-        await loadData();
-      } else {
-        showNotification(res.message || "Từ chối yêu cầu thất bại.", true);
-      }
-    } catch (err: unknown) {
-      const e = err as { message?: string };
-      showNotification(e.message || "Từ chối yêu cầu thất bại.", true);
+      showNotification(e.message || "Gửi đơn đăng ký thất bại.", true);
     } finally {
       setActionLoading(false);
     }
@@ -490,8 +454,6 @@ export const useCompetitionDetail = ({ competitionId, isOpen, currentUser, initi
     setIsCaptain,
     myInvitations,
     setMyInvitations,
-    teamJoinRequests,
-    setTeamJoinRequests,
     showCreateTeamModal,
     setShowCreateTeamModal,
     newTeamName,
@@ -522,9 +484,8 @@ export const useCompetitionDetail = ({ competitionId, isOpen, currentUser, initi
     handleSendInvitation,
     handleAcceptInvitation,
     handleRejectInvitation,
-    handleJoinRequest,
-    handleApproveJoinRequest,
-    handleRejectJoinRequest,
+    handleSubmitTeam,
+    refreshTeams,
   };
 };
 

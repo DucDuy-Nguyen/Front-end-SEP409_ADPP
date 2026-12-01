@@ -10,6 +10,8 @@ export type RoleType =
 
 export interface UserInfoDto {
   userId: number;
+  /** Public 5-character user ID (e.g. "47th5"): the only ID shown to people. */
+  userCode?: string | null;
   fullName: string;
   email: string;
   roles: string[];
@@ -18,6 +20,8 @@ export interface UserInfoDto {
 export interface User {
   id?: string | number;
   userId?: number;
+  /** Public 5-character user ID (e.g. "47th5"): the only ID shown to people. */
+  userCode?: string | null;
   email: string;
   fullName: string;
   role: RoleType;
@@ -79,6 +83,8 @@ export interface ChangePasswordRequest {
 
 export interface UserProfileResponse {
   userId: number;
+  /** Public 5-character user ID (e.g. "47th5"): the only ID shown to people. */
+  userCode?: string | null;
   fullName: string;
   email: string;
   avatarUrl?: string;

@@ -1,4 +1,5 @@
 import React, { useState, useRef, useEffect } from "react";
+import { UserCodeTag } from "../common/UserCode";
 import { Link, useNavigate } from "react-router-dom";
 import { useAuth } from "../../hooks/useAuth";
 import { ROLES } from "../../utils/constants";
@@ -144,6 +145,7 @@ const UserAvatarDropdown: React.FC<UserAvatarDropdownProps> = ({ className = "" 
               <p className="text-[11px] text-slate-500 dark:text-[#94A3B8] truncate">
                 {displayEmail}
               </p>
+              <UserCodeTag code={user?.userCode} className="block text-[11px] text-slate-500 dark:text-[#94A3B8]" />
               <div className="mt-1 inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[#EAF2FF] dark:bg-[rgba(59,130,246,0.12)] text-[10px] font-bold text-[#0B5ED7] dark:text-[#60A5FA] border border-[#0B5ED7]/20 dark:border-[rgba(59,130,246,0.25)]">
                 <ShieldCheck size={11} />
                 <span>{getRoleLabel()}</span>

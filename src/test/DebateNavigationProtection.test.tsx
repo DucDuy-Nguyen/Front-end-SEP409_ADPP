@@ -52,6 +52,7 @@ const renderWithSidebarAndRoutes = async (initialEntry: string) => {
         <Routes>
           <Route path="/debater/dashboard" element={<div data-testid="dashboard-page">Dashboard Page</div>} />
           <Route path="/debater/topics" element={<div data-testid="topics-page">Topics Page</div>} />
+          <Route path="/debater/public-rooms" element={<div data-testid="public-rooms-page">Public Rooms Page</div>} />
           <Route path="/debater/debate/:sessionId" element={<DebateRoom />} />
           <Route path="/debater/debate/:sessionId/result" element={<div data-testid="result-page">Result Page</div>} />
         </Routes>
@@ -108,7 +109,9 @@ describe("Active-Debate Navigation Protection (AI 1v1, P2P 1v1, P2P 2v2)", () =>
       screen.getByText(
         (content) =>
           content.includes("Trận tranh biện của bạn vẫn đang diễn ra") ||
-          content.includes("phiên này sẽ bị huỷ")
+          content.includes("phiên này sẽ bị huỷ") ||
+          // The host of a room between learners: leaving cancels the room for everyone
+          content.includes("phòng này sẽ bị huỷ")
       )
     ).toBeInTheDocument();
 
@@ -240,7 +243,9 @@ describe("Active-Debate Navigation Protection (AI 1v1, P2P 1v1, P2P 2v2)", () =>
       screen.getByText(
         (content) =>
           content.includes("Trận tranh biện của bạn vẫn đang diễn ra") ||
-          content.includes("phiên này sẽ bị huỷ")
+          content.includes("phiên này sẽ bị huỷ") ||
+          // The host of a room between learners: leaving cancels the room for everyone
+          content.includes("phòng này sẽ bị huỷ")
       )
     ).toBeInTheDocument();
 
@@ -312,7 +317,9 @@ describe("Active-Debate Navigation Protection (AI 1v1, P2P 1v1, P2P 2v2)", () =>
       screen.getByText(
         (content) =>
           content.includes("Trận tranh biện của bạn vẫn đang diễn ra") ||
-          content.includes("phiên này sẽ bị huỷ")
+          content.includes("phiên này sẽ bị huỷ") ||
+          // The host of a room between learners: leaving cancels the room for everyone
+          content.includes("phòng này sẽ bị huỷ")
       )
     ).toBeInTheDocument();
 
@@ -325,7 +332,8 @@ describe("Active-Debate Navigation Protection (AI 1v1, P2P 1v1, P2P 2v2)", () =>
     await act(async () => {
       fireEvent.click(screen.getByRole("button", { name: "Rời trận" }));
     });
-    expect(screen.getByTestId("dashboard-page")).toBeInTheDocument();
+    // The header of a room between learners leads back to the public room list
+    expect(screen.getByTestId("public-rooms-page")).toBeInTheDocument();
   });
 
   it("5. Session recovery & reconnection: preserves timer/messages across F5 refresh and shows reconnecting indicator on temporary disconnect", async () => {

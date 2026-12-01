@@ -70,7 +70,7 @@ const BracketMatchSheet: React.FC<Props> = ({ competitionId, match, roundName, i
 
   const merged: BracketMatch = { ...match, debateSessionId: detail?.debateSessionId ?? match.debateSessionId };
   const judgeId = detail?.assignedJudgeUserId ?? match.assignedJudgeUserId;
-  const judgeName = detail?.assignedJudgeName || (judgeId == null ? "Chủ giải" : judges?.find((j) => j.userId === judgeId)?.fullName || `Giám khảo #${judgeId}`);
+  const judgeName = detail?.assignedJudgeName || (judgeId == null ? "Chủ giải" : judges?.find((j) => j.userId === judgeId)?.fullName || "Giám khảo");
   const link = matchLink?.(merged) ?? null;
 
   return (

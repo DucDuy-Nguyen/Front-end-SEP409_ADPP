@@ -21,6 +21,7 @@ import CompetitionTypeBadge from "../../../components/competition/CompetitionTyp
 import { useAuth } from "../../../hooks/useAuth";
 import { readActiveDebateSession } from "../../../hooks/useDebateNavigationGuard";
 import competitionApi from "../../../api/competitionApi";
+import { visibleToLearners } from "../../../utils/competitionVisibility";
 import { debateApi } from "../../../api";
 import { CompetitionListItem } from "../../../types";
 import { countCompletedDebates } from "../../../utils/debateStats";
@@ -48,7 +49,7 @@ const DebaterDashboard: React.FC = () => {
       try {
         const res = await competitionApi.getCompetitions();
         if (res.success && res.data) {
-          setCompetitions(res.data.slice(0, 6));
+          setCompetitions(visibleToLearners(res.data).slice(0, 6));
         }
       } catch {
         // Fallback silently if offline

@@ -1,4 +1,5 @@
 import React, { useState } from "react";
+import { UserCodeTag } from "../../common/UserCode";
 import {
   X,
   Sparkles,
@@ -224,6 +225,7 @@ const DebateSidebar: React.FC<DebateSidebarProps> = ({
                         <p className="font-semibold text-slate-800 dark:text-[#F8FAFC]">
                           {m.speakerName} {m.isCurrentUser && "(Bạn)"}
                         </p>
+                        {!m.isAI && <UserCodeTag code={m.userCode} copyable className="text-[11px] text-slate-500 dark:text-slate-400" />}
                         <p className="text-[11px] text-slate-500">{m.roleTag || `Thành viên ${idx + 1}`}</p>
                       </div>
                       {m.hasSpokenInCurrentRound ? (
@@ -263,6 +265,7 @@ const DebateSidebar: React.FC<DebateSidebarProps> = ({
                         <p className="font-semibold text-slate-800 dark:text-[#F8FAFC]">
                           {m.speakerName} {m.isCurrentUser && "(Bạn)"}
                         </p>
+                        {!m.isAI && <UserCodeTag code={m.userCode} copyable className="text-[11px] text-slate-500 dark:text-slate-400" />}
                         <p className="text-[11px] text-slate-500">{m.roleTag || `Thành viên ${idx + 1}`}</p>
                       </div>
                       {m.hasSpokenInCurrentRound ? (

@@ -1,4 +1,6 @@
-import React, { useState, useEffect, useMemo } from "react";
+import React, { useState, useEffect, useMemo, useRef } from "react";
+import { UserCodeTag } from "../../../components/common/UserCode";
+import { isUserCode, normalizeUserCode, USER_CODE_NOT_FOUND } from "../../../utils/userCode";
 import { isTeamDebateSession } from "../../../utils/debateRoomMode";
 import { useNavigate } from "react-router-dom";
 import Button from "../../../components/common/Button";
@@ -28,10 +30,17 @@ import {
   ChallengeResponse,
   BackendChallengeStatus,
   SystemDebateSide,
+  BackendDebateType,
   CreateChallengeRequest,
   CreateP2pSessionRequest,
   DebateHistoryItemDto,
 } from "../../../types";
+import { isCompletedDebate } from "../../../utils/debateStats";
+import { buildMatchOutcome, MatchOutcome } from "../../../utils/debateScoring";
+
+const USER_CODE_FORMAT_ERROR = "ID phải gồm đúng 5 ký tự chữ hoặc số.";
+/** The Backend's "Không tìm thấy người dùng có ID này." (shown under the ID input, not as a banner). */
+const isUserNotFound = (message?: string | null) => Boolean(message && message.includes(USER_CODE_NOT_FOUND.replace(/\.$/, "")));
 
 const Debate1v1: React.FC = () => {
   const navigate = useNavigate();
@@ -48,7 +57,13 @@ const Debate1v1: React.FC = () => {
 
   // Create Challenge Modal / Tab State
   const [showCreateModal, setShowCreateModal] = useState(false);
-  const [targetUserId, setTargetUserId] = useState<string>("");
+  const [targetUserCode, setTargetUserCode] = useState<string>("");
+  // Under the ID input: not 5 letters/digits, or "Không tìm thấy người dùng có ID này." from the Backend
+  const [targetError, setTargetError] = useState<string | null>(null);
+  const changeTarget = (value: string) => {
+    setTargetUserCode(value);
+    if (targetError) setTargetError(null);
+  };
   const [selectedChallengeTopic, setSelectedChallengeTopic] = useState<SelectedTopicOption | null>(null);
   const [challengerSide, setChallengerSide] = useState<number>(SystemDebateSide.PRO);
   const [timeLimit, setTimeLimit] = useState<number>(180);
@@ -97,20 +112,97 @@ const Debate1v1: React.FC = () => {
     fetchAllData();
   }, []);
 
+  // History tab: player-vs-player sessions only (AI practice has its own history page)
+  const pvpHistory = useMemo(
+    () =>
+      historyList.filter(
+        (item) => !(item.debateType === BackendDebateType.AiPractice || String(item.debateType) === "AiPractice")
+      ),
+    [historyList]
+  );
+
+  // Win / lose / draw of each finished session, from its official evaluation; "none" = no result to show
+  const [outcomes, setOutcomes] = useState<Record<number, MatchOutcome["result"] | "none" | "loading">>({});
+  // Unmount only (not every outcomes change), so evaluations still in flight never set state on a gone page
+  const mountedRef = useRef(true);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (activeTab !== "history") return;
+    const pending = pvpHistory.filter((item) => isCompletedDebate(item) && outcomes[item.sessionId] === undefined);
+    if (pending.length === 0) return;
+    setOutcomes((prev) => {
+      const next = { ...prev };
+      pending.forEach((item) => (next[item.sessionId] = "loading"));
+      return next;
+    });
+    pending.forEach(async (item) => {
+      let result: MatchOutcome["result"] | "none" = "none";
+      const rawSide = String(item.userSide).trim().toUpperCase();
+      const side = ["1", "PRO", "AFFIRMATIVE"].includes(rawSide)
+        ? "pro"
+        : ["2", "CON", "NEGATIVE"].includes(rawSide)
+          ? "con"
+          : null;
+      if (side) {
+        try {
+          const res = await debateApi.getEvaluation(item.sessionId);
+          if (res?.success && res.data) result = buildMatchOutcome(res.data, side, [])?.result ?? "none";
+        } catch {
+          result = "none";
+        }
+      }
+      if (mountedRef.current) setOutcomes((prev) => ({ ...prev, [item.sessionId]: result }));
+    });
+  }, [activeTab, pvpHistory, outcomes]);
+
+  const renderHistoryOutcome = (item: DebateHistoryItemDto) => {
+    const base = "inline-flex items-center rounded-ap-pill px-(--s-3) py-0.5 text-(length:--text-caption) font-semibold";
+    if (item.status === 4 || String(item.status) === "Cancelled") {
+      return <span className={`${base} bg-canvas-secondary text-label-secondary`}>Bỏ trận</span>;
+    }
+    if (!isCompletedDebate(item)) {
+      return <span className={`${base} bg-canvas-secondary text-label-secondary`}>Dừng giữa chừng</span>;
+    }
+    switch (outcomes[item.sessionId]) {
+      case "win":
+        return <span className={`${base} bg-ap-success text-white`}>Thắng</span>;
+      case "lose":
+        return <span className={`${base} bg-ap-danger text-white`}>Thua</span>;
+      case "draw":
+        return <span className={`${base} bg-canvas-secondary text-label`}>Hoà</span>;
+      case "none":
+        return <span className={`${base} bg-canvas-secondary text-label-tertiary`}>Chưa có kết quả</span>;
+      default:
+        return (
+          <span className={`${base} gap-1 bg-canvas-secondary text-label-tertiary`}>
+            <Loader2 size={12} className="animate-spin" aria-hidden="true" /> Đang tải
+          </span>
+        );
+    }
+  };
+
   const handleCreateChallenge = async () => {
-    const userIdNum = parseInt(targetUserId, 10);
-    if (isNaN(userIdNum) || userIdNum <= 0 || !selectedChallengeTopic) {
-      setFeedbackMsg({
-        text: "Vui lòng nhập ID người nhận hợp lệ và chọn một chủ đề tranh biện từ danh sách.",
-        type: "error",
-      });
+    // The public ID: exactly 5 letters or digits (never the numeric userId)
+    if (!isUserCode(targetUserCode)) {
+      setTargetError(USER_CODE_FORMAT_ERROR);
       return;
     }
+    if (!selectedChallengeTopic) {
+      setFeedbackMsg({ text: "Vui lòng chọn một chủ đề tranh biện từ danh sách.", type: "error" });
+      return;
+    }
+    setTargetError(null);
 
     setIsSubmittingChallenge(true);
     try {
       const payload: CreateChallengeRequest = {
-        challengedUserId: userIdNum,
+        challengedUserCode: normalizeUserCode(targetUserCode),
         topicId: selectedChallengeTopic.topicId,
         topic: selectedChallengeTopic.topicText,
         challengerPreferredSide: challengerSide,
@@ -122,15 +214,19 @@ const Debate1v1: React.FC = () => {
         setFeedbackMsg({ text: "Đã gửi lời mời thách đấu thành công!", type: "success" });
         setShowCreateModal(false);
         setSelectedChallengeTopic(null);
-        setTargetUserId("");
+        setTargetUserCode("");
         setActiveTab("sent");
         fetchAllData();
+      } else if (isUserNotFound(res?.message)) {
+        setTargetError(res?.message || USER_CODE_NOT_FOUND);
       } else {
         setFeedbackMsg({ text: res?.message || "Không thể tạo lời mời thách đấu.", type: "error" });
       }
     } catch (err: unknown) {
       const e = err as { message?: string };
-      setFeedbackMsg({ text: e.message || "Lỗi khi gửi lời mời thách đấu.", type: "error" });
+      // "Không tìm thấy người dùng có ID này.": under the input, where the ID was typed
+      if (isUserNotFound(e.message)) setTargetError(e.message || USER_CODE_NOT_FOUND);
+      else setFeedbackMsg({ text: e.message || "Lỗi khi gửi lời mời thách đấu.", type: "error" });
     } finally {
       setIsSubmittingChallenge(false);
     }
@@ -288,7 +384,7 @@ const Debate1v1: React.FC = () => {
     { id: "received" as const, label: "Lời mời nhận được", count: pendingReceivedCount, highlight: pendingReceivedCount > 0 },
     { id: "sent" as const, label: "Thách đấu đã gửi", count: sentChallenges.length, highlight: false },
     { id: "find" as const, label: "Tạo thách đấu mới", count: null, highlight: false },
-    { id: "history" as const, label: "Lịch sử đối kháng", count: historyList.length, highlight: false },
+    { id: "history" as const, label: "Lịch sử đối kháng", count: pvpHistory.length, highlight: false },
   ];
 
   const onTabKeyDown = (event: React.KeyboardEvent<HTMLButtonElement>, index: number) => {
@@ -323,7 +419,7 @@ const Debate1v1: React.FC = () => {
     const name =
       mode === "received"
         ? person?.fullName || "Người dùng"
-        : `Gửi tới: ${challenge.challenged?.fullName || `User #${challenge.challenged?.userId}`}`;
+        : `Gửi tới: ${challenge.challenged?.fullName || "người được thách đấu"}`;
     const initial = (person?.fullName || "?").trim().charAt(0).toUpperCase() || "?";
 
     return (
@@ -341,6 +437,7 @@ const Debate1v1: React.FC = () => {
           <div className="min-w-0 flex-1 space-y-(--s-2)">
             <div className="flex flex-wrap items-center gap-(--s-2)">
               <span className="text-(length:--text-callout) font-semibold">{name}</span>
+              <UserCodeTag code={person?.userCode} copyable className="text-(length:--text-caption) text-label-secondary" />
               <span className="text-(length:--text-caption) text-label-tertiary">({person?.email})</span>
               {getChallengeStatusBadge(challenge.status)}
             </div>
@@ -586,23 +683,37 @@ const Debate1v1: React.FC = () => {
           <div>
             <h2 className="text-(length:--text-headline) font-semibold leading-(--leading-snug)">Thiết lập lời mời thách đấu 1 vs 1</h2>
             <p className="mt-(--s-1) text-(length:--text-callout) text-label-secondary">
-              Nhập ID người dùng và chọn chủ đề từ ngân hàng đề để thách đấu trực tiếp.
+              Nhập ID 5 ký tự của người bạn muốn thách đấu (xem ở trang Hồ sơ của họ) và chọn chủ đề.
             </p>
           </div>
 
           <div className="space-y-(--s-4)">
             <div>
               <label htmlFor="d1v1-target" className={labelClass}>
-                ID Người nhận thách đấu (User ID)<span className="sr-only"> (bắt buộc)</span>
+                ID người dùng (5 ký tự)<span className="sr-only"> (bắt buộc)</span>
               </label>
               <input
                 id="d1v1-target"
-                type="number"
-                placeholder="Ví dụ: 4 (hoặc ID của bạn bè)"
-                value={targetUserId}
-                onChange={(e) => setTargetUserId(e.target.value)}
-                className={fieldClass}
+                type="text"
+                inputMode="text"
+                autoComplete="off"
+                autoCapitalize="characters"
+                spellCheck={false}
+                maxLength={5}
+                placeholder="Ví dụ: 47TH5"
+                value={targetUserCode}
+                onChange={(e) => changeTarget(e.target.value)}
+                aria-invalid={targetError ? true : undefined}
+                aria-describedby={targetError ? "d1v1-target-error" : undefined}
+                className={`${fieldClass} font-mono uppercase tracking-wide placeholder:font-sans placeholder:normal-case placeholder:tracking-normal ${
+                  targetError ? "ring-2 ring-ap-danger/50" : ""
+                }`}
               />
+              {targetError && (
+                <p id="d1v1-target-error" role="alert" data-testid="challenge-target-error" className="mt-(--s-1) text-(length:--text-caption) text-ap-danger">
+                  {targetError}
+                </p>
+              )}
             </div>
 
             <TopicSelectCombobox
@@ -635,7 +746,7 @@ const Debate1v1: React.FC = () => {
             <Button
               variant="primary"
               size="md"
-              disabled={isSubmittingChallenge || !targetUserId || !selectedChallengeTopic}
+              disabled={isSubmittingChallenge || !targetUserCode || !selectedChallengeTopic}
               onClick={handleCreateChallenge}
               className="mt-2 w-full"
             >
@@ -649,7 +760,7 @@ const Debate1v1: React.FC = () => {
       {/* ── Tab 4: Lịch sử đối kháng ── */}
       {activeTab === "history" && (
         <div id="d1v1-panel-history" role="tabpanel" aria-labelledby="d1v1-tab-history" className="space-y-(--s-4)">
-          {historyList.length === 0 ? (
+          {pvpHistory.length === 0 ? (
             <div className={emptyCard}>
               <div className={emptyIcon}>
                 <Swords size={26} aria-hidden="true" />
@@ -666,11 +777,12 @@ const Debate1v1: React.FC = () => {
                     <th className="px-(--s-5) py-(--s-3) font-medium">Hình thức</th>
                     <th className="px-(--s-5) py-(--s-3) font-medium">Phe</th>
                     <th className="px-(--s-5) py-(--s-3) font-medium">Ngày đấu</th>
+                    <th className="px-(--s-5) py-(--s-3) font-medium">Kết quả</th>
                     <th className="px-(--s-5) py-(--s-3) text-right font-medium">Chi tiết</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-separator">
-                  {historyList.map((item) => (
+                  {pvpHistory.map((item) => (
                     <tr key={item.sessionId} className="transition-colors hover:bg-canvas-secondary">
                       <td className="max-w-sm px-(--s-5) py-(--s-4)">
                         <div className="font-semibold">{item.title || item.topic}</div>
@@ -693,15 +805,20 @@ const Debate1v1: React.FC = () => {
                       <td className="whitespace-nowrap px-(--s-5) py-(--s-4) text-label-secondary">
                         {new Date(item.createdAt).toLocaleDateString("vi-VN")}
                       </td>
+                      <td className="whitespace-nowrap px-(--s-5) py-(--s-4)">{renderHistoryOutcome(item)}</td>
                       <td className="px-(--s-5) py-(--s-4) text-right">
-                        <Button
-                          variant={item.status === 2 ? "primary" : "secondary"}
-                          size="sm"
-                          onClick={() => navigate(`/debater/debate/${item.sessionId}?mode=1v1`)}
-                          className="text-xs"
-                        >
-                          {item.status === 2 ? "Tiếp tục trận tranh biện" : "Vào phòng"}
-                        </Button>
+                        {isCompletedDebate(item) ? (
+                          <Button
+                            variant="secondary"
+                            size="sm"
+                            onClick={() => navigate(`/debater/debate/${item.sessionId}/result`)}
+                            className="text-xs"
+                          >
+                            Xem kết quả chấm
+                          </Button>
+                        ) : (
+                          <span className="text-label-tertiary">—</span>
+                        )}
                       </td>
                     </tr>
                   ))}
@@ -725,7 +842,7 @@ const Debate1v1: React.FC = () => {
             <Button
               variant="primary"
               size="sm"
-              disabled={isSubmittingChallenge || !targetUserId || !selectedChallengeTopic}
+              disabled={isSubmittingChallenge || !targetUserCode || !selectedChallengeTopic}
               onClick={handleCreateChallenge}
             >
               {isSubmittingChallenge ? "Đang gửi..." : "Gửi lời mời"}
@@ -735,12 +852,15 @@ const Debate1v1: React.FC = () => {
       >
         <div className="space-y-3.5">
           <Input
-            label="ID Người được thách đấu (User ID)"
-            name="targetUserId"
-            type="number"
-            placeholder="Ví dụ: 4"
-            value={targetUserId}
-            onChange={(e) => setTargetUserId(e.target.value)}
+            label="ID người dùng (5 ký tự)"
+            name="targetUserCode"
+            type="text"
+            autoComplete="off"
+            maxLength={5}
+            placeholder="Ví dụ: 47TH5"
+            value={targetUserCode}
+            onChange={(e) => changeTarget(e.target.value)}
+            error={targetError ?? undefined}
             required
           />
           <TopicSelectCombobox

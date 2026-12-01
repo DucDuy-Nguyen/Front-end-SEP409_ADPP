@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
+import { UserCodeTag } from "../../../components/common/UserCode";
 import { useNavigate } from "react-router-dom";
 import {
   AlertCircle,
@@ -406,7 +407,17 @@ const PublicDebateRooms: React.FC = () => {
 
                       {/* Host */}
                       <td className="py-2.5 px-3 font-semibold text-slate-700 dark:text-slate-200 border-r border-slate-200/50 dark:border-slate-800/60">
-                        <span className="block truncate max-w-[130px]">{room.hostName}</span>
+                        {/* "Chủ phòng: {hostName} · ID 47TH5" (the column says "Chủ phòng") */}
+                        <span className="flex max-w-[220px] flex-wrap items-center gap-x-1">
+                          <span className="sr-only">Chủ phòng: </span>
+                          <span className="truncate">{room.hostName}</span>
+                          {room.hostUserCode && (
+                            <span className="inline-flex items-center gap-1 text-[11px] font-normal text-slate-500 dark:text-slate-400">
+                              <span aria-hidden="true">·</span>
+                              <UserCodeTag code={room.hostUserCode} prefix="ID " copyable />
+                            </span>
+                          )}
+                        </span>
                       </td>
 
                       {/* Player Count */}

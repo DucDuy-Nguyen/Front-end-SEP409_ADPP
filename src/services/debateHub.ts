@@ -175,6 +175,10 @@ export interface DebateHubCallbacks {
   onReconnected?: () => void;
 }
 
+/** The text of a hub error, for the console (never the raw object). */
+const hubErrorText = (error: unknown): string =>
+  error instanceof Error ? error.message : typeof error === "string" ? error : "unknown error";
+
 export class DebateHubService {
   private connection: signalR.HubConnection | null = null;
   private currentSessionId: number | null = null;
@@ -258,7 +262,8 @@ export class DebateHubService {
         try {
           await conn.invoke("JoinRoom", this.currentSessionId);
         } catch (e) {
-          console.error("Failed to rejoin debate room on reconnect", e);
+          // Refused (e.g. "Bạn không có quyền xem trận đấu này."): the room decides what to show; only the text is logged
+          console.warn("Failed to rejoin debate room on reconnect:", hubErrorText(e));
           this.callbacks.onJoinFailed?.(e);
         }
         this.callbacks.onReconnected?.();
@@ -273,8 +278,10 @@ export class DebateHubService {
         try {
           await conn.invoke("JoinRoom", sessionId);
         } catch (joinErr: unknown) {
+          // A refusal is not a connection failure: the room shows it, nothing falls back to polling
+          console.warn("JoinRoom refused:", hubErrorText(joinErr));
           this.callbacks.onJoinFailed?.(joinErr);
-          throw joinErr;
+          return;
         }
       }
     } catch (err: unknown) {

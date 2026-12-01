@@ -1,4 +1,5 @@
 import React from "react";
+import { UserCodeTag } from "../../../components/common/UserCode";
 import { Link } from "react-router-dom";
 import { Clock, Eye, Gavel, Play } from "lucide-react";
 import type { MatchSession } from "../../../types";
@@ -74,6 +75,12 @@ const MatchSessionCard: React.FC<Props> = ({ competitionId, match: m, now, highl
         {m.assignedJudgeName && (
           <span className="inline-flex items-center gap-1 text-(length:--text-caption) text-label-secondary">
             <Gavel size={13} aria-hidden="true" /> {m.assignedJudgeName}
+            {m.assignedJudgeUserCode && (
+              <>
+                <span aria-hidden="true">·</span>
+                <UserCodeTag code={m.assignedJudgeUserCode} copyable />
+              </>
+            )}
           </span>
         )}
       </div>

@@ -9,6 +9,8 @@ import {
   Radar,
 } from "recharts";
 import { useAuth } from "../../../hooks/useAuth";
+import { CopyUserCodeButton, UserCodeTag } from "../../../components/common/UserCode";
+import AppToast from "../../../components/common/AppToast";
 import userApi from "../../../api/userApi";
 import { debateApi } from "../../../api";
 import { countCompletedDebates } from "../../../utils/debateStats";
@@ -53,6 +55,9 @@ const DebaterProfile: React.FC = () => {
   const [isEditing, setIsEditing] = useState(false);
   const [fullName, setFullName] = useState(user?.fullName || "");
   const [email, setEmail] = useState(user?.email || "");
+  // The public ID ("47th5"): from the profile, else what the login saved
+  const [userCode, setUserCode] = useState<string | null>(user?.userCode ?? null);
+  const [toast, setToast] = useState<string | null>(null);
   const [phoneNumber, setPhoneNumber] = useState("");
   const [dateOfBirth, setDateOfBirth] = useState("");
   const [gender, setGender] = useState<"Male" | "Female" | "Other">("Male");
@@ -183,6 +188,7 @@ const DebaterProfile: React.FC = () => {
       if (res && res.success && res.data) {
         if (res.data.fullName) setFullName(res.data.fullName);
         if (res.data.email) setEmail(res.data.email);
+        if (res.data.userCode) setUserCode(res.data.userCode);
         if (res.data.phoneNumber) setPhoneNumber(res.data.phoneNumber);
         if (res.data.gender) setGender(normalizeGender(res.data.gender));
         if (res.data.dateOfBirth) {
@@ -462,6 +468,12 @@ const DebaterProfile: React.FC = () => {
             <div className="flex flex-col items-center text-center">
               {avatar("lg")}
               <h2 className="mt-(--s-4) text-(length:--text-headline) font-semibold leading-(--leading-snug)">{displayName}</h2>
+              {userCode && (
+                <div className="mt-(--s-1) flex items-center gap-1">
+                  <UserCodeTag code={userCode} className="text-(length:--text-callout) text-label-secondary" />
+                  <CopyUserCodeButton code={userCode} onCopied={setToast} />
+                </div>
+              )}
               <p className="mt-(--s-1) text-(length:--text-callout) text-label-secondary">{email || user?.email || ""}</p>
             </div>
 
@@ -511,6 +523,12 @@ const DebaterProfile: React.FC = () => {
                 {avatar("sm")}
                 <div className="min-w-0">
                   <h2 className="truncate text-(length:--text-headline) font-semibold leading-(--leading-snug)">{displayName}</h2>
+                  {userCode && (
+                    <div className="flex items-center gap-1">
+                      <UserCodeTag code={userCode} className="text-(length:--text-callout) text-label-secondary" />
+                      <CopyUserCodeButton code={userCode} onCopied={setToast} />
+                    </div>
+                  )}
                   <p className="truncate text-(length:--text-callout) text-label-secondary">{email || user?.email || ""}</p>
                 </div>
               </div>
@@ -551,6 +569,7 @@ const DebaterProfile: React.FC = () => {
           </div>
         </div>
       )}
+      {toast && <AppToast message={toast} onClose={() => setToast(null)} />}
     </div>
   );
 };

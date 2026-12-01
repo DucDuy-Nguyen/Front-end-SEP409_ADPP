@@ -75,6 +75,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
           const syncedUser: User = {
             id: String(profile.userId),
             userId: profile.userId,
+            userCode: profile.userCode ?? null,
             email: profile.email,
             fullName: profile.fullName,
             role: mappedRole,
@@ -134,6 +135,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
         const authenticatedUser: User = {
           id: String(res.data.user.userId),
           userId: res.data.user.userId,
+          userCode: res.data.user.userCode ?? null,
           email: res.data.user.email,
           fullName: res.data.user.fullName,
           role: mappedRole,
@@ -183,6 +185,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
         const authenticatedUser: User = {
           id: String(res.data.user.userId),
           userId: res.data.user.userId,
+          userCode: res.data.user.userCode ?? null,
           email: res.data.user.email,
           fullName: res.data.user.fullName,
           role: mappedRole,

@@ -1,9 +1,12 @@
 import React from "react";
-import { ArrowLeft, Loader2, AlertTriangle, CheckCircle2, Mic, LogOut } from "lucide-react";
+import { ArrowLeft, Loader2, AlertTriangle, CheckCircle2, Mic, LogOut, BookOpen } from "lucide-react";
 import { DebateRoomMode, DebateRoleInRoom } from "../../../types";
+import { AiDifficultyBadge } from "../AiDifficulty";
 
 export interface DebateHeaderProps {
   motionText: string;
+  /** The session's `difficulty` (AI practice only); no badge when null or unknown. */
+  difficulty?: string | null;
   mode: DebateRoomMode;
   userRoleInRoom?: DebateRoleInRoom;
   debaterSide: "pro" | "con";
@@ -19,10 +22,13 @@ export interface DebateHeaderProps {
   canSubmitDebate?: boolean;
   onExit: () => void;
   onSubmitDebate: () => void;
+  /** Opens the pre-match briefing again; no button when absent (spectators, judges). */
+  onOpenGuide?: () => void;
 }
 
 const DebateHeader: React.FC<DebateHeaderProps> = ({
   motionText,
+  difficulty,
   mode,
   userRoleInRoom = "Debater",
   debaterSide,
@@ -37,6 +43,7 @@ const DebateHeader: React.FC<DebateHeaderProps> = ({
   canSubmitDebate = false,
   onExit,
   onSubmitDebate,
+  onOpenGuide,
 }) => {
   const userSideLabel = debaterSide === "pro" ? "Ủng hộ (PRO)" : "Phản đối (CON)";
   const opponentSideLabel = debaterSide === "pro" ? "Phản đối (CON)" : "Ủng hộ (PRO)";
@@ -138,12 +145,15 @@ const DebateHeader: React.FC<DebateHeaderProps> = ({
           </button>
 
           <div className="min-w-0 flex-1">
-            <h1
-              className="font-semibold text-sm sm:text-[15px] text-slate-900 dark:text-[#F8FAFC] truncate leading-tight"
-              title={motionText}
-            >
-              {motionText}
-            </h1>
+            <div className="flex min-w-0 items-center gap-2">
+              <h1
+                className="min-w-0 font-semibold text-sm sm:text-[15px] text-slate-900 dark:text-[#F8FAFC] truncate leading-tight"
+                title={motionText}
+              >
+                {motionText}
+              </h1>
+              {mode === "ai" && <AiDifficultyBadge difficulty={difficulty} className="shrink-0" />}
+            </div>
 
             <div className="flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400 mt-0.5 flex-wrap">
               <span className="font-medium text-[#0B5ED7] dark:text-[#60A5FA]">
@@ -162,6 +172,19 @@ const DebateHeader: React.FC<DebateHeaderProps> = ({
 
         {/* Right: Leave Room + Submit Action */}
         <div className="flex items-center gap-2 sm:gap-2.5 shrink-0">
+          {onOpenGuide && (
+            <button
+              type="button"
+              data-testid="header-open-guide-btn"
+              onClick={onOpenGuide}
+              aria-label="Xem hướng dẫn trận đấu"
+              title="Xem hướng dẫn trận đấu"
+              className="inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-ap-pill bg-canvas-secondary px-3 text-xs sm:text-sm font-medium text-label-secondary transition-colors duration-(--t-fast) hover:text-label focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-accent/30"
+            >
+              <BookOpen size={15} aria-hidden="true" />
+              <span className="hidden sm:inline">Hướng dẫn</span>
+            </button>
+          )}
           <button
             type="button"
             data-testid="header-leave-room-btn"

@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback, useMemo, useRef } from "react";
+import { UserCodeTag } from "../../../components/common/UserCode";
 import { useParams, useNavigate, useSearchParams } from "react-router-dom";
 import {
   AlertCircle,
@@ -28,6 +29,8 @@ import {
   type SuggestedEvidenceItem,
 } from "../../../utils/aiHintFormatter";
 import { useCredit } from "../../../hooks/useCredit";
+import OutOfPassesDialog from "../../../components/debate/OutOfPassesDialog";
+import { getInsufficientPasses, type InsufficientPassesInfo } from "../../../utils/debatePasses";
 import DebateHeader from "../../../components/debate/DebateHeader";
 import DebateChat from "../../../components/debate/DebateChat";
 import DebateComposer from "../../../components/debate/DebateComposer";
@@ -73,6 +76,8 @@ import type { CompetitionMatchContext } from "../../../types";
 import TeamCallPanel from "../../../components/debate/room/TeamCallPanel";
 import DebateNotesPanel from "../../../components/debate/room/DebateNotesPanel";
 import TaskGuidePanel from "../../../components/debate/room/TaskGuidePanel";
+import MatchBriefing from "../../../components/debate/room/MatchBriefing";
+import { hasSeenMatchBriefing, markMatchBriefingSeen } from "../../../utils/matchBriefing";
 import { useDebateNotes } from "../../../hooks/useDebateNotes";
 import { useTeamCall } from "./useTeamCall";
 import {
@@ -139,12 +144,16 @@ import { recordAiArgument } from "../../../utils/recordAiArgument";
 import {
   getCompetitionMatchEnded,
   getDebateErrorMessage,
+  getBackendErrorMessage,
+  getNotParticipantHubMessage,
+  getNotParticipantMessage,
   isCompetitionMatchEndedHubError,
   isPreparationInProgressError,
   PREPARATION_IN_PROGRESS_MESSAGE,
   type CompetitionMatchEndedInfo,
 } from "../../../utils/debateErrors";
 import CompetitionMatchEnded, { MY_COMPETITIONS_PATH } from "../../../components/competition/common/CompetitionMatchEnded";
+import AccessDeniedScreen from "../../../components/debate/AccessDeniedScreen";
 import { useMyMatchEvents } from "../../../hooks/useCompetitionStarted";
 import AppToast from "../../../components/common/AppToast";
 import {
@@ -778,6 +787,16 @@ const DebateRoom: React.FC = () => {
   // the room is replaced by the "Trận đấu đã kết thúc" screen (no transcript, no video)
   const [matchEnded, setMatchEnded] = useState<CompetitionMatchEndedInfo | null>(null);
   const [matchEndedNotice, setMatchEndedNotice] = useState<string | null>(null);
+  // 403 NOT_PARTICIPANT (or JoinRoom refused with the same text): the room is replaced by "Không có quyền truy cập"
+  // (MSG11, the Backend's message); nothing of the session is loaded or retried any more
+  const [accessDenied, setAccessDenied] = useState<string | null>(null);
+  const accessDeniedRef = useRef(false);
+  const denyAccess = useCallback((message: string) => {
+    accessDeniedRef.current = true;
+    setAccessDenied(message);
+  }, []);
+  // The first read of the session answered without NOT_PARTICIPANT: only then may the room join the SignalR hub
+  const [sessionAccessChecked, setSessionAccessChecked] = useState(false);
   // Competition turns: my own camera/voice recording of each turn, uploaded for the organizer's review
   const turnRecorderRef = useRef<TurnRecorder | null>(null);
   const recordedTurnKeyRef = useRef<string | null>(null);
@@ -836,8 +855,12 @@ const DebateRoom: React.FC = () => {
     current: number;
     missing: number;
   } | null>(null);
-  const [insufficientPassesBlocked, setInsufficientPassesBlocked] = useState(false);
-  const { balance: liveWalletBalance } = useCredit();
+  const { balance: liveWalletBalance, refreshEntitlements } = useCredit();
+  // Starting the AI session answered INSUFFICIENT_DEBATE_PASSES: the dialog; the room cannot start, so it is left
+  const [startOutOfPasses, setStartOutOfPasses] = useState<InsufficientPassesInfo | null>(null);
+  useEffect(() => {
+    if (startOutOfPasses) void refreshEntitlements();
+  }, [startOutOfPasses, refreshEntitlements]);
   const [roomWalletBalance, setRoomWalletBalance] = useState<number | null>(liveWalletBalance);
 
   useEffect(() => {
@@ -1335,10 +1358,37 @@ const DebateRoom: React.FC = () => {
     }
   }, []);
 
+  // The AI session cannot start (no pass): cancel it so no "continue" banner points back to it
+  // Never throws: the learner is taken out of the room whether or not the cancel succeeded
+  const leaveUnstartableRoom = useCallback(async () => {
+    try {
+      clearedOnLeaveRef.current = await leaveDebateRoom(sessionId, isBackendSession ? numSessionId : null);
+    } catch (err) {
+      console.warn("Could not cancel the session that cannot start:", err);
+    }
+  }, [sessionId, isBackendSession, numSessionId]);
+
+  // Pre-match briefing: read once per (session, user); kept for the tab so a reload does not show it again
+  const [briefingSeen, setBriefingSeen] = useState(() => hasSeenMatchBriefing(sessionId, currentUserId));
+  useEffect(() => {
+    setBriefingSeen(hasSeenMatchBriefing(sessionId, currentUserId));
+  }, [sessionId, currentUserId]);
+  // Only a debater of a server session reads it; for anyone else it never gates anything
+  const briefingApplies = isBackendSession && userRoleInRoom === "Debater" && isParticipant;
+  // Someone already spoke (the room reopened in a new tab mid-debate): too late for the briefing, it gates nothing
+  const hasAnySpeech = messages.some((m) => Boolean(m.content?.trim()));
+  const briefingPending = briefingApplies && !briefingSeen && !hasAnySpeech;
+  const acknowledgeBriefing = useCallback(() => {
+    markMatchBriefingSeen(sessionId, currentUserId);
+    setBriefingSeen(true);
+  }, [sessionId, currentUserId]);
+  // Opened again from the header's "Hướng dẫn" button: only shows it, never gates the session
+  const [briefingReopened, setBriefingReopened] = useState(false);
+
   // One microphone/camera stream for the whole room: opened on entry, reused by every round, stopped on leaving
   // Only debaters open a camera/microphone; spectators and judges never do
   const isRoomViewer = Boolean(sessionDetails) && userRoleInRoom !== "Debater";
-  const devices = useSharedDeviceStream(isBackendSession && !isRoomViewer && !matchEnded);
+  const devices = useSharedDeviceStream(isBackendSession && !isRoomViewer && !matchEnded && !accessDenied);
   // Opened while the session was still loading, then it turned out I only watch: give the devices back
   const releaseViewerDevices = devices.release;
   useEffect(() => {
@@ -1352,7 +1402,12 @@ const DebateRoom: React.FC = () => {
   const aiNeedsPreparedOpening = isAiSession && aiSide === "pro";
   // The room is ready when the microphone is (or was skipped), the AI opponent has its plan and, if it speaks first,
   // its opening is written: only then does the session (and its preparation minute) start
-  const roomReady = devices.devicesReady && opponentReady && (!aiNeedsPreparedOpening || openingPrep === "ready");
+  // ...and the learner has read the pre-match briefing, so its reading time is not taken from the preparation minute
+  const roomReady =
+    devices.devicesReady &&
+    opponentReady &&
+    (!aiNeedsPreparedOpening || openingPrep === "ready") &&
+    (!isAiSession || !briefingPending);
   const roomReadyRef = useRef(false);
   roomReadyRef.current = roomReady;
 
@@ -1360,9 +1415,16 @@ const DebateRoom: React.FC = () => {
   const sessionClockEpochRef = useRef(0);
 
   const loadBackendSession = useCallback(async (numId: number): Promise<DebateSessionResponse | null> => {
+    if (accessDeniedRef.current) return null;
     try {
       const epochAtRequest = sessionClockEpochRef.current;
       const res = await debateApi.getSessionDetails(numId);
+      const denied = getNotParticipantMessage(res);
+      if (denied) {
+        denyAccess(denied);
+        return null;
+      }
+      setSessionAccessChecked(true);
       // The preparation clock was restarted while this request was in flight: its answer is older, drop it
       if (epochAtRequest !== sessionClockEpochRef.current) return null;
       if (res?.success && res.data) {
@@ -1388,28 +1450,25 @@ const DebateRoom: React.FC = () => {
           startRequestedSessionRef.current !== numId
         ) {
           startRequestedSessionRef.current = numId;
-          debateApi.startDebateSession(numId).catch((startErr) => {
-            console.error("Error starting AI debate session:", startErr);
-            const errObj = startErr as {
-              code?: string;
-              message?: string;
-              response?: { data?: { code?: string; message?: string } };
-            };
-            const errCode = errObj?.code || errObj?.response?.data?.code;
-            const errMsg = getDebateErrorMessage(startErr, "Không thể bắt đầu phiên tranh biện.");
-            if (
-              errCode === "INSUFFICIENT_DEBATE_PASSES" ||
-              /hết lượt|insufficient.*pass|debate pass/i.test(errMsg)
-            ) {
-              setIsRecording(false);
-              clearActiveDebateSession(String(numId));
-              setInsufficientPassesBlocked(true);
+          // No pass left (used up in another tab, or an older session): the dialog, which takes the learner back
+          // to the start screen. Any other failure is shown with the Backend's message.
+          const onStartFailed = (startErr: unknown) => {
+            const passes = getInsufficientPasses(startErr);
+            if (passes) {
+              setStartOutOfPasses(passes);
+              return;
             }
             setRoomFeedback({
-              text: errMsg,
+              text: getBackendErrorMessage(startErr, "Không thể bắt đầu phiên tranh biện."),
               type: "error",
             });
-          });
+          };
+          debateApi
+            .startDebateSession(numId)
+            .then((startRes) => {
+              if (startRes && startRes.success === false) onStartFailed(startRes);
+            })
+            .catch(onStartFailed);
         }
 
         if (serverIsP2p) {
@@ -1439,7 +1498,13 @@ const DebateRoom: React.FC = () => {
         void debateHubService.disconnect();
       }
       return null;
-    } catch (e: unknown) {
+    } catch (e) {
+      const denied = getNotParticipantMessage(e);
+      if (denied) {
+        denyAccess(denied);
+        return null;
+      }
+      setSessionAccessChecked(true);
       const ended = getCompetitionMatchEnded(e);
       if (ended) {
         setIsReconnecting(false);
@@ -1483,7 +1548,7 @@ const DebateRoom: React.FC = () => {
       console.error("Error fetching session details:", e);
       return null;
     }
-  }, [isP2pOr2v2, syncServerClock]);
+  }, [isP2pOr2v2, syncServerClock, denyAccess]);
 
   // The devices became ready (or the learner chose to go on without a microphone): the session may start now
   // (a load that finds the session already started by an earlier one does nothing, so this never starts it twice)
@@ -1500,8 +1565,14 @@ const DebateRoom: React.FC = () => {
   // Resolves to the loaded speeches, or null when the transcript could not be read.
   const loadBackendTranscript = useCallback(
     async (numId: number): Promise<DebateRoomMessage[] | null> => {
+      if (accessDeniedRef.current) return null;
       try {
         const res = await debateApi.getTranscript(numId);
+        const denied = getNotParticipantMessage(res);
+        if (denied) {
+          denyAccess(denied);
+          return null;
+        }
         if (!res?.success || !res.data?.arguments) return null;
         if (res.data.arguments.length > 0) {
           const loadedMsgs: DebateRoomMessage[] = res.data.arguments.map((arg) => {
@@ -1562,11 +1633,16 @@ const DebateRoom: React.FC = () => {
         }
         return [];
       } catch (e) {
+        const denied = getNotParticipantMessage(e);
+        if (denied) {
+          denyAccess(denied);
+          return null;
+        }
         console.warn("Error fetching transcript:", e);
         return null;
       }
     },
-    [user?.fullName, isP2pOr2v2, currentUserId]
+    [user?.fullName, isP2pOr2v2, currentUserId, denyAccess]
   );
 
   // Unique turn key for wall-clock deadline & single-execution timeout handling
@@ -1767,6 +1843,9 @@ const DebateRoom: React.FC = () => {
       !cancelledNotice &&
       !roomAccessDenied &&
       !roomUnavailableMessage &&
+      !accessDenied &&
+      // The session could not start for lack of passes: the dialog leaves the room itself (backdrop and Escape too)
+      !startOutOfPasses &&
       (isDebateActivelyInProgress || isCompetitionLive || (isDebateLeaveEnabled() && isWaitingInLobby && !isLoadingBackendSession)),
     defaultExitPath: "/debater/dashboard",
     beforeUnloadMessage: isCompetitionLive ? COMPETITION_DISCONNECT_WARNING : "",
@@ -2096,7 +2175,7 @@ const DebateRoom: React.FC = () => {
 
   // Polling & initial recovery for backend sessions
   useEffect(() => {
-    if (!isBackendSession) return;
+    if (!isBackendSession || accessDenied) return;
 
     loadBackendSession(numSessionId);
     // Recover submitted speeches on mount/refresh for both P2P and AI sessions
@@ -2130,6 +2209,7 @@ const DebateRoom: React.FC = () => {
     return () => clearInterval(interval);
   }, [
     isBackendSession,
+    accessDenied,
     isP2pOr2v2,
     isLoadingBackendSession,
     numSessionId,
@@ -2540,6 +2620,12 @@ const DebateRoom: React.FC = () => {
       loadBackendSession(numSessionId);
     },
     onJoinFailed: (err) => {
+      // JoinRoom refused with the 403's text: the same "Không có quyền truy cập" screen
+      const denied = getNotParticipantHubMessage(err);
+      if (denied) {
+        denyAccess(denied);
+        return;
+      }
       // The match is over: JoinRoom refuses; GET /debate/{id} answers 409 with where the result is
       if (isCompetitionMatchEndedHubError(err)) void loadBackendSession(numSessionId);
     },
@@ -2600,7 +2686,8 @@ const DebateRoom: React.FC = () => {
 
   // Real-time synchronization via SignalR for debate rooms
   useEffect(() => {
-    if (!isBackendSession) return;
+    // Not before GET /debate/{id} answered without NOT_PARTICIPANT, and never once access was denied
+    if (!isBackendSession || !sessionAccessChecked || accessDenied) return;
 
     let disposed = false;
     // Joined: the room video asks the debaters for their cameras
@@ -2638,7 +2725,7 @@ const DebateRoom: React.FC = () => {
       disposed = true;
       debateHubService.disconnect();
     };
-  }, [isBackendSession, numSessionId]);
+  }, [isBackendSession, numSessionId, sessionAccessChecked, accessDenied]);
 
   // Broadcast current user's live speaking status to other debaters in real-time
   useEffect(() => {
@@ -3329,6 +3416,14 @@ const DebateRoom: React.FC = () => {
     debateHubService.disconnect();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [matchEnded]);
+
+  // No access to this debate: give the microphone and camera back (the hub effect has left the room's channel)
+  useEffect(() => {
+    if (!accessDenied) return;
+    closeMicPipeline();
+    devices.release();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [accessDenied]);
 
   // The debate is over: give the microphone and camera back
   const releaseDevices = devices.release;
@@ -4304,6 +4399,8 @@ const DebateRoom: React.FC = () => {
       proParticipants.length > 0
         ? proParticipants.map((p, idx) => ({
           speakerName: p.speakerName || `Debater PRO ${idx + 1}`,
+          // The AI has no public ID
+          userCode: p.isAI ? null : p.userCode ?? null,
           isCurrentUser: isSameUserId(p.userId, currentUserId),
           roleTag: isSameUserId(p.userId, sessionDetails?.createdByUserId) ? "Chủ phòng" : `PRO ${idx + 1}`,
           isAI: p.isAI,
@@ -4324,6 +4421,7 @@ const DebateRoom: React.FC = () => {
       conParticipants.length > 0
         ? conParticipants.map((p, idx) => ({
           speakerName: p.speakerName || `Debater CON ${idx + 1}`,
+          userCode: p.isAI ? null : p.userCode ?? null,
           isCurrentUser: isSameUserId(p.userId, currentUserId),
           roleTag: isSameUserId(p.userId, sessionDetails?.createdByUserId) ? "Chủ phòng" : `CON ${idx + 1}`,
           isAI: p.isAI,
@@ -4395,6 +4493,7 @@ const DebateRoom: React.FC = () => {
     }
   }, [isUnauthorizedThirdParty, roomAccessDenied]);
 
+  if (accessDenied) return <AccessDeniedScreen message={accessDenied} />;
   if (matchEnded) return <CompetitionMatchEnded info={matchEnded} notice={matchEndedNotice} />;
 
   if (roomUnavailableMessage || isOpenedAlreadyCancelled) {
@@ -4477,11 +4576,17 @@ const DebateRoom: React.FC = () => {
     );
   }
 
+  // Before anyone has spoken, a debater of the session first reads the briefing (every kind of room)
+  const showBriefing =
+    briefingPending && Boolean(sessionDetails) && !EffectiveDebateCompleted && !isTerminalBackendStatus;
+
+
   return (
     <div className="w-full flex flex-col h-[calc(100vh-5.5rem)] min-h-[580px] bg-white dark:bg-[#080F1B] rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-2xs overflow-hidden">
       {/* 1. COMPACT STICKY HEADER */}
       <DebateHeader
         motionText={motionText}
+        difficulty={isAiSession ? sessionDetails?.difficulty ?? null : null}
         mode={roomMode}
         userRoleInRoom={userRoleInRoom}
         debaterSide={debaterSide}
@@ -4500,7 +4605,37 @@ const DebateRoom: React.FC = () => {
         canSubmitDebate={EffectiveDebateCompleted}
         onExit={() => requestExit(isP2pOr2v2 ? "/debater/public-rooms" : "/debater/dashboard")}
         onSubmitDebate={handleFinishDebate}
+        onOpenGuide={briefingApplies && sessionDetails ? () => setBriefingReopened(true) : undefined}
       />
+
+      <OutOfPassesDialog
+        open={startOutOfPasses !== null}
+        currentPasses={startOutOfPasses?.currentPasses ?? null}
+        beforeLeave={leaveUnstartableRoom}
+        onClose={() => {
+          // "Để sau": back to the AI start screen, never left in a room that cannot start
+          void leaveUnstartableRoom().finally(() => navigate("/debater/debate", { replace: true }));
+        }}
+      />
+
+      {(showBriefing || (briefingReopened && briefingApplies)) && sessionDetails && (
+        <MatchBriefing
+          motion={motionText}
+          mode={roomMode}
+          side={debaterSide}
+          isTeam={is2v2}
+          proGuide={sessionDetails.proGuide}
+          conGuide={sessionDetails.conGuide}
+          turnSeconds={sessionDetails.currentTurn?.timeLimitSeconds ?? null}
+          preparationSeconds={sessionDetails.preparationSeconds ?? null}
+          clockRunning={isP2pOr2v2 && isPreparing}
+          reopened={!showBriefing}
+          onContinue={() => {
+            if (showBriefing) acknowledgeBriefing();
+            setBriefingReopened(false);
+          }}
+        />
+      )}
 
       {/* Competition match: "Chuẩn bị thi đấu" while Waiting; staff who are not players watch instead */}
       {isBackendSession && (
@@ -4847,6 +4982,7 @@ const DebateRoom: React.FC = () => {
                         <p className="font-bold text-slate-800 dark:text-[#F8FAFC]">
                           {p.speakerName} {isSameUserId(p.userId, currentUserId) && "(Bạn)"}
                         </p>
+                        {!p.isAI && <UserCodeTag code={p.userCode} copyable className="text-[11px] text-slate-500 dark:text-slate-400" />}
                         <p className="text-[11px] text-slate-400">
                           {isSameUserId(p.userId, sessionDetails.createdByUserId)
                             ? "Chủ phòng (Host)"
@@ -4912,6 +5048,7 @@ const DebateRoom: React.FC = () => {
                         <p className="font-bold text-slate-800 dark:text-[#F8FAFC]">
                           {p.speakerName} {isSameUserId(p.userId, currentUserId) && "(Bạn)"}
                         </p>
+                        {!p.isAI && <UserCodeTag code={p.userCode} copyable className="text-[11px] text-slate-500 dark:text-slate-400" />}
                         <p className="text-[11px] text-slate-400">
                           {isSameUserId(p.userId, sessionDetails.createdByUserId)
                             ? "Chủ phòng (Host)"
@@ -5465,46 +5602,6 @@ const DebateRoom: React.FC = () => {
                   )}
                 </button>
               )}
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Blocking Modal when user has 0 AI Debate passes */}
-      {insufficientPassesBlocked && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          data-testid="insufficient-passes-modal"
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-xs"
-        >
-          <div className="bg-white dark:bg-[#12231C] w-full max-w-md rounded-3xl border border-slate-200 dark:border-slate-700 shadow-2xl p-6 text-center space-y-4">
-            <div className="w-12 h-12 mx-auto rounded-2xl bg-amber-50 dark:bg-amber-950/60 text-amber-600 flex items-center justify-center">
-              <ShieldAlert size={24} />
-            </div>
-            <div className="space-y-1.5">
-              <h3 className="text-lg font-bold text-slate-900 dark:text-slate-100">
-                Bạn đã hết lượt AI Debate
-              </h3>
-              <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-400">
-                Tài khoản của bạn hiện còn <strong>0 lượt AI Debate</strong> nên không thể bắt đầu phiên tranh biện này.
-              </p>
-            </div>
-            <div className="flex items-center gap-2.5 pt-2">
-              <button
-                type="button"
-                onClick={() => navigate("/debater/debate")}
-                className="flex-1 py-2.5 rounded-full border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 font-semibold text-xs sm:text-sm transition-colors cursor-pointer"
-              >
-                Quay lại
-              </button>
-              <button
-                type="button"
-                onClick={() => navigate("/debater/payments?tab=debater")}
-                className="flex-1 py-2.5 rounded-full bg-[#172554] hover:bg-indigo-700 text-white font-semibold text-xs sm:text-sm transition-colors shadow-sm cursor-pointer"
-              >
-                Mua lượt AI Debate
-              </button>
             </div>
           </div>
         </div>

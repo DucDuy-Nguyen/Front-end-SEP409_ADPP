@@ -1,4 +1,5 @@
 import React from "react";
+import { formatUserCode } from "../../../utils/userCode";
 import { useCompetitionDetail } from "./useCompetitionDetail";
 import {
   Calendar,
@@ -9,7 +10,6 @@ import {
   LogOut,
   UserX,
   CheckCircle2,
-  XCircle,
   AlertCircle,
   Clock,
   Send,
@@ -64,7 +64,6 @@ const CompetitionDetailModal: React.FC<Props> = ({
     myTeam,
     isCaptain,
     myInvitations,
-    teamJoinRequests,
     showCreateTeamModal,
     setShowCreateTeamModal,
     newTeamName,
@@ -90,9 +89,6 @@ const CompetitionDetailModal: React.FC<Props> = ({
     handleSendInvitation,
     handleAcceptInvitation,
     handleRejectInvitation,
-    handleJoinRequest,
-    handleApproveJoinRequest,
-    handleRejectJoinRequest,
   } = useCompetitionDetail({ competitionId, isOpen, currentUser, initialTab, onStatusChanged });
 
   if (!isOpen) return null;
@@ -624,7 +620,7 @@ const CompetitionDetailModal: React.FC<Props> = ({
                             👑 Đội trưởng
                           </span>
                           <p className="font-bold text-slate-800 text-sm">
-                            {myTeam.captainName || `User #${myTeam.captainUserId}`}
+                            {myTeam.captainName || `Người dùng ${formatUserCode(myTeam.captainUserCode)}`.trim()}
                           </p>
                           {isCaptain && <span className="text-[10px] text-[#0B5ED7] font-bold">(Bạn)</span>}
                         </div>
@@ -674,54 +670,6 @@ const CompetitionDetailModal: React.FC<Props> = ({
                           )}
                         </div>
                       </div>
-
-                      {/* Team Join Requests (For Captain) */}
-                      {isCaptain && (
-                        <div className="space-y-2 pt-2 border-t border-slate-200/60">
-                          <h5 className="text-xs font-bold text-slate-700">
-                            Yêu cầu xin gia nhập ({teamJoinRequests.filter((r) => r.status === "Pending").length})
-                          </h5>
-                          {teamJoinRequests.filter((r) => r.status === "Pending").length === 0 ? (
-                            <p className="text-[11px] text-slate-400">Chưa có yêu cầu xin vào đội nào.</p>
-                          ) : (
-                            <div className="space-y-2">
-                              {teamJoinRequests
-                                .filter((r) => r.status === "Pending")
-                                .map((req) => (
-                                  <div
-                                    key={req.requestId}
-                                    className="flex items-center justify-between p-2.5 bg-white border border-slate-200 rounded-xl text-xs"
-                                  >
-                                    <div>
-                                      <p className="font-bold text-slate-800">{req.userName}</p>
-                                      <p className="text-[10px] text-slate-400">
-                                        Gửi lúc: {formatDateTime(req.createdAt)}
-                                      </p>
-                                    </div>
-                                    <div className="flex items-center gap-1.5">
-                                      <button
-                                        type="button"
-                                        onClick={() => handleApproveJoinRequest(myTeam.teamId, req.requestId)}
-                                        className="px-2.5 py-1 bg-[#0B5ED7] hover:bg-[#0a4fb4] text-white rounded-lg font-bold text-xs flex items-center gap-1"
-                                        disabled={actionLoading}
-                                      >
-                                        <CheckCircle2 size={13} /> Duyệt
-                                      </button>
-                                      <button
-                                        type="button"
-                                        onClick={() => handleRejectJoinRequest(myTeam.teamId, req.requestId)}
-                                        className="px-2.5 py-1 bg-slate-100 hover:bg-slate-200 text-slate-600 rounded-lg font-bold text-xs flex items-center gap-1"
-                                        disabled={actionLoading}
-                                      >
-                                        <XCircle size={13} /> Từ chối
-                                      </button>
-                                    </div>
-                                  </div>
-                                ))}
-                            </div>
-                          )}
-                        </div>
-                      )}
 
                       {competition.status === "Ongoing" && (
                         <div className="p-4 bg-blue-50 border border-blue-200 rounded-xl space-y-2">
@@ -914,7 +862,7 @@ const CompetitionDetailModal: React.FC<Props> = ({
                                 <p>
                                   👑 Đội trưởng:{" "}
                                   <strong className="text-slate-700">
-                                    {team.captainName || `User #${team.captainUserId}`}
+                                    {team.captainName || `Người dùng ${formatUserCode(team.captainUserCode)}`.trim()}
                                   </strong>
                                 </p>
                                 {team.members && team.members.length > 0 && (
@@ -927,20 +875,6 @@ const CompetitionDetailModal: React.FC<Props> = ({
                                 )}
                               </div>
 
-                              {/* Join Request Button for non-team users */}
-                              {!myTeam && !isFull && isRegistrationOpen && (
-                                <div className="mt-3 pt-2 border-t border-slate-100">
-                                  <button
-                                    type="button"
-                                    onClick={() => handleJoinRequest(team.teamId)}
-                                    className="w-full py-1.5 px-3 bg-slate-100 hover:bg-[#0B5ED7] hover:text-white text-slate-700 text-xs font-bold rounded-lg transition-colors flex items-center justify-center gap-1.5"
-                                    disabled={actionLoading}
-                                  >
-                                    <UserPlus size={13} />
-                                    Gửi yêu cầu xin gia nhập
-                                  </button>
-                                </div>
-                              )}
                             </div>
                           );
                         })}
@@ -1082,13 +1016,15 @@ const CompetitionDetailModal: React.FC<Props> = ({
           <form onSubmit={handleSendInvitation} className="space-y-4">
             <div>
               <label className="block text-xs font-bold text-slate-700 mb-1">
-                ID người dùng (UserId) <span className="text-rose-500">*</span>
+                ID người dùng <span className="text-rose-500">*</span>
               </label>
               <input
-                type="number"
+                type="text"
+                maxLength={5}
+                autoComplete="off"
                 required
                 className="w-full px-3 py-2 border border-slate-200 rounded-xl text-xs focus:ring-2 focus:ring-[#0B5ED7] focus:outline-hidden"
-                placeholder="Nhập ID người dùng muốn mời (Ví dụ: 2)"
+                placeholder="ID 5 ký tự, ví dụ: 47TH5"
                 value={inviteUserId}
                 onChange={(e) => setInviteUserId(e.target.value)}
               />

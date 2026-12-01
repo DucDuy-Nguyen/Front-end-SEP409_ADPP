@@ -30,6 +30,8 @@ import {
 import TopicCard from "../../../components/topic/TopicCard";
 import { AdppMascot } from "../../../components/common";
 import { useCredit } from "../../../hooks/useCredit";
+import OutOfPassesDialog from "../../../components/debate/OutOfPassesDialog";
+import { getInsufficientPasses, type InsufficientPassesInfo } from "../../../utils/debatePasses";
 import { resolveTopicIllustration } from "../../../utils/topicIllustration";
 import aiOpponent3D from "../../../assets/images/ai-opponent-3d.webp";
 
@@ -99,7 +101,9 @@ const ShowAllButton: React.FC<{
 const DebatePractice: React.FC = () => {
   const navigate = useNavigate();
   const activeDebateSession = useMemo(() => readActiveDebateSession(), []);
-  const { debatePasses } = useCredit();
+  const { debatePasses, refreshEntitlements } = useCredit();
+  // Creating the session answered INSUFFICIENT_DEBATE_PASSES: the dialog, the form stays as typed
+  const [outOfPasses, setOutOfPasses] = useState<InsufficientPassesInfo | null>(null);
   const remainingPasses = debatePasses?.totalRemainingPasses ?? null;
 
   const [practiced, setPracticed] = useState<PracticedTopic[]>([]);
@@ -214,10 +218,19 @@ const DebatePractice: React.FC = () => {
         enableRag,
         turnTimeLimitSeconds: 180,
       });
+      if (getInsufficientPasses(res)) throw res;
       const sessionId = res?.data?.sessionId;
       if (!sessionId) throw new Error("Không nhận được mã phiên tranh biện từ máy chủ.");
       navigate(`/debater/debate/${sessionId}?role=${side}&difficulty=${difficulty}&motion=${encodeURIComponent(trimmed)}`);
     } catch (err: unknown) {
+      const passes = getInsufficientPasses(err);
+      if (passes) {
+        setOutOfPasses(passes);
+        void refreshEntitlements();
+        submittingRef.current = false;
+        setSubmitting(false);
+        return;
+      }
       const e = err as { message?: string; response?: { data?: { message?: string } } };
       setCustomError(e.response?.data?.message || e.message || "Lỗi khởi tạo phiên tranh biện với máy chủ.");
       submittingRef.current = false;
@@ -643,6 +656,12 @@ const DebatePractice: React.FC = () => {
           </>
         )}
       </section>
+
+      <OutOfPassesDialog
+        open={outOfPasses !== null}
+        currentPasses={outOfPasses?.currentPasses ?? null}
+        onClose={() => setOutOfPasses(null)}
+      />
     </div>
   );
 };

@@ -2,10 +2,14 @@ import React, { useState, useEffect, useMemo } from "react";
 import { useParams, Link, useNavigate, useLocation } from "react-router-dom";
 import { Topic } from "../../../types";
 import { difficultyOf } from "../../../utils/topicDifficulty";
+import { AiDifficultyCards } from "../../../components/debate/AiDifficulty";
+import { DEFAULT_AI_DIFFICULTY, type AIDifficultyLevel } from "../../../constants/aiDifficulty";
 import { ArrowRight, BookOpen, ChevronLeft, FileText, Loader2, Play } from "lucide-react";
 import topicApi from "../../../api/topicApi";
 import { debateApi } from "../../../api";
 import { useCredit } from "../../../hooks/useCredit";
+import OutOfPassesDialog, { DebatePassesStatus } from "../../../components/debate/OutOfPassesDialog";
+import { getInsufficientPasses, type InsufficientPassesInfo } from "../../../utils/debatePasses";
 import { readActiveDebateSession } from "../../../hooks/useDebateNavigationGuard";
 import AiVoicePicker from "../../../components/debate/AiVoicePicker";
 import { topicCategoryLabel } from "../../../constants/topicCategories";
@@ -16,9 +20,11 @@ const TopicDetail: React.FC = () => {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const location = useLocation();
-  const { debatePasses, setBalance, refreshEntitlements } = useCredit();
+  const { setBalance, refreshEntitlements, debatePasses } = useCredit();
   const remainingPasses = debatePasses?.totalRemainingPasses ?? null;
-  const outOfPasses = remainingPasses !== null && remainingPasses <= 0;
+  const noPassesLeft = remainingPasses !== null && remainingPasses <= 0;
+  // Creating the session answered INSUFFICIENT_DEBATE_PASSES: the dialog, the setup stays as chosen
+  const [outOfPasses, setOutOfPasses] = useState<InsufficientPassesInfo | null>(null);
 
   const [topic, setTopic] = useState<Topic | null>(
     (location.state as { topic?: Topic })?.topic || null
@@ -30,7 +36,7 @@ const TopicDetail: React.FC = () => {
   const [selectedSide, setSelectedSide] = useState<"Ủng hộ" | "Phản đối">(
     (location.state as { defaultSide?: string } | null)?.defaultSide === "CON" ? "Phản đối" : "Ủng hộ"
   );
-  const [selectedDifficulty, setSelectedDifficulty] = useState<"Dễ" | "Trung bình" | "Khó">("Trung bình");
+  const [selectedDifficulty, setSelectedDifficulty] = useState<AIDifficultyLevel>(DEFAULT_AI_DIFFICULTY);
   const [submitting, setSubmitting] = useState(false);
   const [apiError, setApiError] = useState<string | null>(null);
   const [backgroundOpen, setBackgroundOpen] = useState(false);
@@ -108,6 +114,7 @@ const TopicDetail: React.FC = () => {
         turnTimeLimitSeconds: 180,
       });
 
+      if (getInsufficientPasses(res)) throw res;
       const sessionId = res?.data?.sessionId;
       if (!sessionId) {
         throw new Error("Không nhận được mã phiên tranh biện từ máy chủ.");
@@ -120,18 +127,13 @@ const TopicDetail: React.FC = () => {
         `/debater/debate/${sessionId}?role=${role}&difficulty=${selectedDifficulty}&motion=${encodeURIComponent(motion)}`
       );
     } catch (err: unknown) {
-      const e = err as {
-        code?: string;
-        message?: string;
-        response?: { data?: { code?: string; message?: string } };
-      };
-      const errCode = e.code || e.response?.data?.code;
-      if (errCode === "INSUFFICIENT_DEBATE_PASSES") {
-        setApiError("Bạn đã hết lượt AI Debate. Vui lòng mua thêm gói hoặc lượt.");
+      const passes = getInsufficientPasses(err);
+      if (passes) {
+        setOutOfPasses(passes);
+        void refreshEntitlements();
       } else {
-        setApiError(
-          e.response?.data?.message || e.message || "Lỗi khởi tạo phiên tranh biện với máy chủ."
-        );
+        const e = err as { message?: string; response?: { data?: { message?: string } } };
+        setApiError(e.response?.data?.message || e.message || "Lỗi khởi tạo phiên tranh biện với máy chủ.");
       }
     } finally {
       setSubmitting(false);
@@ -337,23 +339,12 @@ const TopicDetail: React.FC = () => {
             </div>
           </fieldset>
 
-          <fieldset className="space-y-(--s-2)">
-            <legend className="mb-(--s-2) text-(length:--text-callout) font-semibold">Độ khó của AI</legend>
-            <div className="grid grid-cols-3 gap-(--s-2)">
-              {(["Dễ", "Trung bình", "Khó"] as const).map((diff) => (
-                <label key={diff} className={`${sideOption(selectedDifficulty === diff)} px-(--s-2)`}>
-                  <input
-                    type="radio"
-                    name="difficulty"
-                    checked={selectedDifficulty === diff}
-                    onChange={() => setSelectedDifficulty(diff)}
-                    className="sr-only"
-                  />
-                  <span>{diff}</span>
-                </label>
-              ))}
-            </div>
-          </fieldset>
+          <AiDifficultyCards
+            name="difficulty"
+            value={selectedDifficulty}
+            onChange={setSelectedDifficulty}
+            legendClassName="mb-(--s-2) text-(length:--text-callout) font-semibold"
+          />
 
           <div className="border-t border-separator pt-(--s-3)">
             <AiVoicePicker variant="compact" />
@@ -402,10 +393,12 @@ const TopicDetail: React.FC = () => {
               </p>
             )}
 
+            <DebatePassesStatus remaining={remainingPasses} />
+
             <button
               type="button"
               onClick={handleStartDebate}
-              disabled={submitting || outOfPasses}
+              disabled={submitting || noPassesLeft}
               className="inline-flex h-12 w-full cursor-pointer items-center justify-center gap-(--s-2) rounded-ap-pill bg-accent px-(--s-6) text-(length:--text-body) font-medium text-accent-contrast transition-[background-color,transform] duration-(--t-fast) ease-ap hover:bg-accent-hover active:scale-[0.97] motion-reduce:active:scale-100 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-accent/40 disabled:cursor-not-allowed disabled:opacity-60"
             >
               {submitting ? <Loader2 size={18} className="animate-spin" aria-hidden="true" /> : <Play size={16} className="fill-current" aria-hidden="true" />}
@@ -414,6 +407,12 @@ const TopicDetail: React.FC = () => {
           </div>
         </section>
       </div>
+
+      <OutOfPassesDialog
+        open={outOfPasses !== null}
+        currentPasses={outOfPasses?.currentPasses ?? null}
+        onClose={() => setOutOfPasses(null)}
+      />
     </div>
   );
 };

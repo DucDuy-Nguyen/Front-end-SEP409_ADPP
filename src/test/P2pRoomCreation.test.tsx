@@ -124,6 +124,9 @@ describe("P2P Room Creation (1v1 and 2v2) with Backend Topics API", () => {
     expect(option101).toHaveTextContent("Công nghệ");
     fireEvent.click(option101);
 
+    // A topic is not enough: the room must also be Public or Private
+    expect(createBtn).toBeDisabled();
+    fireEvent.click(screen.getByText("Công khai (Public)"));
     expect(createBtn).not.toBeDisabled();
     fireEvent.click(createBtn);
 
@@ -134,6 +137,7 @@ describe("P2P Room Creation (1v1 and 2v2) with Backend Topics API", () => {
         topic: "Nhà nước cần ban hành khung pháp lý bắt buộc cho các mô hình AI tạo sinh.",
         userSide: SystemDebateSide.PRO,
         turnTimeLimitSeconds: 180,
+        isPublic: true,
       });
     });
   });
@@ -185,6 +189,9 @@ describe("P2P Room Creation (1v1 and 2v2) with Backend Topics API", () => {
     const option202 = await screen.findByTestId("topic-option-202");
     fireEvent.click(option202);
 
+    // A topic is not enough: the room must also be Public or Private
+    expect(submitBtn).toBeDisabled();
+    fireEvent.click(screen.getByText("Công khai (Public)"));
     expect(submitBtn).not.toBeDisabled();
     fireEvent.click(submitBtn);
 
@@ -195,6 +202,7 @@ describe("P2P Room Creation (1v1 and 2v2) with Backend Topics API", () => {
         topic: "Áp dụng thuế carbon lũy tiến tại các đô thị trực thuộc trung ương.",
         userSide: SystemDebateSide.PRO,
         turnTimeLimitSeconds: 180,
+        isPublic: true,
       });
     });
   });

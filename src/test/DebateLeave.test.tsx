@@ -159,6 +159,7 @@ const renderRoom = async (entry: string) => {
     <MemoryRouter initialEntries={[entry]}>
       <Routes>
         <Route path="/debater/dashboard" element={<div data-testid="dashboard-page" />} />
+        <Route path="/debater/public-rooms" element={<div data-testid="public-rooms-page" />} />
         <Route path="/debater/debate/:sessionId" element={<DebateRoom />} />
       </Routes>
     </MemoryRouter>
@@ -194,7 +195,7 @@ describe("DebateRoom: leaving", () => {
     await confirmLeaving();
 
     expect(mockLeaveSession).toHaveBeenCalledWith(42);
-    expect(screen.getByTestId("dashboard-page")).toBeInTheDocument();
+    expect(screen.getByTestId("public-rooms-page")).toBeInTheDocument();
     expect(roomKeys("42")).toEqual([]);
   });
 
@@ -211,7 +212,8 @@ describe("DebateRoom: leaving", () => {
 
     expect(screen.queryByRole("button", { name: "Rời trận" })).not.toBeInTheDocument();
     expect(mockLeaveSession).not.toHaveBeenCalled();
-    expect(screen.getByTestId("dashboard-page")).toBeInTheDocument();
+    // Not known yet whether it is an AI debate: a room opened without ?ai= leaves to the public room list
+    expect(screen.getByTestId("public-rooms-page")).toBeInTheDocument();
     expect(sessionStorage.getItem("adpp_messages_42")).toBe('[{"id":"kept"}]');
   });
 
@@ -234,7 +236,7 @@ describe("DebateRoom: leaving", () => {
     spy.mockRestore();
 
     expect(rewritten).toBe(true);
-    expect(screen.getByTestId("dashboard-page")).toBeInTheDocument();
+    expect(screen.getByTestId("public-rooms-page")).toBeInTheDocument();
     expect(sessionStorage.getItem("adpp_messages_42")).toBeNull();
   });
 
@@ -271,7 +273,7 @@ describe("DebateRoom: leaving", () => {
     await confirmLeaving();
 
     expect(mockLeaveSession).toHaveBeenCalledWith(42);
-    expect(screen.getByTestId("dashboard-page")).toBeInTheDocument();
+    expect(screen.getByTestId("public-rooms-page")).toBeInTheDocument();
   });
 
   it("with the endpoint off, confirming keeps the Backend session and its state", async () => {
@@ -282,7 +284,7 @@ describe("DebateRoom: leaving", () => {
     await confirmLeaving();
 
     expect(mockLeaveSession).not.toHaveBeenCalled();
-    expect(screen.getByTestId("dashboard-page")).toBeInTheDocument();
+    expect(screen.getByTestId("public-rooms-page")).toBeInTheDocument();
     expect(sessionStorage.getItem("adpp_current_round_42")).not.toBeNull();
     expect(sessionStorage.getItem(ACTIVE_DEBATE_SESSION_KEY)).toBeNull();
   });
@@ -296,12 +298,13 @@ describe("DebateRoom: leaving", () => {
     expect(roomKeys("session-comp-5")).toEqual([]);
   });
 
-  it("the other player sees that the session was cancelled and cannot speak", async () => {
+  it("a room already cancelled when opened shows that it is no longer available", async () => {
     mockGetSessionDetails.mockResolvedValue(session({ status: 4 }));
     await renderRoom("/debater/debate/42");
 
-    expect(screen.getByTestId("debate-cancelled-notice")).toBeInTheDocument();
-    expect(screen.getByPlaceholderText("Phiên tranh biện đã bị huỷ.")).toBeDisabled();
+    // A room that is already cancelled when opened shows "Phòng không tồn tại hoặc đã bị hủy", no room to speak in
+    expect(screen.getByTestId("room-unavailable")).toBeInTheDocument();
+    expect(screen.queryByPlaceholderText("Phiên tranh biện đã bị huỷ.")).not.toBeInTheDocument();
     expect(sessionStorage.getItem(ACTIVE_DEBATE_SESSION_KEY)).toBeNull();
   });
 });

@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback } from "react";
+import { formatUserCode, parseUserIdentifier } from "../../../utils/userCode";
 import {
   CheckCircle2,
   AlertCircle,
@@ -61,6 +62,8 @@ const CompetitionAdminDetailModal: React.FC<Props> = ({
   const [judges, setJudges] = useState<CompetitionJudge[]>([]);
   const [showAddJudgeModal, setShowAddJudgeModal] = useState(false);
   const [judgeUserId, setJudgeUserId] = useState("");
+  // Shown right under the input (e.g. "Không tìm thấy người dùng có ID này.")
+  const [judgeError, setJudgeError] = useState<string | null>(null);
 
   // Reject / Remove participant modal
   const [actionModalType, setActionModalType] = useState<"reject" | "remove" | null>(null);
@@ -361,29 +364,32 @@ const CompetitionAdminDetailModal: React.FC<Props> = ({
     e.preventDefault();
     if (!competitionId || !judgeUserId.trim()) return;
 
-    const uId = parseInt(judgeUserId.trim(), 10);
-    if (isNaN(uId)) {
-      showNotification("User ID phải là số hợp lệ.", true);
+    // A 5-character ID → { userCode }, anything with "@" → { email }
+    const target = parseUserIdentifier(judgeUserId);
+    if (!target) {
+      setJudgeError("Nhập ID 5 ký tự (chữ hoặc số) hoặc email.");
       return;
     }
 
+    setJudgeError(null);
     setActionLoading(true);
     try {
-      const res = await competitionApi.addJudge(competitionId, { userId: uId });
+      const res = await competitionApi.addJudge(competitionId, target);
       if (res.success) {
         showNotification("Đã thêm giám khảo thành công.");
         setShowAddJudgeModal(false);
         setJudgeUserId("");
         await loadData();
       } else {
-        showNotification(res.message || "Thêm giám khảo thất bại.", true);
+        setJudgeError(res.message || "Thêm giám khảo thất bại.");
       }
     } catch (err: unknown) {
       const e = err as { message?: string; response?: { status?: number } };
-      if (e.response?.status === 405 || e.response?.status === 404) {
+      if (e.response?.status === 405) {
         showNotification("Backend chưa có API thêm giám khảo thủ công (Người tạo cuộc thi đã được hệ thống tự động gán làm giám khảo chính).", true);
       } else {
-        showNotification(e.message || "Thêm giám khảo thất bại.", true);
+        // e.g. "Không tìm thấy người dùng có ID này.": under the input, where it was typed
+        setJudgeError(e.message || "Thêm giám khảo thất bại.");
       }
     } finally {
       setActionLoading(false);
@@ -864,7 +870,7 @@ const CompetitionAdminDetailModal: React.FC<Props> = ({
                             <p>
                               👑 Đội trưởng:{" "}
                               <strong className="text-slate-800">
-                                {t.captainName || `User #${t.captainUserId}`}
+                                {t.captainName || `Người dùng ${formatUserCode(t.captainUserCode)}`.trim()}
                               </strong>
                             </p>
                             <p>
@@ -1009,17 +1015,31 @@ const CompetitionAdminDetailModal: React.FC<Props> = ({
         >
           <form onSubmit={handleAddJudge} className="space-y-4 text-xs">
             <div>
-              <label className="block font-bold text-slate-700 mb-1">
-                ID người dùng (UserId) <span className="text-rose-500">*</span>
+              <label htmlFor="admin-add-judge" className="block font-bold text-slate-700 mb-1">
+                ID người dùng hoặc email <span className="text-rose-500">*</span>
               </label>
               <input
-                type="number"
+                id="admin-add-judge"
+                type="text"
+                autoComplete="off"
                 required
-                className="w-full px-3 py-2 border border-slate-200 rounded-xl focus:ring-2 focus:ring-[#0B5ED7] focus:outline-hidden"
-                placeholder="Nhập ID người dùng làm giám khảo (Ví dụ: 3)"
+                aria-invalid={judgeError ? true : undefined}
+                aria-describedby={judgeError ? "admin-add-judge-error" : undefined}
+                className={`w-full px-3 py-2 border rounded-xl focus:ring-2 focus:ring-[#0B5ED7] focus:outline-hidden ${
+                  judgeError ? "border-rose-400" : "border-slate-200"
+                }`}
+                placeholder="Ví dụ: 47TH5 hoặc ten@email.com"
                 value={judgeUserId}
-                onChange={(e) => setJudgeUserId(e.target.value)}
+                onChange={(e) => {
+                  setJudgeUserId(e.target.value);
+                  if (judgeError) setJudgeError(null);
+                }}
               />
+              {judgeError && (
+                <p id="admin-add-judge-error" role="alert" className="mt-1 text-[11px] font-medium text-rose-600">
+                  {judgeError}
+                </p>
+              )}
               <p className="text-[11px] text-slate-400 mt-1">
                 Người dùng này sẽ có quyền tham gia chấm điểm và theo dõi giải đấu.
               </p>

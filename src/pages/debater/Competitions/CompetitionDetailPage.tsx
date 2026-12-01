@@ -1,10 +1,12 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
+import { TEAM_REFRESH_MS, TEAM_STATUS } from "../../../constants/competitionTeam";
 import {
   AlertCircle,
   Calendar,
   CheckCircle2,
   ChevronLeft,
+  Clock,
   LogOut,
   PlusCircle,
   RefreshCw,
@@ -21,6 +23,10 @@ import {
 import { useAuth } from "../../../hooks/useAuth";
 import { useCompetitionStarted, useMyMatchEvents } from "../../../hooks/useCompetitionStarted";
 import MyMatchCard from "../../../components/competition/common/MyMatchCard";
+import TeamInviteSearch from "../../../components/competition/team/TeamInviteSearch";
+import AppToast from "../../../components/common/AppToast";
+import { UserCodeTag } from "../../../components/common/UserCode";
+import { formatUserCode } from "../../../utils/userCode";
 import competitionApi from "../../../api/competitionApi";
 import type { MyMatch } from "../../../types";
 import { useCompetitionDetail, CompetitionDetailTab } from "../../../components/competition/management/useCompetitionDetail";
@@ -99,6 +105,8 @@ const Sheet: React.FC<{ title: string; onClose: () => void; busy?: boolean; chil
 };
 
 /** /debater/competitions/:id: one competition, for a participant. */
+
+
 const CompetitionDetailPage: React.FC = () => {
   const { id = "" } = useParams<{ id: string }>();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -111,6 +119,8 @@ const CompetitionDetailPage: React.FC = () => {
   });
 
   const d = useCompetitionDetail({ competitionId, isOpen: true, currentUser: user, initialTab });
+  // "Đã gửi lời mời tới …": a toast, so it shows above the invite sheet
+  const [inviteToast, setInviteToast] = useState<string | null>(null);
   const { competition, activeTab } = d;
 
   // "Xem sơ đồ" from the toast while already here: follow ?tab= in the URL
@@ -173,6 +183,28 @@ const CompetitionDetailPage: React.FC = () => {
       ),
   });
 
+  // No push for team changes: while the competition is before its start, the team page reloads itself every 15 s
+  // (only when visible) and when the tab comes back, e.g. a teammate left (→ "Đang lập đội") or the organizer decided
+  const refreshTeams = d.refreshTeams;
+  const watchTeam =
+    d.competition?.competitionType === "TEAM" &&
+    d.myTeam != null &&
+    (d.competition.status === "OpenRegistration" || d.competition.status === "RegistrationClosed");
+  useEffect(() => {
+    if (!watchTeam) return;
+    const refreshIfVisible = () => {
+      if (document.visibilityState !== "hidden") void refreshTeams();
+    };
+    const timer = setInterval(refreshIfVisible, TEAM_REFRESH_MS);
+    document.addEventListener("visibilitychange", refreshIfVisible);
+    window.addEventListener("focus", refreshIfVisible);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", refreshIfVisible);
+      window.removeEventListener("focus", refreshIfVisible);
+    };
+  }, [watchTeam, refreshTeams]);
+
   // The hook starts with loading=false; "settled" turns true once its first load has finished
   const [settled, setSettled] = useState(false);
   const wasLoading = useRef(false);
@@ -231,13 +263,17 @@ const CompetitionDetailPage: React.FC = () => {
   const isTeam = competition.competitionType === "TEAM";
   const isRegistrationOpen = competition.status === "OpenRegistration";
   const manageLink = `/organizer/competitions/${competition.competitionId}`;
-  const pendingJoinRequests = d.teamJoinRequests.filter((r) => r.status === "Pending");
+  // Only approved teams are public; a team being formed or waiting for approval is not shown to others
+  const activeTeams = d.teams.filter((t) => t.status === "Active");
+  const myTeamStatus = String(d.myTeam?.status ?? "");
+  const teamIsEditable = myTeamStatus === "Forming" || myTeamStatus === "Rejected";
+  const hasTeammate = (d.myTeam?.members?.length ?? 0) > 0;
   const pendingInvitations = d.myInvitations.filter((inv) => inv.status === "Pending");
 
   const tabs = [
     { id: "overview" as const, label: "Tổng quan" },
     ...(isTeam
-      ? [{ id: "teams" as const, label: `Đội thi (${d.teams.length})` }]
+      ? [{ id: "teams" as const, label: `Đội thi (${activeTeams.length})` }]
       : [{ id: "registration" as const, label: "Đăng ký" }]),
     { id: "judges" as const, label: `Giám khảo (${d.judges.length})` },
     { id: "bracket" as const, label: "Nhánh đấu" },
@@ -509,93 +545,97 @@ const CompetitionDetailPage: React.FC = () => {
             </p>
 
             {d.myTeam ? (
-              <div className={`${surface} space-y-(--s-5) p-(--s-6)`}>
+              <div data-testid="my-team" className={`${surface} space-y-(--s-5) p-(--s-6)`}>
                 <div className="flex flex-wrap items-center justify-between gap-(--s-2)">
                   <div>
                     <p className="text-(length:--text-caption) font-medium text-accent">{d.isCaptain ? "Bạn là đội trưởng" : "Bạn là thành viên"}</p>
                     <h2 className="text-(length:--text-title) font-semibold">{d.myTeam.teamName}</h2>
                   </div>
-                  <span className={`${badge} bg-canvas-secondary text-label-secondary`}>{d.myTeam.status === "Withdrawn" ? "Đã rút" : "Đang tham gia"}</span>
+                  <span data-testid="my-team-status" className={`${badge} ${TEAM_STATUS[myTeamStatus]?.tone ?? "bg-canvas-secondary text-label-secondary"}`}>
+                    {TEAM_STATUS[myTeamStatus]?.label ?? myTeamStatus}
+                  </span>
                 </div>
 
-                <ul className="grid grid-cols-1 gap-(--s-3) sm:grid-cols-2">
+                {myTeamStatus === "Rejected" && (
+                  <div role="status" data-testid="team-rejected-banner" className="flex items-start gap-(--s-2) rounded-ap-md bg-ap-danger/10 p-(--s-3) text-(length:--text-callout) text-label">
+                    <AlertCircle size={16} className="mt-0.5 shrink-0 text-ap-danger" aria-hidden="true" />
+                    Ban tổ chức đã từ chối đơn. Bạn có thể đổi đồng đội và gửi lại.
+                  </div>
+                )}
+                {myTeamStatus === "Pending" && (
+                  <p data-testid="team-pending-note" className="flex items-center gap-(--s-2) text-(length:--text-callout) text-label-secondary">
+                    <Clock size={16} className="shrink-0 text-ap-warning" aria-hidden="true" />
+                    Đã gửi đơn, đang chờ duyệt
+                  </p>
+                )}
+
+                <ul aria-label="Thành viên đội" className="grid grid-cols-1 gap-(--s-3) sm:grid-cols-2">
                   <li className="rounded-ap-md bg-canvas-secondary p-(--s-4)">
                     <p className="text-(length:--text-caption) text-label-secondary">Đội trưởng</p>
                     <p className="font-medium">
-                      {d.myTeam.captainName || `Người dùng #${d.myTeam.captainUserId}`}
+                      {d.myTeam.captainName || `Người dùng ${formatUserCode(d.myTeam.captainUserCode)}`.trim()}
                       {d.isCaptain && <span className="text-label-secondary"> (bạn)</span>}
                     </p>
+                    <UserCodeTag code={d.myTeam.captainUserCode} className="text-(length:--text-caption) text-label-secondary" />
                   </li>
                   <li className="flex items-center justify-between gap-(--s-2) rounded-ap-md bg-canvas-secondary p-(--s-4)">
                     <div>
-                      <p className="text-(length:--text-caption) text-label-secondary">Thành viên</p>
-                      {d.myTeam.members?.length ? (
+                      <p className="text-(length:--text-caption) text-label-secondary">Đồng đội</p>
+                      {hasTeammate ? (
                         <>
                           <p className="font-medium">{d.myTeam.members[0].fullName || d.myTeam.members[0].email}</p>
-                          <p className="text-(length:--text-caption) text-label-secondary">Gia nhập {formatDate(d.myTeam.members[0].joinedAt)}</p>
+                          <UserCodeTag code={d.myTeam.members[0].userCode} className="text-(length:--text-caption) text-label-secondary" />
                         </>
                       ) : (
                         <p className="text-label-secondary">Còn trống (1/2)</p>
                       )}
                     </div>
-                    {d.isCaptain && d.myTeam.members?.length ? (
+                    {/* Inviting or changing the teammate: only while the team is being formed (or was turned down) */}
+                    {d.isCaptain && teamIsEditable && (hasTeammate ? (
                       <button
                         type="button"
                         onClick={() => void d.handleKickMember(d.myTeam!.members[0].userId)}
                         disabled={d.actionLoading}
-                        aria-label="Mời thành viên ra khỏi đội"
+                        aria-label="Mời đồng đội ra khỏi đội"
                         className="flex h-11 w-11 cursor-pointer items-center justify-center rounded-full text-ap-danger hover:bg-ap-danger/10 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-ap-danger/30 disabled:opacity-60"
                       >
                         <UserX size={18} aria-hidden="true" />
                       </button>
                     ) : (
-                      d.isCaptain &&
                       isRegistrationOpen && (
                         <button type="button" onClick={() => d.setShowInviteModal(true)} className={secondaryBtn}>
                           <UserPlus size={16} aria-hidden="true" /> Mời
                         </button>
                       )
-                    )}
+                    ))}
                   </li>
                 </ul>
 
-                {d.isCaptain && (
-                  <div className="space-y-(--s-2) border-t border-separator pt-(--s-4)">
-                    <h3 className="font-semibold">Yêu cầu xin vào đội ({pendingJoinRequests.length})</h3>
-                    {pendingJoinRequests.length === 0 ? (
-                      <p className="text-(length:--text-callout) text-label-secondary">Chưa có yêu cầu nào.</p>
-                    ) : (
-                      <ul className="divide-y divide-separator">
-                        {pendingJoinRequests.map((req) => (
-                          <li key={req.requestId} className="flex flex-wrap items-center justify-between gap-(--s-2) py-(--s-2)">
-                            <div>
-                              <p className="font-medium">{req.userName}</p>
-                              <p className="text-(length:--text-caption) text-label-secondary">Gửi lúc {formatDateTime(req.createdAt)}</p>
-                            </div>
-                            <div className="flex gap-(--s-2)">
-                              <button
-                                type="button"
-                                onClick={() => void d.handleApproveJoinRequest(d.myTeam!.teamId, req.requestId)}
-                                disabled={d.actionLoading}
-                                className={primaryBtn}
-                              >
-                                Duyệt
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => void d.handleRejectJoinRequest(d.myTeam!.teamId, req.requestId)}
-                                disabled={d.actionLoading}
-                                className={secondaryBtn}
-                              >
-                                Từ chối
-                              </button>
-                            </div>
-                          </li>
-                        ))}
-                      </ul>
-                    )}
-                  </div>
-                )}
+                {teamIsEditable &&
+                  (d.isCaptain ? (
+                    <div className="space-y-(--s-2) border-t border-separator pt-(--s-4)">
+                      <button
+                        type="button"
+                        data-testid="submit-team-btn"
+                        onClick={() => void d.handleSubmitTeam()}
+                        disabled={d.actionLoading || !hasTeammate || !isRegistrationOpen}
+                        aria-describedby={!hasTeammate || !isRegistrationOpen ? "submit-team-note" : undefined}
+                        className={`${primaryBtn} w-full sm:w-auto`}
+                      >
+                        <Send size={16} aria-hidden="true" />
+                        {d.actionLoading ? "Đang gửi..." : "Gửi đơn đăng ký"}
+                      </button>
+                      {(!hasTeammate || !isRegistrationOpen) && (
+                        <p id="submit-team-note" className="text-(length:--text-caption) text-label-secondary">
+                          {!hasTeammate ? "Cần đủ 2 người để gửi đơn" : "Giải hiện không mở đăng ký."}
+                        </p>
+                      )}
+                    </div>
+                  ) : (
+                    <p className="border-t border-separator pt-(--s-4) text-(length:--text-callout) text-label-secondary">
+                      Đội trưởng sẽ gửi đơn đăng ký tới Ban tổ chức khi đội đủ 2 người.
+                    </p>
+                  ))}
 
                 {d.canModifyTeam && (
                   <div className="border-t border-separator pt-(--s-4)">
@@ -623,7 +663,7 @@ const CompetitionDetailPage: React.FC = () => {
                 <div className={`${surface} flex flex-col gap-(--s-4) p-(--s-6) sm:flex-row sm:items-center sm:justify-between`}>
                   <div>
                     <p className="text-(length:--text-headline) font-semibold">Bạn chưa có đội</p>
-                    <p className="text-(length:--text-callout) text-label-secondary">Tạo đội mới làm đội trưởng, hoặc xin vào một đội còn chỗ bên dưới.</p>
+                    <p className="text-(length:--text-callout) text-label-secondary">Tạo đội mới làm đội trưởng, hoặc nhận lời mời từ một đội trưởng.</p>
                   </div>
                   {isRegistrationOpen && (
                     <button type="button" onClick={() => d.setShowCreateTeamModal(true)} className={primaryBtn}>
@@ -662,41 +702,32 @@ const CompetitionDetailPage: React.FC = () => {
 
             <section aria-labelledby="teams-title" className="space-y-(--s-3)">
               <h2 id="teams-title" className={sectionLabel}>
-                Các đội tham gia ({d.teams.length})
+                Đội tham gia ({activeTeams.length})
               </h2>
-              {d.teams.length === 0 ? (
-                <p className={`${surface} p-(--s-6) text-center text-(length:--text-callout) text-label-secondary`}>Chưa có đội nào đăng ký.</p>
+              {activeTeams.length === 0 ? (
+                <p className={`${surface} p-(--s-6) text-center text-(length:--text-callout) text-label-secondary`}>Chưa có đội nào được duyệt.</p>
               ) : (
                 <ul className="grid grid-cols-1 gap-(--s-3) sm:grid-cols-2">
-                  {d.teams.map((team) => {
-                    const memberCount = 1 + (team.members?.length || 0);
-                    const isFull = memberCount >= 2;
+                  {activeTeams.map((team) => {
                     const mine = d.myTeam?.teamId === team.teamId;
                     return (
-                      <li key={team.teamId} className={`${surface} space-y-(--s-3) p-(--s-5) ${mine ? "ring-2 ring-accent" : ""}`}>
-                        <div className="flex items-start justify-between gap-(--s-2)">
-                          <p className="font-semibold">{team.teamName}</p>
-                          <span className={`${badge} ${isFull ? "bg-canvas-secondary text-label-secondary" : "bg-accent-soft text-accent"}`}>{memberCount}/2</span>
-                        </div>
+                      <li key={team.teamId} data-testid={`public-team-${team.teamId}`} className={`${surface} space-y-(--s-2) p-(--s-5) ${mine ? "ring-2 ring-accent" : ""}`}>
+                        <p className="font-semibold">{team.teamName}</p>
                         <p className="text-(length:--text-callout) text-label-secondary">
-                          Đội trưởng: <span className="text-label">{team.captainName || `Người dùng #${team.captainUserId}`}</span>
+                          Đội trưởng: <span className="text-label">{team.captainName || `Người dùng ${formatUserCode(team.captainUserCode)}`.trim()}</span>
                           {team.members?.length ? (
                             <>
                               <br />
-                              Thành viên: <span className="text-label">{team.members[0].fullName || team.members[0].email}</span>
+                              Đồng đội: <span className="text-label">{team.members[0].fullName || team.members[0].email}</span>
                             </>
                           ) : null}
                         </p>
-                        {!d.myTeam && !isFull && isRegistrationOpen && (
-                          <button type="button" onClick={() => void d.handleJoinRequest(team.teamId)} disabled={d.actionLoading} className={`${secondaryBtn} w-full`}>
-                            <UserPlus size={16} aria-hidden="true" /> Xin vào đội
-                          </button>
-                        )}
                       </li>
                     );
                   })}
                 </ul>
-              )}
+              )
+            }
             </section>
           </>
         )}
@@ -794,34 +825,26 @@ const CompetitionDetailPage: React.FC = () => {
       )}
 
       {d.showInviteModal && (
-        <Sheet title="Mời thành viên" busy={d.actionLoading} onClose={() => d.setShowInviteModal(false)}>
-          <form onSubmit={d.handleSendInvitation} className="space-y-(--s-4)">
-            <div className="space-y-(--s-2)">
-              <label htmlFor="invite-user" className="block text-(length:--text-callout) text-label-secondary">
-                Mã người dùng (UserId)
-              </label>
-              <input
-                id="invite-user"
-                type="number"
-                inputMode="numeric"
-                required
-                value={d.inviteUserId}
-                onChange={(e) => d.setInviteUserId(e.target.value)}
-                placeholder="Ví dụ: 2"
-                className={fieldClass}
+        <Sheet title="Mời thành viên" onClose={() => d.setShowInviteModal(false)}>
+          <div className="space-y-(--s-4)">
+            {d.myTeam && competitionId != null && (
+              <TeamInviteSearch
+                competitionId={competitionId}
+                teamId={d.myTeam.teamId}
+                onToast={setInviteToast}
+                onChanged={() => void d.refreshTeams()}
               />
-            </div>
-            <div className="flex justify-end gap-(--s-2)">
+            )}
+            <div className="flex justify-end">
               <button type="button" onClick={() => d.setShowInviteModal(false)} className={secondaryBtn}>
-                Đóng
-              </button>
-              <button type="submit" disabled={d.actionLoading || !d.inviteUserId.trim()} className={primaryBtn}>
-                {d.actionLoading ? "Đang gửi..." : "Gửi lời mời"}
+                Xong
               </button>
             </div>
-          </form>
+          </div>
         </Sheet>
       )}
+
+      {inviteToast && <AppToast message={inviteToast} onClose={() => setInviteToast(null)} />}
     </div>
   );
 };

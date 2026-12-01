@@ -3,9 +3,9 @@ import { CheckCircle2, Loader2, Trash2, UserPlus } from "lucide-react";
 import organizerApi from "../../../../api/organizerApi";
 import { CompetitionJudge } from "../../../../types";
 import { formatDateTime } from "../../../../utils/formatDate";
-import CandidatePicker from "../../shared/CandidatePicker";
+import CandidatePicker, { candidateBody, type CandidateTarget } from "../../shared/CandidatePicker";
+import { UserCodeTag } from "../../../../components/common/UserCode";
 import ConfirmSheet from "../../shared/ConfirmSheet";
-import DialogError from "../../shared/DialogError";
 import { errorMessage, secondaryBtn, surface } from "../../shared/organizerUi";
 
 interface Props {
@@ -23,12 +23,12 @@ const JudgesTab: React.FC<Props> = ({ competitionId, judges, onChanged }) => {
   const [toRemove, setToRemove] = useState<CompetitionJudge | null>(null);
   const [removeError, setRemoveError] = useState("");
 
-  const add = async (target: { userId: number; label: string } | { email: string; label: string }) => {
+  const add = async (target: CandidateTarget) => {
     setAdding(true);
     setAddError("");
     setNotice("");
     try {
-      await organizerApi.addJudge(competitionId, "userId" in target ? { userId: target.userId } : { email: target.email });
+      await organizerApi.addJudge(competitionId, candidateBody(target));
       setNotice(`Đã thêm giám khảo ${target.label}.`);
       setAddOpen(false);
       await onChanged();
@@ -84,8 +84,14 @@ const JudgesTab: React.FC<Props> = ({ competitionId, judges, onChanged }) => {
       {addOpen && (
         <div className={`${surface} p-(--s-5)`}>
           <div className="space-y-(--s-3)">
-            <CandidatePicker competitionId={competitionId} purpose="judge" busy={adding} submitLabel="Thêm giám khảo" onPick={(t) => void add(t)} />
-            <DialogError message={addError} />
+            <CandidatePicker
+              competitionId={competitionId}
+              purpose="judge"
+              busy={adding}
+              submitLabel="Thêm giám khảo"
+              error={addError}
+              onPick={(t) => void add(t)}
+            />
           </div>
         </div>
       )}
@@ -100,6 +106,8 @@ const JudgesTab: React.FC<Props> = ({ competitionId, judges, onChanged }) => {
                 <div className="min-w-0">
                   <p className="truncate font-medium">{j.fullName}</p>
                   <p className="truncate text-(length:--text-caption) text-label-secondary">
+                    <UserCodeTag code={j.userCode} />
+                    {j.userCode ? " · " : ""}
                     {j.email}
                     {j.assignedAt ? ` · thêm lúc ${formatDateTime(j.assignedAt)}` : ""}
                   </p>

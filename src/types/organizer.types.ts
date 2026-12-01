@@ -65,6 +65,8 @@ export interface OrganizerMatchFilter {
 /** GET /api/competitions/:id/candidates?purpose=participant|judge&keyword= */
 export interface CompetitionCandidate {
   userId: number;
+  /** Public 5-character user ID (e.g. "47th5"): the only ID shown to people. */
+  userCode?: string | null;
   fullName: string;
   email: string;
   avatarUrl?: string | null;
@@ -75,6 +77,8 @@ export type CandidatePurpose = "participant" | "judge";
 /** POST /api/competitions/:id/participants and /judges: by userId or by email. */
 export interface AddCompetitionMemberRequest {
   userId?: number;
+  /** Typed by the organizer: the public 5-character ID. */
+  userCode?: string;
   email?: string;
   note?: string;
 }
@@ -160,6 +164,8 @@ export type FinalizeDecisionRequest =
 /** A player of one side in the sessions board. */
 export interface MatchSessionPlayer {
   userId: number;
+  /** Public 5-character user ID (e.g. "47th5"): the only ID shown to people. */
+  userCode?: string | null;
   fullName: string;
   avatarUrl?: string | null;
   /** In the room now. */
@@ -198,6 +204,8 @@ export interface MatchSession {
   debateSessionStatus?: string | null;
   assignedJudgeUserId?: number | null;
   assignedJudgeName?: string | null;
+  /** The assigned judge's public ID ("47th5"). */
+  assignedJudgeUserCode?: string | null;
   decisionType?: string | null;
   pro?: MatchSessionSide | null;
   con?: MatchSessionSide | null;
@@ -219,4 +227,47 @@ export interface CompetitionSessionsBoard {
   /** UTC ISO: the server clock when the answer was built. */
   serverTime?: string | null;
   matches: MatchSession[];
+}
+
+// ── "Quản lý đội" of a TEAM competition (GET /api/organizer/competitions/{id}/teams) ──
+export type OrganizerTeamStatus = "Forming" | "Pending" | "Active" | "Rejected" | "Withdrawn" | "Removed";
+
+/** One player of a team, as the organizer sees it. */
+export interface OrganizerTeamPlayer {
+  userId: number;
+  /** Public 5-character user ID (e.g. "47th5"): the only ID shown. */
+  userCode?: string | null;
+  fullName: string;
+  email?: string | null;
+  avatarUrl?: string | null;
+  /** False: the account is locked ("Tài khoản bị khoá"). */
+  isActive?: boolean;
+  isCaptain?: boolean;
+}
+
+export interface OrganizerTeam {
+  teamId: number;
+  teamName: string;
+  status: OrganizerTeamStatus | string;
+  captain?: OrganizerTeamPlayer | null;
+  /** The teammate, or null while the captain has none. */
+  member?: OrganizerTeamPlayer | null;
+  /** Same players as a list (isCaptain marks the captain), when the Backend sends them this way. */
+  members?: OrganizerTeamPlayer[] | null;
+  /** Invited and not answered yet (no teammate). */
+  invitedUser?: { userId?: number; fullName: string; userCode?: string | null } | null;
+  createdAt?: string | null;
+}
+
+export interface OrganizerTeamsResponse {
+  /** Teams the competition takes (maxParticipants); null = no limit. */
+  capacity: number | null;
+  approvedCount: number;
+  /** Teams per status (Forming, Pending, Active, Rejected, Withdrawn, Removed). */
+  counts: Partial<Record<OrganizerTeamStatus, number>>;
+  /** May approve / reject pending teams (the competition's owner). */
+  canReview: boolean;
+  /** May remove a team from the competition. */
+  canRemove: boolean;
+  teams: OrganizerTeam[];
 }

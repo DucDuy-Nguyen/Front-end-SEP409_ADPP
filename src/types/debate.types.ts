@@ -9,6 +9,8 @@ export type AIDifficulty = "Easy" | "Medium" | "Hard";
 
 export interface DebateTeamMember {
   speakerName: string;
+  /** Public 5-character user ID (e.g. "47th5"): the only ID shown to people. */
+  userCode?: string | null;
   isCurrentUser?: boolean;
   roleTag?: string;
   hasSpokenInCurrentRound?: boolean;
@@ -201,6 +203,8 @@ export interface PublicDebateRoomDto {
   status: string;
   hostUserId: number;
   hostName: string;
+  /** The host's public ID ("47th5"). */
+  hostUserCode?: string | null;
   createdAt: string;
 }
 
@@ -240,6 +244,8 @@ export interface SubmitAiArgumentResponse {
 export interface ParticipantDto {
   participantId: number;
   userId?: number;
+  /** Public 5-character user ID (e.g. "47th5"): the only ID shown to people. */
+  userCode?: string | null;
   speakerName: string;
   isAI: boolean;
   side: SystemDebateSide | number;
@@ -364,7 +370,8 @@ export interface DebateHistoryItemDto {
 
 // ── Debate Challenge DTOs ──────────────────────────────────
 export interface CreateChallengeRequest {
-  challengedUserId: number;
+  /** The challenged learner's public ID ("47th5"), never the numeric userId. */
+  challengedUserCode: string;
   topicId?: number;
   topic: string;
   /** Category code (see constants/topicCategories), required by the backend when there is no topicId */
@@ -376,6 +383,8 @@ export interface CreateChallengeRequest {
 
 export interface ChallengeUserSummaryDto {
   userId: number;
+  /** Public 5-character user ID (e.g. "47th5"): the only ID shown to people. */
+  userCode?: string | null;
   fullName: string;
   email: string;
 }

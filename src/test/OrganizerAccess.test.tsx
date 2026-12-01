@@ -105,7 +105,8 @@ describe("organizer access", () => {
     expect(screen.getByRole("link", { name: "Quản lý giải đấu" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Chấm điểm" })).toBeInTheDocument();
     expect(screen.queryByText("Quản lý chủ đề")).not.toBeInTheDocument();
-    expect(screen.queryByText("Kho tri thức & Dẫn chứng")).not.toBeInTheDocument();
+    // The organizer has its own knowledge base (RAG sources for its competitions), not the admin one
+    expect(screen.getByRole("link", { name: "Kho tri thức & Dẫn chứng" })).toHaveAttribute("href", "/organizer/knowledge-base");
     expect(getMine).not.toHaveBeenCalled();
   });
 

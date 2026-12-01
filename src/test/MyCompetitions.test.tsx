@@ -83,6 +83,31 @@ describe("Debater competitions: my competitions tab", () => {
     expect(api.getCompetitionById).not.toHaveBeenCalled();
   });
 
+  it("a cancelled competition is not listed to learners; the others are", async () => {
+    const listed = (id: number, title: string, status: string) => ({
+      competitionId: id,
+      title,
+      competitionType: "INDIVIDUAL",
+      status,
+      registrationStart: "",
+      registrationEnd: "",
+      startDate: "",
+      isPublic: true,
+    });
+    api.getCompetitions.mockResolvedValue(
+      ok([listed(1, "Giải đang mở", "OpenRegistration"), listed(2, "Giải bị hủy", "Cancelled"), listed(3, "Giải đã xong", "Completed")])
+    );
+    api.getMyCompetitions.mockResolvedValue(ok([]));
+    render(
+      <MemoryRouter>
+        <Competitions />
+      </MemoryRouter>
+    );
+    expect(await screen.findByText("Giải đang mở")).toBeInTheDocument();
+    expect(screen.getByText("Giải đã xong")).toBeInTheDocument();
+    expect(screen.queryByText("Giải bị hủy")).not.toBeInTheDocument();
+  });
+
   it("badge counts active competitions; active card shows team, captain, current match and enter-room link", async () => {
     api.getMyCompetitions.mockResolvedValue(ok([comp()]));
     await openTab();

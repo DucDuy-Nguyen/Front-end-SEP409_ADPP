@@ -11,6 +11,7 @@ import {
 } from "lucide-react";
 import { useAuth } from "../../../hooks/useAuth";
 import competitionApi from "../../../api/competitionApi";
+import { visibleToLearners } from "../../../utils/competitionVisibility";
 import { CompetitionListItem, MyCompetition, MyMatch } from "../../../types";
 import CompetitionStatusBadge from "../../../components/competition/CompetitionStatusBadge";
 import CompetitionTypeBadge from "../../../components/competition/CompetitionTypeBadge";
@@ -83,7 +84,8 @@ const Competitions: React.FC = () => {
         status: statusFilter !== "all" ? statusFilter : undefined,
       });
       if (res.success && res.data) {
-        setCompetitions(res.data);
+        // A cancelled competition is not offered to learners (the Backend still lists it)
+        setCompetitions(visibleToLearners(res.data));
 
       } else {
         setCompetitions([]);

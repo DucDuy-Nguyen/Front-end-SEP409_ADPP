@@ -2,17 +2,21 @@ import React, { useCallback, useEffect, useState } from "react";
 import { AlertCircle, CheckCircle2, Loader2, UserPlus, X } from "lucide-react";
 import competitionApi from "../../../../api/competitionApi";
 import organizerApi from "../../../../api/organizerApi";
-import { CompetitionDetail, CompetitionRegistration, CompetitionTeam } from "../../../../types";
+import { CompetitionDetail, CompetitionRegistration } from "../../../../types";
 import { formatDateTime } from "../../../../utils/formatDate";
-import CandidatePicker from "../../shared/CandidatePicker";
+import TeamsTab from "./TeamsTab";
+import CandidatePicker, { candidateBody, type CandidateTarget } from "../../shared/CandidatePicker";
+import { UserCodeTag } from "../../../../components/common/UserCode";
 import DialogError from "../../shared/DialogError";
-import { badge, dangerBtn, errorMessage, fieldClass, primaryBtn, secondaryBtn, statusLabel, surface } from "../../shared/organizerUi";
+import { dangerBtn, errorMessage, fieldClass, primaryBtn, secondaryBtn, statusLabel, surface } from "../../shared/organizerUi";
 
 const FILTERS = ["Pending", "Approved", "Rejected", "Cancelled"] as const;
 type Filter = (typeof FILTERS)[number];
 
 interface Props {
   competition: CompetitionDetail;
+  /** TEAM: a team was approved or turned down (the page refreshes its "chờ duyệt" count). */
+  onPendingChanged?: () => void;
 }
 
 /** Ask for a reason, for reject and remove. */
@@ -21,12 +25,11 @@ interface ReasonDialog {
   registration: CompetitionRegistration;
 }
 
-const RegistrationsTab: React.FC<Props> = ({ competition }) => {
+const RegistrationsTab: React.FC<Props> = ({ competition, onPendingChanged }) => {
   const id = competition.competitionId;
   const isTeam = competition.competitionType === "TEAM";
   const [filter, setFilter] = useState<Filter>("Pending");
   const [rows, setRows] = useState<CompetitionRegistration[]>([]);
-  const [teams, setTeams] = useState<CompetitionTeam[]>([]);
   const [hasBracket, setHasBracket] = useState(false);
   const [loading, setLoading] = useState(true);
   const [busyId, setBusyId] = useState<number | null>(null);
@@ -46,16 +49,16 @@ const RegistrationsTab: React.FC<Props> = ({ competition }) => {
   const [adding, setAdding] = useState(false);
 
   const load = useCallback(async () => {
+    // A TEAM competition: TeamsTab loads the teams itself
+    if (isTeam) {
+      setLoading(false);
+      return;
+    }
     setLoading(true);
     setError("");
     try {
-      if (isTeam) {
-        const res = await competitionApi.getTeams(id);
-        setTeams(res?.success && Array.isArray(res.data) ? res.data : []);
-      } else {
-        const res = await competitionApi.getRegistrations(id, filter);
-        setRows(res?.success && Array.isArray(res.data) ? res.data : []);
-      }
+      const res = await competitionApi.getRegistrations(id, filter);
+      setRows(res?.success && Array.isArray(res.data) ? res.data : []);
     } catch (err) {
       setError(errorMessage(err, "Không tải được danh sách."));
     } finally {
@@ -113,12 +116,12 @@ const RegistrationsTab: React.FC<Props> = ({ competition }) => {
     }
   };
 
-  const addParticipant = async (target: { userId: number; label: string } | { email: string; label: string }) => {
+  const addParticipant = async (target: CandidateTarget) => {
     setAdding(true);
     setAddError("");
     setNotice("");
     try {
-      const body = "userId" in target ? { userId: target.userId } : { email: target.email };
+      const body = candidateBody(target);
       await organizerApi.addParticipant(id, { ...body, note: note.trim() || undefined });
       setNotice(`Đã thêm ${target.label}.`);
       setNote("");
@@ -148,29 +151,8 @@ const RegistrationsTab: React.FC<Props> = ({ competition }) => {
     </>
   );
 
-  if (isTeam) {
-    return (
-      <div className="space-y-(--s-4)">
-        {alerts}
-        <div className={`${surface} overflow-hidden`}>
-          {loading ? (
-            <p className="p-(--s-6) text-center text-label-secondary">Đang tải đội thi...</p>
-          ) : teams.length === 0 ? (
-            <p className="p-(--s-6) text-center text-label-secondary">Chưa có đội nào.</p>
-          ) : (
-            <ul className="divide-y divide-separator">
-              {teams.map((t) => (
-                <li key={t.teamId} className="flex items-center justify-between gap-(--s-3) px-(--s-5) py-(--s-3)">
-                  <span className="font-medium">{t.teamName}</span>
-                  <span className={`${badge} bg-canvas-secondary text-label-secondary`}>{t.status === "Withdrawn" ? "Đã rút" : "Đang tham gia"}</span>
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
-      </div>
-    );
-  }
+  // A TEAM competition is managed in "Quản lý đội" (this tab is hidden for it; an old link still lands somewhere useful)
+  if (isTeam) return <TeamsTab competitionId={id} isOwner onChanged={onPendingChanged} />;
 
   return (
     <div className="space-y-(--s-4)">
@@ -216,8 +198,14 @@ const RegistrationsTab: React.FC<Props> = ({ competition }) => {
             </label>
             <input id="participant-note" value={note} onChange={(e) => setNote(e.target.value)} className={fieldClass} maxLength={300} />
           </div>
-          <CandidatePicker competitionId={id} purpose="participant" busy={adding} submitLabel="Thêm" onPick={(t) => void addParticipant(t)} />
-          <DialogError message={addError} />
+          <CandidatePicker
+            competitionId={id}
+            purpose="participant"
+            busy={adding}
+            submitLabel="Thêm"
+            error={addError}
+            onPick={(t) => void addParticipant(t)}
+          />
         </div>
       )}
 
@@ -236,6 +224,8 @@ const RegistrationsTab: React.FC<Props> = ({ competition }) => {
                   <div className="min-w-0">
                     <p className="truncate font-medium">{r.userName}</p>
                     <p className="truncate text-(length:--text-caption) text-label-secondary">
+                      <UserCodeTag code={r.userCode} />
+                      {r.userCode ? " · " : ""}
                       {r.userEmail} · {formatDateTime(r.registeredAt)}
                       {r.note ? ` · ${r.note}` : ""}
                     </p>

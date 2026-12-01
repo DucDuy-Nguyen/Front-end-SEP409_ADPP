@@ -6,6 +6,8 @@ export interface AdminDashboardStats {
 
 export interface AdminUserItem {
   userId: number;
+  /** Public 5-character user ID (e.g. "47th5"): the only ID shown to people. */
+  userCode?: string | null;
   fullName: string;
   email: string;
   phoneNumber?: string | null;

@@ -1,4 +1,5 @@
 import React from "react";
+import { UserCodeTag } from "../../../components/common/UserCode";
 import { Check, Trophy } from "lucide-react";
 import type { MatchSession, MatchSessionPlayer, MatchSessionSide } from "../../../types";
 import { Avatar } from "../../../components/competition/bracket/BracketMatchCard";
@@ -11,6 +12,7 @@ const PlayerRow: React.FC<{ player: MatchSessionPlayer }> = ({ player }) => (
     <Avatar name={player.fullName} url={player.avatarUrl} size={32} />
     <div className="min-w-0 flex-1">
       <p className="truncate text-(length:--text-callout) font-medium">{player.fullName}</p>
+      <UserCodeTag code={player.userCode} copyable className="text-(length:--text-caption) text-label-secondary" />
       <div className="mt-0.5 flex flex-wrap items-center gap-x-(--s-3) gap-y-0.5 text-(length:--text-caption) text-label-secondary">
         <span className="inline-flex items-center gap-1" aria-label={`${player.fullName}: ${player.online ? "trong phòng" : "chưa vào phòng"}`}>
           <span

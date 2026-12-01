@@ -48,6 +48,14 @@ vi.mock("@microsoft/signalr", () => {
     };
 });
 
+// The pre-match briefing gates the room (an AI session starts only once it is read): room tests treat it as read.
+// MatchBriefing.test.tsx unmocks it to test the briefing itself.
+vi.mock("../utils/matchBriefing", () => ({
+    MATCH_BRIEFING_PREFIX: "adpp_match_briefing_",
+    hasSeenMatchBriefing: () => true,
+    markMatchBriefingSeen: () => {},
+}));
+
 // Room tests mock aiApi.generateOpponentTurn (POST .../turns); the streamed path has its own tests
 vi.stubEnv("VITE_AI_TURN_STREAM", "false");
 

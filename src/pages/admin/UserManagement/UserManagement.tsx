@@ -1,4 +1,6 @@
 import React, { useEffect, useState, useCallback } from "react";
+import { UserCodeTag } from "../../../components/common/UserCode";
+import { formatUserCode } from "../../../utils/userCode";
 import {
   Search,
   Filter,
@@ -364,7 +366,7 @@ const UserManagement: React.FC = () => {
             <table className="w-full text-left text-xs">
               <thead className="bg-slate-50 dark:bg-[#090E19] text-slate-500 dark:text-slate-400 uppercase text-[10px] font-bold tracking-wider">
                 <tr>
-                  <th className="px-5 py-3.5">Mã ID</th>
+                  <th className="px-5 py-3.5">ID</th>
                   <th className="px-5 py-3.5">Họ và tên</th>
                   <th className="px-5 py-3.5">Email</th>
                   <th className="px-5 py-3.5">Vai trò</th>
@@ -386,7 +388,9 @@ const UserManagement: React.FC = () => {
                       key={u.userId}
                       className="hover:bg-slate-50/60 dark:hover:bg-[#162032]/40 transition-colors"
                     >
-                      <td className="px-5 py-3.5 font-mono text-slate-400">#{u.userId}</td>
+                      <td className="px-5 py-3.5 font-mono tracking-wide text-slate-500" data-testid="admin-user-code">
+                        {formatUserCode(u.userCode) || "—"}
+                      </td>
                       <td className="px-5 py-3.5">
                         <div className="flex items-center gap-2.5">
                           <div className="w-7 h-7 rounded-full bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-xs font-bold text-slate-700 dark:text-slate-300">
@@ -584,7 +588,9 @@ const UserManagement: React.FC = () => {
                 <h4 className="text-lg font-black text-slate-900 dark:text-slate-100">
                   {detailModalUser.fullName}
                 </h4>
-                <p className="text-xs text-slate-500 font-mono">Mã người dùng: #{detailModalUser.userId}</p>
+                <p className="text-xs text-slate-500">
+                  {detailModalUser.userCode ? <UserCodeTag code={detailModalUser.userCode} /> : "ID: —"}
+                </p>
                 <div className="mt-1 flex items-center gap-2">
                   {detailModalUser.isActive ? (
                     <span className="inline-flex items-center gap-1 text-[10.5px] font-bold text-blue-600 bg-blue-50 dark:bg-blue-950/60 px-2 py-0.5 rounded-md">

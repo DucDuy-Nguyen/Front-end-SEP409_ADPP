@@ -41,7 +41,6 @@ const CompetitionFormModal: React.FC<Props> = ({
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [competitionType, setCompetitionType] = useState<CompetitionType>("INDIVIDUAL");
-  const [formatId, setFormatId] = useState<number | "">("");
   const [maxParticipants, setMaxParticipants] = useState<number | "">("");
   const [registrationStart, setRegistrationStart] = useState("");
   const [registrationEnd, setRegistrationEnd] = useState("");
@@ -84,7 +83,6 @@ const CompetitionFormModal: React.FC<Props> = ({
       setTitle(competitionToEdit.title || "");
       setDescription(competitionToEdit.description || "");
       setCompetitionType(competitionToEdit.competitionType || "INDIVIDUAL");
-      setFormatId(competitionToEdit.formatId ?? "");
       setMaxParticipants(competitionToEdit.maxParticipants ?? "");
       setRegistrationStart(toDateInputString(competitionToEdit.registrationStart));
       setRegistrationEnd(toDateInputString(competitionToEdit.registrationEnd));
@@ -102,7 +100,6 @@ const CompetitionFormModal: React.FC<Props> = ({
       setTitle("");
       setDescription("");
       setCompetitionType("INDIVIDUAL");
-      setFormatId(2);
       setMaxParticipants(16);
       setRegistrationStart(toDateInputString(now));
       setRegistrationEnd(toDateInputString(inOneWeek));
@@ -178,9 +175,6 @@ const CompetitionFormModal: React.FC<Props> = ({
         if ((description.trim() || undefined) !== (competitionToEdit.description || undefined)) {
           patchData.description = description.trim();
         }
-        if ((formatId ? Number(formatId) : null) !== (competitionToEdit.formatId ?? null)) {
-          patchData.formatId = formatId ? Number(formatId) : null;
-        }
         if ((maxParticipants ? Number(maxParticipants) : null) !== (competitionToEdit.maxParticipants ?? null)) {
           patchData.maxParticipants = maxParticipants ? Number(maxParticipants) : null;
         }
@@ -228,7 +222,6 @@ const CompetitionFormModal: React.FC<Props> = ({
           title: title.trim(),
           description: description.trim() || undefined,
           competitionType,
-          formatId: formatId ? Number(formatId) : undefined,
           maxParticipants: maxParticipants ? Number(maxParticipants) : undefined,
           registrationStart: new Date(registrationStart).toISOString(),
           registrationEnd: new Date(registrationEnd).toISOString(),
@@ -383,15 +376,7 @@ const CompetitionFormModal: React.FC<Props> = ({
               disabled={isEditing}
               className="w-full px-3 py-2 border border-slate-200 rounded-xl bg-white focus:ring-2 focus:ring-[#0B5ED7] focus:outline-hidden disabled:bg-slate-100 disabled:text-slate-500"
               value={competitionType}
-              onChange={(e) => {
-                const nextType = e.target.value as CompetitionType;
-                setCompetitionType(nextType);
-                if (nextType === "INDIVIDUAL") {
-                  setFormatId(2);
-                } else if (nextType === "TEAM") {
-                  setFormatId(4);
-                }
-              }}
+              onChange={(e) => setCompetitionType(e.target.value as CompetitionType)}
             >
               <option value="INDIVIDUAL">Cá nhân (INDIVIDUAL - 1v1)</option>
               <option value="TEAM">Đồng đội (TEAM - 2v2)</option>
@@ -401,23 +386,20 @@ const CompetitionFormModal: React.FC<Props> = ({
             )}
           </div>
 
-          <div>
-            <label className="block font-bold text-slate-700 mb-1">Thể thức tranh biện</label>
-            <select
-              className="w-full px-3 py-2 border border-slate-200 rounded-xl bg-white focus:ring-2 focus:ring-[#0B5ED7] focus:outline-hidden"
-              value={formatId}
-              onChange={(e) => setFormatId(e.target.value ? Number(e.target.value) : "")}
+          {/* The format follows the type: the Backend picks it (TEAM → "2 vs 2", INDIVIDUAL → "1 vs 1"), nothing is sent */}
+          <div className="flex flex-col justify-end">
+            <p
+              data-testid="competition-format-readonly"
+              aria-live="polite"
+              className="flex min-h-10 items-center rounded-ap-md bg-canvas-secondary px-(--s-3) text-(length:--text-callout) text-label"
             >
-              {competitionType === "INDIVIDUAL" ? (
-                <option value="2">1 vs 1 Đối kháng (FormatId: 2)</option>
-              ) : (
-                <option value="4">Team Debate 2v2 (FormatId: 4)</option>
-              )}
-            </select>
-            <p className="text-[10px] text-slate-400 mt-0.5">
-              {competitionType === "INDIVIDUAL"
-                ? "Giải đấu đối kháng trực tiếp 1v1 giữa hai thí sinh."
-                : "Giải đấu đối kháng 2v2 (Captain và 1 thành viên mỗi đội)."}
+              <span className="text-label-secondary">Hình thức:</span>
+              <span className="ml-1.5 font-semibold tabular-nums">{competitionType === "TEAM" ? "2 vs 2" : "1 vs 1"}</span>
+            </p>
+            <p className="mt-0.5 text-[10px] text-slate-400">
+              {competitionType === "TEAM"
+                ? "Hai đội đối kháng, mỗi đội 2 người. Đổi theo loại giải."
+                : "Hai thí sinh đối kháng trực tiếp. Đổi theo loại giải."}
             </p>
           </div>
         </div>

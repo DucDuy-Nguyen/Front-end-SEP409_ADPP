@@ -4,9 +4,11 @@ import ScoreBreakdown from "../../../components/debate/ScoreBreakdown";
 import EvidenceCheckPanel from "../../../components/debate/EvidenceCheckPanel";
 import DeliveryEvaluationPanel from "../../../components/debate/grading/DeliveryEvaluationPanel";
 import GradingOverlay from "../../../components/debate/GradingOverlay";
+import { AiDifficultyBadge } from "../../../components/debate/AiDifficulty";
 import { CheckCircle2, AlertCircle, RotateCcw, ArrowRight, FileText, Lightbulb, Layers } from "lucide-react";
 import CompetitionMatchEnded from "../../../components/competition/common/CompetitionMatchEnded";
-import { getCompetitionMatchEnded, type CompetitionMatchEndedInfo } from "../../../utils/debateErrors";
+import { getCompetitionMatchEnded, getNotParticipantMessage, type CompetitionMatchEndedInfo } from "../../../utils/debateErrors";
+import AccessDeniedScreen from "../../../components/debate/AccessDeniedScreen";
 import type { CompetitionMatchContext } from "../../../types";
 import { debateApi } from "../../../api";
 import { useAuth } from "../../../hooks/useAuth";
@@ -24,6 +26,8 @@ const LOAD_ERROR = "Không tải được kết quả tranh biện.";
 
 type DebateResultViewData = DebateResultData & {
   deliverySummary?: SessionDeliverySummary | null;
+  /** The session's `difficulty` for an AI practice; null for a debate between learners. */
+  difficulty?: string | null;
 };
 
 /**
@@ -38,6 +42,10 @@ async function loadOfficialResult(sessionId: number, userId: number | string | n
       ? Promise.resolve(debateApi.getTranscript(sessionId)).catch(() => null)
       : Promise.resolve(null),
   ]);
+  // 403 NOT_PARTICIPANT answered as success: false: kept whole, so the page shows "Không có quyền truy cập"
+  for (const res of [sessionRes, evaluationRes, transcriptRes]) {
+    if (getNotParticipantMessage(res)) throw res;
+  }
   if (!sessionRes?.success || !sessionRes.data) throw new Error(sessionRes?.message || "không tải được phiên tranh biện");
   if (!evaluationRes?.success || !evaluationRes.data) throw new Error(evaluationRes?.message || "chưa có kết quả chấm");
 
@@ -62,6 +70,7 @@ async function loadOfficialResult(sessionId: number, userId: number | string | n
   return {
     ...result,
     deliverySummary: buildSessionDeliverySummary(transcriptRes?.data?.arguments, userId),
+    difficulty: isMatch ? null : session.difficulty ?? null,
   };
 }
 
@@ -130,7 +139,7 @@ const MatchOutcomeBanner: React.FC<{ outcome: MatchOutcome }> = ({ outcome }) =>
 async function loadCompetitionMatch(sessionId: number): Promise<CompetitionMatchContext | null> {
   if (typeof debateApi.getCompetitionMatch !== "function") return null;
   const res = await debateApi.getCompetitionMatch(sessionId);
-  if (!res?.success) throw new Error(res?.message || "không kiểm tra được loại phiên");
+  if (!res?.success) throw getNotParticipantMessage(res) ? res : new Error(res?.message || "không kiểm tra được loại phiên");
   return res.data ?? null;
 }
 
@@ -149,6 +158,8 @@ const DebateResult: React.FC = () => {
   const [loadError, setLoadError] = useState<string | null>(null);
   // A competition match: its debaters only get the way to the official result (or "waiting"), never the AI scores
   const [competitionEnded, setCompetitionEnded] = useState<CompetitionMatchEndedInfo | null>(null);
+  // 403 NOT_PARTICIPANT (MSG11): the Backend's message; no report, no "Thử lại"
+  const [accessDenied, setAccessDenied] = useState<string | null>(null);
 
   // Number of the latest load; 0 once the page is gone. An answer of an older load (or after leaving) is ignored.
   const latestLoadRef = useRef(0);
@@ -179,6 +190,13 @@ const DebateResult: React.FC = () => {
       setLoadError(null);
     } catch (err) {
       if (load !== latestLoadRef.current) return;
+      const denied = getNotParticipantMessage(err);
+      if (denied) {
+        setAccessDenied(denied);
+        setLoadError(null);
+        setIsLoading(false);
+        return;
+      }
       // A player of a finished competition match: GET /debate/{id} answers 409 with where the result is
       const ended = getCompetitionMatchEnded(err);
       if (ended) {
@@ -205,6 +223,7 @@ const DebateResult: React.FC = () => {
 
   const result = stateResult ?? loadedResult;
 
+  if (accessDenied) return <AccessDeniedScreen message={accessDenied} />;
   if (competitionEnded) return <CompetitionMatchEnded info={competitionEnded} />;
 
   if (!result && isLoading) {
@@ -343,6 +362,7 @@ const DebateResult: React.FC = () => {
                   &ldquo;{result.topicTitle}&rdquo;
                 </span>
               </p>
+              <AiDifficultyBadge difficulty={result.difficulty} />
               <p className="text-xs text-slate-500 dark:text-[#94A3B8]">
                 Điểm tổng được AI Evaluator đánh giá toàn diện, không phải trung bình cộng các tiêu chí
                 {scoredCriteriaCount > 0 && ` • Rubric ${scoredCriteriaCount} tiêu chí`}.

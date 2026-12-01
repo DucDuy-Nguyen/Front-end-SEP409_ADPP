@@ -18,7 +18,7 @@ const CompetitionChampionBanner: React.FC<Props> = ({
 }) => {
   if (!championName && !championUserId && !championTeamId) return null;
 
-  const displayName = championName || (competitionType === "TEAM" ? `Đội Quán Quân #${championTeamId}` : `Thí Sinh Quán Quân #${championUserId}`);
+  const displayName = championName || (competitionType === "TEAM" ? "Đội Quán Quân" : "Thí Sinh Quán Quân");
 
   return (
     <div className="relative overflow-hidden rounded-3xl bg-gradient-to-r from-amber-500 via-yellow-400 to-amber-600 p-6 sm:p-8 text-white shadow-xl shadow-amber-500/20 animate-fade-in border border-yellow-300">

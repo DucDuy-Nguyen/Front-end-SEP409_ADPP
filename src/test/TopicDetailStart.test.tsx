@@ -68,7 +68,7 @@ describe("TopicDetail: starting a debate", () => {
     renderPage();
 
     fireEvent.click(screen.getByLabelText(/Phản đối/));
-    fireEvent.click(screen.getByLabelText("Khó"));
+    fireEvent.click(screen.getByLabelText(/^Độ khó Khó,/));
     start();
 
     await waitFor(() => expect(mockCreateSession).toHaveBeenCalled());
@@ -177,6 +177,38 @@ describe("TopicDetail: starting a debate", () => {
 
     expect(await screen.findByTestId("topic-start-error")).toHaveTextContent("Máy chủ lỗi");
     expect(screen.queryByTestId("room-url")).not.toBeInTheDocument();
+  });
+
+  it("INSUFFICIENT_DEBATE_PASSES: the out-of-passes dialog, no room, the setup kept; 'Để sau' closes it", async () => {
+    mockCreateSession.mockRejectedValue({
+      success: false,
+      status: 400,
+      code: "INSUFFICIENT_DEBATE_PASSES",
+      message: "any text",
+      data: { requiredPasses: 1, currentPasses: 0, missingPasses: 1 },
+    });
+    renderPage();
+    fireEvent.click(screen.getByLabelText(/Phản đối/));
+
+    start();
+
+    const dialog = await screen.findByRole("alertdialog", { name: "Bạn đã hết lượt AI Debate" });
+    expect(dialog).toHaveTextContent("Mỗi phiên tranh biện với AI dùng 1 lượt. Bạn đang có 0 lượt.");
+    expect(screen.getByTestId("out-of-passes-buy")).toHaveFocus();
+    expect(screen.queryByTestId("topic-start-error")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("room-url")).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Để sau" }));
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+    expect(screen.getByLabelText(/Phản đối/)).toBeChecked();
+  });
+
+  it("'Mua thêm lượt' opens the Debater packages page", async () => {
+    mockCreateSession.mockRejectedValue({ code: "INSUFFICIENT_DEBATE_PASSES", data: { currentPasses: 0 } });
+    renderPage();
+    start();
+    fireEvent.click(await screen.findByRole("button", { name: "Mua thêm lượt" }));
+    await waitFor(() => expect(screen.getByTestId("room-url")).toHaveTextContent("/debater/payments?tab=debater"));
   });
 
   it("offers to continue an unfinished debate only when there is one, and only when the user asks", async () => {

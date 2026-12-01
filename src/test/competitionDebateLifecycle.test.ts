@@ -34,7 +34,6 @@ describe("Competition & Debate Lifecycle API Suite (16 Steps, 5 Phases)", () => 
         title: "Giải Tranh Biện Sinh Viên 2026",
         description: "Cuộc thi tranh biện thường niên dành cho sinh viên.",
         competitionType: "INDIVIDUAL",
-        formatId: 1,
         maxParticipants: 16,
         registrationStart: "2026-11-01T00:00:00Z",
         registrationEnd: "2026-11-10T23:59:59Z",
@@ -250,10 +249,10 @@ describe("Competition & Debate Lifecycle API Suite (16 Steps, 5 Phases)", () => 
         vi.mocked(axiosClient.post).mockResolvedValueOnce(acceptResponse as never);
 
         // Captain sends invitation
-        const inviteRes = await competitionApi.sendTeamInvitation(101, 301, { userId: 15 });
+        const inviteRes = await competitionApi.sendTeamInvitation(101, 301, { userCode: "47th5" });
         expect(axiosClient.post).toHaveBeenCalledWith(
           "/competitions/101/teams/301/invitations",
-          { userId: 15 }
+          { userCode: "47th5" }
         );
         expect(inviteRes.data!.requestId).toBe(401);
 
@@ -265,7 +264,7 @@ describe("Competition & Debate Lifecycle API Suite (16 Steps, 5 Phases)", () => 
         expect(acceptRes.success).toBe(true);
       });
 
-      it("Đường thay thế: Thành viên gửi join-request và captain phê duyệt", async () => {
+      it("Đội trưởng gửi đơn đăng ký đội, ban tổ chức duyệt (không còn join-request)", async () => {
         const joinRes = {
           success: true,
           message: "Đã gửi yêu cầu",
@@ -278,18 +277,15 @@ describe("Competition & Debate Lifecycle API Suite (16 Steps, 5 Phases)", () => 
           data: {},
         };
 
+        // No join requests any more: the captain sends the team, the organizer approves it
         vi.mocked(axiosClient.post).mockResolvedValueOnce(joinRes as never);
-        vi.mocked(axiosClient.post).mockResolvedValueOnce(approveJoinRes as never);
+        vi.mocked(axiosClient.put).mockResolvedValueOnce(approveJoinRes as never);
 
-        await competitionApi.createJoinRequest(101, 301);
-        expect(axiosClient.post).toHaveBeenCalledWith(
-          "/competitions/101/teams/301/join-requests"
-        );
+        await competitionApi.submitTeam(101, 301);
+        expect(axiosClient.post).toHaveBeenCalledWith("/competitions/101/teams/301/submit");
 
-        await competitionApi.approveJoinRequest(101, 301, 402);
-        expect(axiosClient.post).toHaveBeenCalledWith(
-          "/competitions/101/teams/301/join-requests/402/approve"
-        );
+        await competitionApi.approveTeam(101, 301);
+        expect(axiosClient.put).toHaveBeenCalledWith("/competitions/101/teams/301/approve");
       });
     });
   });

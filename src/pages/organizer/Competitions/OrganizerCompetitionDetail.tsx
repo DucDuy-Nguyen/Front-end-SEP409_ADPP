@@ -7,6 +7,7 @@ import { useAuth } from "../../../hooks/useAuth";
 import { CompetitionDetail, CompetitionJudge, OrganizerRole } from "../../../types";
 import { badge, errorMessage, roleLabel, statusLabel, surface, typeLabel } from "../shared/organizerUi";
 import OverviewTab from "./tabs/OverviewTab";
+import TeamsTab from "./tabs/TeamsTab";
 import RegistrationsTab from "./tabs/RegistrationsTab";
 import JudgesTab from "./tabs/JudgesTab";
 import BracketTab from "./tabs/BracketTab";
@@ -29,6 +30,17 @@ const OrganizerCompetitionDetail: React.FC = () => {
   const [judges, setJudges] = useState<CompetitionJudge[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  // "Chờ duyệt" of the dashboard (pendingRegistrations): the badge of the registrations tab
+  const [pendingCount, setPendingCount] = useState(0);
+  const refreshPendingCount = useCallback(() => {
+    organizerApi
+      .getMyCompetitions()
+      .then((res) => {
+        const mine = res?.success && Array.isArray(res.data) ? res.data.find((c) => String(c.competitionId) === id) : undefined;
+        setPendingCount(mine?.pendingRegistrations ?? 0);
+      })
+      .catch(() => {});
+  }, [id]);
   const tab: TabId = isCompetitionTab(tabParam) ? tabParam : "overview";
   // Switching tabs replaces the entry: "back" leaves the competition instead of walking through its tabs
   const setTab = (t: TabId) => navigate(competitionPath(id, t), { replace: true });
@@ -60,7 +72,10 @@ const OrganizerCompetitionDetail: React.FC = () => {
       .getMyCompetitions()
       .then((res) => {
         const mine = res?.success && Array.isArray(res.data) ? res.data.find((c) => String(c.competitionId) === id) : undefined;
-        if (!cancelled) setMyRole(mine?.myRole ?? null);
+        if (!cancelled) {
+          setMyRole(mine?.myRole ?? null);
+          setPendingCount(mine?.pendingRegistrations ?? 0);
+        }
       })
       .catch(() => {
         if (!cancelled) setMyRole(null);
@@ -78,13 +93,23 @@ const OrganizerCompetitionDetail: React.FC = () => {
   const role: OrganizerRole | null = myRole ?? (competition && userId != null && competition.createdBy === userId ? "Owner" : null);
   const isOwner = role === "Owner";
 
-  // Registrations and judges: owner only; the live sessions board: owner or judge
+  // Registrations and judges: owner only; the live sessions board: owner or judge.
+  // A TEAM competition has "Quản lý đội" (owner and judges look, only the owner acts) instead of "Người đăng ký".
+  const isTeamCompetition = competition?.competitionType === "TEAM";
   const tabs = useMemo(
     () =>
       COMPETITION_TABS.filter((t) =>
-        t.id === "registrations" || t.id === "judges" ? isOwner : t.id === "sessions" ? role != null : true
+        t.id === "registrations"
+          ? isOwner && !isTeamCompetition
+          : t.id === "teams"
+            ? isTeamCompetition && role != null
+            : t.id === "judges"
+              ? isOwner
+              : t.id === "sessions"
+                ? role != null
+                : true
       ),
-    [isOwner, role]
+    [isOwner, role, isTeamCompetition]
   );
 
   // A tab this person may not see (e.g. a judge on …/registrations): the URL goes back to the overview
@@ -160,13 +185,23 @@ const OrganizerCompetitionDetail: React.FC = () => {
             }`}
           >
             {t.label}
+            {(t.id === "registrations" || t.id === "teams") && pendingCount > 0 && (
+              <span
+                data-testid="registrations-pending-count"
+                aria-label={`${pendingCount} chờ duyệt`}
+                className="ml-(--s-2) inline-flex min-w-5 items-center justify-center rounded-full bg-ap-danger px-1.5 text-(length:--text-caption) font-semibold tabular-nums text-white"
+              >
+                {pendingCount}
+              </span>
+            )}
           </button>
         ))}
       </div>
 
       <div id={`org-panel-${activeTab}`} role="tabpanel" aria-labelledby={`org-tab-${activeTab}`}>
         {activeTab === "overview" && <OverviewTab competition={competition} isOwner={isOwner} onChanged={loadCompetition} />}
-        {activeTab === "registrations" && <RegistrationsTab competition={competition} />}
+        {activeTab === "registrations" && <RegistrationsTab competition={competition} onPendingChanged={refreshPendingCount} />}
+        {activeTab === "teams" && <TeamsTab competitionId={competition.competitionId} isOwner={isOwner} onChanged={refreshPendingCount} />}
         {activeTab === "judges" && <JudgesTab competitionId={competition.competitionId} judges={judges} onChanged={loadJudges} />}
         {activeTab === "sessions" && <SessionsBoard competitionId={competition.competitionId} embedded />}
         {activeTab === "schedule" && <MatchScheduleList competitionId={competition.competitionId} canSchedule={isOwner} />}

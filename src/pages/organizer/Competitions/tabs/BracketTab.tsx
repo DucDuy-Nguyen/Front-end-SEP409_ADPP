@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useState } from "react";
+import { formatUserCode } from "../../../../utils/userCode";
 import { AlertCircle, CheckCircle2, DoorClosed, DoorOpen, Info, Loader2, Play, PlayCircle, RotateCcw, X } from "lucide-react";
 import competitionApi from "../../../../api/competitionApi";
 import organizerApi from "../../../../api/organizerApi";
@@ -167,7 +168,11 @@ const BracketTab: React.FC<Props> = ({ competition, judges, isOwner, isJudge = f
     else setSeedSeats(null);
   };
 
-  const judgeName = (userId: number) => judges.find((j) => j.userId === userId)?.fullName ?? `Giám khảo #${userId}`;
+  // Never the numeric userId: the name, else the public ID, else just "Giám khảo"
+  const judgeName = (userId: number) => {
+    const judge = judges.find((j) => j.userId === userId);
+    return judge?.fullName || (judge?.userCode ? `Giám khảo ${formatUserCode(judge.userCode)}` : "Giám khảo");
+  };
 
   const assign = (m: BracketMatch, value: string) =>
     void run(

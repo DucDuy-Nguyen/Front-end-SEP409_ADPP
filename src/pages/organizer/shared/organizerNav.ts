@@ -7,12 +7,14 @@ import { useLocation } from "react-router-dom";
  * - Pages opened from somewhere (grading a match, watching a room) get `state.from` and return exactly there.
  */
 
-export type CompetitionTab = "overview" | "registrations" | "judges" | "bracket" | "schedule" | "sessions";
+export type CompetitionTab = "overview" | "registrations" | "teams" | "judges" | "bracket" | "schedule" | "sessions";
 
 /** In the order a competition is run. */
 export const COMPETITION_TABS: { id: CompetitionTab; label: string }[] = [
   { id: "overview", label: "Tổng quan" },
   { id: "registrations", label: "Người đăng ký" },
+  // TEAM competitions only (in place of "Người đăng ký")
+  { id: "teams", label: "Quản lý đội" },
   { id: "judges", label: "Giám khảo" },
   { id: "bracket", label: "Sơ đồ thi đấu" },
   { id: "schedule", label: "Lịch thi đấu" },

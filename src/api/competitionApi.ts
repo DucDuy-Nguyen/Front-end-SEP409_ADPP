@@ -12,6 +12,8 @@ import {
   CompetitionTeamDetail,
   CompetitionTeamRequest,
   CreateCompetitionDto,
+  InvitationCandidate,
+  PendingTeamInvitation,
   FinalizeMatchRequest,
   MatchResult,
   MatchReviewResponse,
@@ -227,10 +229,34 @@ const competitionApi = {
     axiosClient.delete(`/competitions/${competitionId}/teams/${teamId}/members/${userId}`),
 
   // ── Team Invitations (Captain -> User) ───────────────────────
+  /** Learners the captain may invite, by name or id (at most 10). */
+  getInvitationCandidates: (
+    competitionId: number | string,
+    teamId: number | string,
+    q: string
+  ): Promise<ApiResponse<InvitationCandidate[]>> =>
+    axiosClient.get(`/competitions/${competitionId}/teams/${teamId}/invitation-candidates`, { params: { q } }),
+
+  /** The team's invitation still waiting for an answer, or null (a team has at most one). */
+  getPendingInvitation: (
+    competitionId: number | string,
+    teamId: number | string
+  ): Promise<ApiResponse<PendingTeamInvitation | null>> =>
+    axiosClient.get(`/competitions/${competitionId}/teams/${teamId}/invitations/pending`),
+
+  /** The captain takes back the pending invitation, so another learner can be invited. */
+  cancelTeamInvitation: (
+    competitionId: number | string,
+    teamId: number | string,
+    requestId: number | string
+  ): Promise<ApiResponse<object>> =>
+    axiosClient.post(`/competitions/${competitionId}/teams/${teamId}/invitations/${requestId}/cancel`),
+
   sendTeamInvitation: (
     competitionId: number | string,
     teamId: number | string,
-    data: { userId: number }
+    /** The invited learner's public ID ("47th5"). */
+    data: { userCode: string }
   ): Promise<ApiResponse<CompetitionTeamRequest>> =>
     axiosClient.post(`/competitions/${competitionId}/teams/${teamId}/invitations`, data),
 
@@ -257,38 +283,22 @@ const competitionApi = {
       { reason }
     ),
 
-  // ── Team Join Requests (User -> Captain) ─────────────────────
-  createJoinRequest: (
-    competitionId: number | string,
-    teamId: number | string
-  ): Promise<ApiResponse<CompetitionTeamRequest>> =>
-    axiosClient.post(`/competitions/${competitionId}/teams/${teamId}/join-requests`),
+  // ── Team registration (captain → organizer) ──────────────────
+  /** The captain sends the team's registration (a full team: captain + 1 teammate): Forming/Rejected → Pending. */
+  submitTeam: (competitionId: number | string, teamId: number | string): Promise<ApiResponse<CompetitionTeam>> =>
+    axiosClient.post(`/competitions/${competitionId}/teams/${teamId}/submit`),
 
-  getTeamJoinRequests: (
-    competitionId: number | string,
-    teamId: number | string
-  ): Promise<ApiResponse<CompetitionTeamRequest[]>> =>
-    axiosClient.get(`/competitions/${competitionId}/teams/${teamId}/join-requests`),
+  /** The organizer removes a team from the competition (Forming, Pending, Active or Rejected → Removed). */
+  removeTeam: (competitionId: number | string, teamId: number | string): Promise<ApiResponse<CompetitionTeam>> =>
+    axiosClient.put(`/competitions/${competitionId}/teams/${teamId}/remove`),
 
-  approveJoinRequest: (
-    competitionId: number | string,
-    teamId: number | string,
-    requestId: number | string
-  ): Promise<ApiResponse<object>> =>
-    axiosClient.post(
-      `/competitions/${competitionId}/teams/${teamId}/join-requests/${requestId}/approve`
-    ),
+  /** The organizer accepts a pending team: Pending → Active. */
+  approveTeam: (competitionId: number | string, teamId: number | string): Promise<ApiResponse<CompetitionTeam>> =>
+    axiosClient.put(`/competitions/${competitionId}/teams/${teamId}/approve`),
 
-  rejectJoinRequest: (
-    competitionId: number | string,
-    teamId: number | string,
-    requestId: number | string,
-    reason?: string
-  ): Promise<ApiResponse<object>> =>
-    axiosClient.post(
-      `/competitions/${competitionId}/teams/${teamId}/join-requests/${requestId}/reject`,
-      { reason }
-    ),
+  /** The organizer turns a pending team down: Pending → Rejected (the captain may change the teammate and resend). */
+  rejectTeam: (competitionId: number | string, teamId: number | string): Promise<ApiResponse<CompetitionTeam>> =>
+    axiosClient.put(`/competitions/${competitionId}/teams/${teamId}/reject`),
 
   // ── Judges ───────────────────────────────────────────────────
   getJudges: (
@@ -298,7 +308,8 @@ const competitionApi = {
 
   addJudge: (
     competitionId: number | string,
-    data: { userId: number }
+    /** Typed by a person: the public ID ("47th5") or an email, never the numeric userId. */
+    data: { userCode: string } | { email: string }
   ): Promise<ApiResponse<CompetitionJudge | object>> =>
     axiosClient.post(`/competitions/${competitionId}/judges`, data),
 

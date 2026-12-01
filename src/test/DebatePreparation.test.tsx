@@ -135,7 +135,7 @@ describe("the preparation before Round 1 and the round announcements", () => {
     });
   };
 
-  const renderRoom = async (role: "PRO" | "CON" = "PRO") => {
+  const renderRoom = async (role: "PRO" | "CON" | "judge" = "PRO") => {
     userSide = role === "PRO" ? 1 : 2;
     render(
       <MemoryRouter initialEntries={[`/debater/debate/123?role=${role}`]}>
@@ -246,10 +246,11 @@ describe("the preparation before Round 1 and the round announcements", () => {
     expect(localStorage.getItem("adpp.debateNotes.123.1")).toContain("Ý chính");
   });
 
-  it("someone who only watches has no notes button, and Alt+N does nothing", async () => {
+  it("someone who only watches (a judge) has no notes button, and Alt+N does nothing", async () => {
     mode = "p2p";
     userInRoom = false;
-    await renderRoom("PRO");
+    await renderRoom("judge");
+    expect(screen.getByTestId("preparation-panel")).toBeInTheDocument(); // in the room, not turned away
 
     expect(screen.queryByTestId("notes-toggle-btn")).not.toBeInTheDocument();
     fireEvent.keyDown(document.body, { key: "n", code: "KeyN", altKey: true });
@@ -305,10 +306,11 @@ describe("the preparation before Round 1 and the round announcements", () => {
     expect(screen.getByTestId("round-banner")).toHaveTextContent("Vòng 1 – Mở đầu");
   });
 
-  it("someone who only watches (not a participant) sees the preparation without a side or a skip button", async () => {
+  it("someone who only watches (a judge, not a participant) sees the preparation without a side or a skip button", async () => {
     mode = "p2p";
     userInRoom = false;
-    await renderRoom("PRO");
+    // Other learners may not open a full room between learners ("Truy cập bị từ chối"); a judge may watch it
+    await renderRoom("judge");
 
     expect(screen.getByTestId("preparation-panel")).toBeInTheDocument();
     expect(screen.queryByTestId("preparation-side")).not.toBeInTheDocument();

@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from "react";
+import { UserCodeTag } from "../common/UserCode";
 import learnerApi from "../../api/learnerApi";
 import { FeaturedLearner } from "../../types";
 
@@ -122,6 +123,7 @@ const FeaturedLearners: React.FC = () => {
 
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-(length:--text-body) font-medium">{l.fullName}</p>
+                  <UserCodeTag code={l.userCode} copyable className="text-(length:--text-caption) text-label-secondary" />
                   <p className="text-(length:--text-callout) text-label-secondary">
                     Thắng {l.wins}/{l.debatesCompleted} trận ({Math.round(l.winRate * 100)}%)
                   </p>

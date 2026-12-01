@@ -10,12 +10,17 @@ import {
   OrganizerCompetitionItem,
   OrganizerMatchFilter,
   OrganizerMatchItem,
+  OrganizerTeamsResponse,
 } from "../types";
 
 /** Organizer workspace: competitions I own or judge, and their matches. */
 const organizerApi = {
   getMyCompetitions: (): Promise<ApiResponse<OrganizerCompetitionItem[]>> =>
     axiosClient.get("/organizer/competitions"),
+
+  /** "Quản lý đội" of a TEAM competition: every team (or one status), counts and what I may do. */
+  getTeams: (competitionId: number | string, status?: string): Promise<ApiResponse<OrganizerTeamsResponse>> =>
+    axiosClient.get(`/organizer/competitions/${competitionId}/teams`, { params: status ? { status } : undefined }),
 
   getMatches: (params?: OrganizerMatchFilter): Promise<ApiResponse<OrganizerMatchItem[]>> =>
     axiosClient.get("/organizer/matches", { params }),

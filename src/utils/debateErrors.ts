@@ -31,6 +31,14 @@ export function getDebateErrorMessage(error: unknown, fallback: string): string 
   return fallback;
 }
 
+/** A known `errors.code` in Vietnamese, else the Backend's own `message`, else `fallback`. */
+export function getBackendErrorMessage(error: unknown, fallback: string): string {
+  const code = getDebateErrorCode(error);
+  if (code && Object.prototype.hasOwnProperty.call(DEBATE_ERROR_MESSAGES, code)) return DEBATE_ERROR_MESSAGES[code];
+  const message = (error as ErrorLike)?.message;
+  return typeof message === "string" && message.trim() ? message : fallback;
+}
+
 /** 409 PREPARATION_IN_PROGRESS: a speech was sent before Round 1 began. Not a network error: the room just resyncs. */
 export const isPreparationInProgressError = (error: unknown): boolean =>
   getDebateErrorCode(error) === "PREPARATION_IN_PROGRESS";
@@ -65,3 +73,38 @@ export const isCompetitionMatchEndedHubError = (error: unknown): boolean => {
   const message = String((error as { message?: unknown } | null)?.message ?? error ?? "");
   return message.includes("Trận đấu đã kết thúc") || message.includes(COMPETITION_MATCH_ENDED);
 };
+
+// ── The learner may not open this debate (403 NOT_PARTICIPANT, MSG11) ──
+export const NOT_PARTICIPANT = "NOT_PARTICIPANT";
+/** Said by the Backend (403 and the HubException of JoinRoom); shown when its message is missing. */
+export const NOT_PARTICIPANT_MESSAGE = "Bạn không có quyền xem trận đấu này.";
+
+const textOf = (value: unknown): string => (typeof value === "string" ? value.trim() : "");
+
+/**
+ * GET /debate/{id}, /transcript or /evaluation answered 403 NOT_PARTICIPANT: the Backend's message (MSG11), else null.
+ * Read by `errors.code`, from the rejected body of axiosClient, a raw axios error or an `ApiResponse` with success: false.
+ */
+export function getNotParticipantMessage(error: unknown): string | null {
+  const candidates = [error, (error as { response?: { data?: unknown } } | null)?.response?.data];
+  for (const body of candidates) {
+    if (!body || typeof body !== "object") continue;
+    const { code, errors, message } = body as { code?: unknown; errors?: { code?: unknown }; message?: unknown };
+    if (errors?.code !== NOT_PARTICIPANT && code !== NOT_PARTICIPANT) continue;
+    return textOf(message) || NOT_PARTICIPANT_MESSAGE;
+  }
+  return null;
+}
+
+/**
+ * SignalR JoinRoom refused with the same text as the 403 (HubException "Bạn không có quyền xem trận đấu này."):
+ * that text, else null. A HubException reaches the client as "... HubException: <message>".
+ */
+export function getNotParticipantHubMessage(error: unknown): string | null {
+  const raw = textOf((error as { message?: unknown } | null)?.message ?? error);
+  if (!raw.includes(NOT_PARTICIPANT_MESSAGE) && !raw.includes(NOT_PARTICIPANT)) return null;
+  const marker = "HubException:";
+  const at = raw.lastIndexOf(marker);
+  const text = at >= 0 ? raw.slice(at + marker.length).trim() : raw;
+  return text && !text.includes(NOT_PARTICIPANT) ? text : NOT_PARTICIPANT_MESSAGE;
+}

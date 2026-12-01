@@ -61,7 +61,8 @@ describe("Package & Debate Pass System Frontend Integration", () => {
         </MemoryRouter>
       );
 
-      expect(screen.getByText(/1 lượt AI Debate/i)).toBeInTheDocument();
+      expect(screen.getByText(/^1 lượt AI Debate$/i)).toBeInTheDocument();
+      expect(screen.getByTestId("debate-passes-status")).toHaveTextContent("Còn 10 lượt AI Debate");
       expect(
         screen.getByText(/Bắt đầu AI Debate – Sử dụng 1 lượt/i)
       ).toBeInTheDocument();
@@ -69,7 +70,7 @@ describe("Package & Debate Pass System Frontend Integration", () => {
       const ragSwitch = screen.getByRole("switch");
       fireEvent.click(ragSwitch);
       expect(ragSwitch).toHaveAttribute("aria-checked", "false");
-      expect(screen.getByText(/1 lượt AI Debate/i)).toBeInTheDocument();
+      expect(screen.getByText(/^1 lượt AI Debate$/i)).toBeInTheDocument();
       expect(
         screen.getByText(/Bắt đầu AI Debate – Sử dụng 1 lượt/i)
       ).toBeInTheDocument();
@@ -99,10 +100,8 @@ describe("Package & Debate Pass System Frontend Integration", () => {
         </MemoryRouter>
       );
 
-      expect(
-        screen.getByText(/Bạn đã hết lượt AI Debate\. Vui lòng mua thêm gói hoặc lượt\./i)
-      ).toBeInTheDocument();
-      const buyLink = screen.getByRole("link", { name: /Mua gói \/ lượt/i });
+      expect(screen.getByTestId("debate-passes-status")).toHaveTextContent("Bạn đã hết lượt AI Debate");
+      const buyLink = screen.getByRole("link", { name: /Mua thêm lượt/i });
       expect(buyLink).toHaveAttribute("href", "/debater/payments?tab=debater");
       expect(screen.getByTestId("start-practice-btn")).toBeDisabled();
     });
