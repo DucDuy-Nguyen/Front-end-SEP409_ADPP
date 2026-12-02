@@ -68,7 +68,7 @@ const GoogleLoginButton: React.FC<GoogleLoginButtonProps> = ({
   const envClientId = import.meta.env.VITE_GOOGLE_CLIENT_ID;
   const clientId =
     envClientId ||
-    "119895824683-gvfvnu766krikjofaj3fjtfvk6marg30.apps.googleusercontent.com";
+    "582447735073-2rjo6gt13ghq946aoobigrs9h9vca90s.apps.googleusercontent.com";
 
   const onSuccessRef = useRef(onSuccess);
   onSuccessRef.current = onSuccess;
