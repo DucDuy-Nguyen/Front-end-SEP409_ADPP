@@ -1,5 +1,5 @@
 import { createContext, useState, useEffect, useCallback, ReactNode } from "react";
-import { User, LoginRequest, AuthContextType, RoleType } from "../types";
+import { User, LoginRequest, GoogleLoginRequest, UpgradeToOrganizerRequest, AuthContextType, RoleType } from "../types";
 import { getToken, setToken, getRefreshToken, setRefreshToken, getUserData, setUserData, clearAuthStorage } from "../utils/token";
 import { getAuthErrorMessage } from "../utils/authError";
 import authApi from "../api/authApi";
@@ -82,6 +82,8 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
             roles: freshRoles,
             avatarUrl: profile.avatarUrl,
             phoneNumber: profile.phoneNumber,
+            organizationName: profile.organizationName ?? null,
+            organizationType: profile.organizationType ?? null,
             isActive: profile.isActive,
             createdAt: profile.createdAt || new Date().toISOString(),
           };
@@ -119,6 +121,38 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     };
   }, []);
 
+  const applyLoginResponse = useCallback(
+    (data: { accessToken: string; refreshToken?: string; user: { userId: number; userCode?: string | null; email: string; fullName: string; phoneNumber?: string | null; organizationName?: string | null; organizationType?: string | null; roles?: string[] } }): User => {
+      const roles = data.user?.roles || [];
+      const mappedRole = mapRoleFromRoles(roles);
+
+      const authenticatedUser: User = {
+        id: String(data.user.userId),
+        userId: data.user.userId,
+        userCode: data.user.userCode ?? null,
+        email: data.user.email,
+        fullName: data.user.fullName,
+        phoneNumber: data.user.phoneNumber ?? undefined,
+        organizationName: data.user.organizationName ?? null,
+        organizationType: data.user.organizationType ?? null,
+        role: mappedRole,
+        roles,
+        isActive: true,
+        createdAt: new Date().toISOString(),
+      };
+
+      setToken(data.accessToken);
+      if (data.refreshToken) {
+        setRefreshToken(data.refreshToken);
+      }
+      setUserData(authenticatedUser);
+      setTokenState(data.accessToken);
+      setUser(authenticatedUser);
+      return authenticatedUser;
+    },
+    []
+  );
+
   // `loading` is only the start-up session check: setting it here would make GuestRoute swap /login for its
   // full-screen loader, so the page would remount and lose the error of a failed sign-in (the page has its own spinner)
   const login = useCallback(async (credentials: LoginRequest) => {
@@ -129,33 +163,8 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
       });
 
       if (res && res.success && res.data?.accessToken) {
-        const roles = res.data.user?.roles || [];
-        const mappedRole = mapRoleFromRoles(roles);
-
-        const authenticatedUser: User = {
-          id: String(res.data.user.userId),
-          userId: res.data.user.userId,
-          userCode: res.data.user.userCode ?? null,
-          email: res.data.user.email,
-          fullName: res.data.user.fullName,
-          role: mappedRole,
-          roles: roles,
-          isActive: true,
-          createdAt: new Date().toISOString(),
-        };
-
-        setToken(res.data.accessToken);
-        if (res.data.refreshToken) {
-          setRefreshToken(res.data.refreshToken);
-        }
-        setUserData(authenticatedUser);
-        setTokenState(res.data.accessToken);
-        setUser(authenticatedUser);
-
-        return {
-          success: true,
-          user: authenticatedUser,
-        };
+        const authenticatedUser = applyLoginResponse(res.data);
+        return { success: true, user: authenticatedUser };
       }
 
       return {
@@ -168,40 +177,15 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
         message: getAuthErrorMessage(apiError, "Email hoặc mật khẩu không chính xác."),
       };
     }
-  }, []);
+  }, [applyLoginResponse]);
 
-  const googleLogin = useCallback(async (idToken: string) => {
+  const googleLogin = useCallback(async (idToken: string, options?: Omit<GoogleLoginRequest, "idToken">) => {
     try {
-      const res = await authApi.googleLogin({ idToken });
+      const res = await authApi.googleLogin({ idToken, ...options });
 
       if (res && res.success && res.data?.accessToken) {
-        const roles = res.data.user?.roles || [];
-        const mappedRole = mapRoleFromRoles(roles);
-
-        const authenticatedUser: User = {
-          id: String(res.data.user.userId),
-          userId: res.data.user.userId,
-          userCode: res.data.user.userCode ?? null,
-          email: res.data.user.email,
-          fullName: res.data.user.fullName,
-          role: mappedRole,
-          roles: roles,
-          isActive: true,
-          createdAt: new Date().toISOString(),
-        };
-
-        setToken(res.data.accessToken);
-        if (res.data.refreshToken) {
-          setRefreshToken(res.data.refreshToken);
-        }
-        setUserData(authenticatedUser);
-        setTokenState(res.data.accessToken);
-        setUser(authenticatedUser);
-
-        return {
-          success: true,
-          user: authenticatedUser,
-        };
+        const authenticatedUser = applyLoginResponse(res.data);
+        return { success: true, user: authenticatedUser };
       }
 
       return {
@@ -214,7 +198,26 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
         message: getAuthErrorMessage(apiError, "Không thể xác thực tài khoản Google với máy chủ."),
       };
     }
-  }, []);
+  }, [applyLoginResponse]);
+
+  const upgradeToOrganizer = useCallback(async (data: UpgradeToOrganizerRequest) => {
+    try {
+      const res = await authApi.upgradeToOrganizer(data);
+      if (res && res.success && res.data?.accessToken) {
+        const authenticatedUser = applyLoginResponse(res.data);
+        return { success: true, user: authenticatedUser };
+      }
+      return {
+        success: false,
+        message: getAuthErrorMessage(res, "Không thể đăng ký thêm quyền Người tổ chức."),
+      };
+    } catch (apiError: unknown) {
+      return {
+        success: false,
+        message: getAuthErrorMessage(apiError, "Không thể đăng ký thêm quyền Người tổ chức."),
+      };
+    }
+  }, [applyLoginResponse]);
 
   const logout = useCallback(async () => {
     try {
@@ -244,6 +247,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     loading,
     login,
     googleLogin,
+    upgradeToOrganizer,
     logout,
     setUser: (updatedUser: User | null) => {
       setUser(updatedUser);

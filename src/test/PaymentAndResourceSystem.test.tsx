@@ -16,12 +16,14 @@ vi.mock("../hooks/useTheme", () => ({
   useTheme: () => ({ resolvedTheme: "light", toggleTheme: vi.fn() }),
 }));
 
+const mockAuthState = {
+  user: { userId: 4, fullName: "Tester", email: "tester@adpp.vn", role: "Debater", roles: ["Member"] as string[] },
+  isAuthenticated: true,
+  logout: vi.fn(),
+};
+
 vi.mock("../hooks/useAuth", () => ({
-  useAuth: () => ({
-    user: { userId: 4, fullName: "Tester", email: "tester@adpp.vn", role: "Debater" },
-    isAuthenticated: true,
-    logout: vi.fn(),
-  }),
+  useAuth: () => mockAuthState,
 }));
 
 vi.mock("../components/layout/UserAvatarDropdown", () => ({
@@ -201,10 +203,10 @@ describe("transactionFormatter — root cause fixes for LỖI 3 & LỖI 5", () =
 });
 
 describe("Header & AccountResourceOverview synchronization", () => {
-  it("displays AI Debate passes, reward points, and organizer rights in Header and Popover", () => {
+  it("displays AI Debate passes and reward points in Debater Header and Popover (no Organizer rights mixed)", () => {
     const ctx = createMockCreditContext();
     render(
-      <MemoryRouter>
+      <MemoryRouter initialEntries={["/debater/dashboard"]}>
         <CreditContext.Provider value={ctx}>
           <DashboardHeader />
         </CreditContext.Provider>
@@ -214,7 +216,7 @@ describe("Header & AccountResourceOverview synchronization", () => {
     const trigger = screen.getByTestId("header-resource-trigger");
     expect(trigger).toHaveTextContent("14 lượt");
     expect(trigger).toHaveTextContent("195 điểm");
-    expect(trigger).toHaveTextContent("2 quyền");
+    expect(trigger).not.toHaveTextContent("2 quyền");
 
     fireEvent.click(trigger);
     const popover = screen.getByTestId("header-resource-popover");
@@ -223,8 +225,41 @@ describe("Header & AccountResourceOverview synchronization", () => {
     expect(popover).toHaveTextContent("Đã sử dụng: 6");
     expect(popover).toHaveTextContent("195 điểm khả dụng");
     expect(popover).toHaveTextContent("AI Hint: 5 điểm/lần");
+    expect(popover).not.toHaveTextContent("SMALL: 1");
+  });
+
+  it("displays Organizer rights in Organizer Header and Popover", () => {
+    mockAuthState.user = {
+      userId: 4,
+      fullName: "Tester",
+      email: "tester@adpp.vn",
+      role: "Organizer",
+      roles: ["Lecturer"],
+    };
+    const ctx = createMockCreditContext();
+    render(
+      <MemoryRouter initialEntries={["/organizer/dashboard"]}>
+        <CreditContext.Provider value={ctx}>
+          <DashboardHeader />
+        </CreditContext.Provider>
+      </MemoryRouter>
+    );
+
+    const trigger = screen.getByTestId("header-resource-trigger");
+    expect(trigger).toHaveTextContent("2 quyền");
+    expect(trigger).not.toHaveTextContent("14 lượt");
+
+    fireEvent.click(trigger);
+    const popover = screen.getByTestId("header-resource-popover");
     expect(popover).toHaveTextContent("SMALL: 1");
     expect(popover).toHaveTextContent("MEDIUM: 1");
+    mockAuthState.user = {
+      userId: 4,
+      fullName: "Tester",
+      email: "tester@adpp.vn",
+      role: "Debater",
+      roles: ["Member"],
+    };
   });
 
   it("shows loading placeholder instead of 0 while initial balance is loading", () => {
@@ -279,12 +314,12 @@ describe("Header & AccountResourceOverview synchronization", () => {
     if (retryBtn) fireEvent.click(retryBtn);
   });
 
-  it("renders AccountResourceOverview with purchased, used, and remaining breakdown", () => {
+  it("renders AccountResourceOverview separated by workspace (debater vs organizer)", () => {
     const ctx = createMockCreditContext();
-    render(
+    const { rerender } = render(
       <MemoryRouter>
         <CreditContext.Provider value={ctx}>
-          <AccountResourceOverview variant="dashboard" />
+          <AccountResourceOverview variant="dashboard" workspace="debater" />
         </CreditContext.Provider>
       </MemoryRouter>
     );
@@ -294,8 +329,18 @@ describe("Header & AccountResourceOverview synchronization", () => {
     expect(screen.getByTestId("resource-card-ai-debate")).toHaveTextContent("Đã dùng: 6");
     expect(screen.getByTestId("resource-card-ai-debate")).toHaveTextContent("Đã mua: 15");
     expect(screen.getByTestId("resource-card-ai-hint")).toHaveTextContent("~39 lần khả dụng");
-    expect(screen.getByTestId("resource-card-organizer")).toHaveTextContent("2 quyền");
+    expect(screen.queryByTestId("resource-card-organizer")).not.toBeInTheDocument();
     expect(screen.getByTestId("resource-card-reward-points")).toHaveTextContent("195 điểm");
+
+    rerender(
+      <MemoryRouter>
+        <CreditContext.Provider value={ctx}>
+          <AccountResourceOverview variant="dashboard" workspace="organizer" />
+        </CreditContext.Provider>
+      </MemoryRouter>
+    );
+    expect(screen.getByTestId("resource-card-organizer")).toHaveTextContent("2 quyền");
+    expect(screen.queryByTestId("resource-card-ai-debate")).not.toBeInTheDocument();
   });
 });
 

@@ -16,6 +16,7 @@ import competition3D from "../../assets/images/competition-3d.webp";
 
 export interface AccountResourceOverviewProps {
   variant?: "dashboard" | "payments";
+  workspace?: "debater" | "organizer";
   onOpenPaymentTab?: (tab: "debater" | "custom" | "organizer" | "payment-history" | "usage-history" | "rewards") => void;
 }
 
@@ -23,8 +24,10 @@ const AI_HINT_POINT_COST = 5;
 
 export const AccountResourceOverview: React.FC<AccountResourceOverviewProps> = ({
   variant = "dashboard",
+  workspace = "debater",
   onOpenPaymentTab,
 }) => {
+  const isOrganizerWorkspace = workspace === "organizer";
   const {
     balance,
     debatePasses,
@@ -81,7 +84,7 @@ export const AccountResourceOverview: React.FC<AccountResourceOverviewProps> = (
             </p>
           </div>
           <Link
-            to="/debater/payments"
+            to={isOrganizerWorkspace ? "/organizer/payments" : "/debater/payments"}
             className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-semibold text-indigo-600 hover:text-indigo-700 dark:text-cyan-400"
           >
             <span>Quản lý gói &amp; lịch sử</span>
@@ -90,7 +93,13 @@ export const AccountResourceOverview: React.FC<AccountResourceOverviewProps> = (
         </div>
       )}
 
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <div
+        className={`grid grid-cols-1 gap-4 ${
+          isOrganizerWorkspace ? "max-w-2xl" : "sm:grid-cols-2 lg:grid-cols-3"
+        }`}
+      >
+        {!isOrganizerWorkspace && (
+        <>
         {/* Card 1: AI Debate */}
         <div
           data-testid="resource-card-ai-debate"
@@ -279,8 +288,11 @@ export const AccountResourceOverview: React.FC<AccountResourceOverviewProps> = (
             )}
           </div>
         </div>
+        </>
+        )}
 
-        {/* Card 3: Organizer Rights */}
+        {isOrganizerWorkspace && (
+        /* Card 3: Organizer Rights */
         <div
           data-testid="resource-card-organizer"
           className="relative flex flex-col justify-between overflow-hidden rounded-3xl border border-amber-200/80 bg-amber-50/75 p-5 shadow-xs dark:border-amber-800/50 dark:bg-amber-950/25"
@@ -352,7 +364,7 @@ export const AccountResourceOverview: React.FC<AccountResourceOverviewProps> = (
           <div className="relative z-10 mt-4 pt-1">
             {totalOrgRights > 0 ? (
               <Link
-                to="/debater/competitions"
+                to="/organizer/competitions"
                 className="inline-flex items-center gap-1 text-xs font-semibold text-amber-800 hover:text-amber-900 dark:text-amber-300"
               >
                 <span>Tổ chức cuộc thi</span>
@@ -369,7 +381,7 @@ export const AccountResourceOverview: React.FC<AccountResourceOverviewProps> = (
               </button>
             ) : (
               <Link
-                to="/debater/payments?tab=organizer"
+                to="/organizer/payments"
                 className="inline-flex items-center gap-1 text-xs font-semibold text-amber-800 hover:text-amber-900 dark:text-amber-300"
               >
                 <span>Mua gói Organizer</span>
@@ -378,8 +390,9 @@ export const AccountResourceOverview: React.FC<AccountResourceOverviewProps> = (
             )}
           </div>
         </div>
+        )}
 
-        {/* Card 4: Reward Points */}
+        {!isOrganizerWorkspace && (
         <div
           data-testid="resource-card-reward-points"
           className="relative flex flex-col justify-between overflow-hidden rounded-3xl border border-emerald-200/80 bg-emerald-50/75 p-5 shadow-xs dark:border-emerald-800/50 dark:bg-emerald-950/25"
@@ -446,6 +459,7 @@ export const AccountResourceOverview: React.FC<AccountResourceOverviewProps> = (
             )}
           </div>
         </div>
+        )}
       </div>
     </section>
   );

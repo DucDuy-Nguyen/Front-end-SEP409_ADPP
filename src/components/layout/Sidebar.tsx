@@ -7,7 +7,7 @@ import {
 } from "../../hooks/useDebateNavigationGuard";
 import AppLogo from "../common/AppLogo";
 import { UserCodeTag } from "../common/UserCode";
-import { ROLES } from "../../utils/constants";
+import { getAvailableWorkspaces, resolveActiveWorkspace } from "../../utils/roleRedirect";
 import organizerApi from "../../api/organizerApi";
 import adminApi from "../../api/adminApi";
 import { useNotificationCreated } from "../../hooks/useNotificationCreated";
@@ -97,8 +97,12 @@ const Sidebar: React.FC<SidebarProps> = ({
   const { user, role } = useAuth();
   const location = useLocation();
   const [activeDebateVersion, setActiveDebateVersion] = useState(0);
+  const availableWorkspaces = getAvailableWorkspaces(user);
+  const activeWorkspace = resolveActiveWorkspace(location.pathname, user, role);
+  const hasDualWorkspace =
+    availableWorkspaces.includes("Debater") && availableWorkspaces.includes("Organizer");
   // A debater sees the organizer links once they own or judge a competition
-  const isDebater = role !== ROLES.ADMIN && role !== ROLES.ORGANIZER;
+  const isDebater = activeWorkspace === "Debater";
   const [organizesSomething, setOrganizesSomething] = useState(false);
 
   useEffect(() => {
@@ -166,7 +170,7 @@ const Sidebar: React.FC<SidebarProps> = ({
   })();
 
   const getSections = (): NavSection[] => {
-    if (role === ROLES.ADMIN) {
+    if (activeWorkspace === "Admin") {
       return [
         {
           title: "TỔNG QUAN & QUẢN TRỊ",
@@ -196,7 +200,7 @@ const Sidebar: React.FC<SidebarProps> = ({
       ];
     }
 
-    if (role === ROLES.ORGANIZER) {
+    if (activeWorkspace === "Organizer") {
       return [
         {
           title: "BAN TỔ CHỨC",
@@ -204,6 +208,7 @@ const Sidebar: React.FC<SidebarProps> = ({
             { label: "Tổng quan", path: "/organizer/dashboard", icon: LayoutDashboard },
             ...organizerItems,
             { label: "Kho tri thức & Dẫn chứng", path: "/organizer/knowledge-base", icon: Database },
+            { label: "Gói tổ chức & Thanh toán", path: "/organizer/payments", icon: CreditCard },
           ],
         },
       ];
@@ -405,8 +410,8 @@ const Sidebar: React.FC<SidebarProps> = ({
   };
 
   const getProfilePath = () => {
-    if (role === ROLES.ADMIN) return "/admin/profile";
-    if (role === ROLES.ORGANIZER) return "/organizer/profile";
+    if (activeWorkspace === "Admin") return "/admin/profile";
+    if (activeWorkspace === "Organizer") return "/organizer/profile";
     return "/debater/profile";
   };
 
@@ -512,7 +517,39 @@ const Sidebar: React.FC<SidebarProps> = ({
           </nav>
         </div>
 
-        {/* Bottom: the user */}
+        {/* Bottom: workspace switcher (dual role) + user */}
+        {hasDualWorkspace && !isCollapsed && (
+          <div className="shrink-0 border-t border-separator px-(--s-3) py-2" data-testid="workspace-switcher">
+            <div className="mb-1.5 text-[10px] font-semibold uppercase tracking-wider text-label-tertiary">
+              Không gian làm việc
+            </div>
+            <div className="grid grid-cols-2 gap-1 rounded-ap-md bg-canvas-secondary p-1">
+              <Link
+                to="/debater/dashboard"
+                onClick={onClose}
+                className={`rounded-ap-sm px-2 py-1.5 text-center text-[11px] font-medium transition-colors ${
+                  activeWorkspace === "Debater"
+                    ? "bg-elevated text-accent shadow-xs"
+                    : "text-label-secondary hover:text-label"
+                }`}
+              >
+                Người tranh biện
+              </Link>
+              <Link
+                to="/organizer/dashboard"
+                onClick={onClose}
+                className={`rounded-ap-sm px-2 py-1.5 text-center text-[11px] font-medium transition-colors ${
+                  activeWorkspace === "Organizer"
+                    ? "bg-elevated text-accent shadow-xs"
+                    : "text-label-secondary hover:text-label"
+                }`}
+              >
+                Người tổ chức
+              </Link>
+            </div>
+          </div>
+        )}
+
         <div className={`shrink-0 border-t border-separator ${isCollapsed ? "p-2" : "p-(--s-3)"}`}>
           {(() => {
             const effectiveAvatar =

@@ -208,4 +208,57 @@ describe("KnowledgeBaseManagement", () => {
       });
     });
   });
+
+  it("shows 403 Forbidden error banner without fake 0 stats or connection error message", async () => {
+    mockedUseAuth.mockReturnValue({
+      role: ROLES.ORGANIZER,
+      user: { email: "org@fpt.edu.vn", fullName: "Org", role: "Organizer", roles: ["Lecturer"] },
+    } as ReturnType<typeof useAuth>);
+
+    const err403 = new AxiosError(
+      "Request failed with status code 403",
+      "ERR_BAD_REQUEST",
+      undefined,
+      undefined,
+      {
+        status: 403,
+        statusText: "Forbidden",
+        headers: new AxiosHeaders(),
+        config: { headers: new AxiosHeaders() },
+        data: undefined,
+      }
+    );
+    mockedApi.getStats.mockRejectedValueOnce(err403);
+    mockedApi.getSources.mockRejectedValueOnce(err403);
+
+    render(<KnowledgeBaseManagement />);
+
+    const banner = await screen.findByTestId("kb-service-banner");
+    expect(banner).toHaveTextContent("Không có quyền truy cập (HTTP 403)");
+    expect(banner).not.toHaveTextContent("Không thể kết nối");
+    expect(screen.getByRole("button", { name: /Thử lại/i })).toBeInTheDocument();
+    expect(screen.getAllByText("—").length).toBeGreaterThanOrEqual(5);
+  });
+
+  it("hides Admin moderation & delete controls when signed in as Organizer", async () => {
+    mockedUseAuth.mockReturnValue({
+      role: ROLES.ORGANIZER,
+      user: { email: "org@fpt.edu.vn", fullName: "Org", role: "Organizer", roles: ["Lecturer"] },
+    } as ReturnType<typeof useAuth>);
+
+    render(<KnowledgeBaseManagement />);
+
+    expect(await screen.findByText("Báo cáo UNESCO 2025")).toBeInTheDocument();
+    expect(screen.queryByLabelText("Xoá nguồn Báo cáo UNESCO 2025")).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: /Kiểm duyệt Dữ kiện/i }));
+    expect(
+      await screen.findByText("Tỷ lệ biết chữ toàn cầu đạt 95% theo báo cáo mới nhất.")
+    ).toBeInTheDocument();
+    expect(screen.queryByLabelText("Chọn fact fact-1")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Duyệt" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Từ chối" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Sửa nhanh" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Xoá" })).not.toBeInTheDocument();
+  });
 });

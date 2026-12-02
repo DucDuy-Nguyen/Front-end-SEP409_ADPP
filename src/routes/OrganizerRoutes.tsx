@@ -37,7 +37,7 @@ const OrganizerRoutes: React.FC = () => {
         <Route path="dashboard" element={<OrganizerDashboard />} />
         <Route path="knowledge-base" element={<KnowledgeBaseManagement />} />
         <Route path="profile" element={<OrganizerProfile />} />
-        <Route path="payments" element={<Payments />} />
+        <Route path="payments" element={<Payments workspace="organizer" />} />
         <Route path="settings" element={<DebaterSettings />} />
       </Route>
 

@@ -4,7 +4,7 @@ import GoogleLoginButton from "../../../components/auth/GoogleLoginButton";
 import AppleAuthShell from "../../../components/auth/AppleAuthShell";
 import PasswordInput from "../../../components/auth/PasswordInput";
 import { useAuth } from "../../../hooks/useAuth";
-import { ROLES } from "../../../utils/constants";
+import { getDefaultDashboardPath } from "../../../utils/roleRedirect";
 import { getAuthErrorMessage } from "../../../utils/authError";
 import { CheckCircle2, AlertCircle } from "lucide-react";
 
@@ -33,14 +33,7 @@ const Login: React.FC = () => {
   }, [toastMessage]);
 
   const handleRoleRedirect = (role?: string) => {
-    const userRole = String(role);
-    if (userRole === "Administrator" || userRole === "Admin" || userRole === ROLES.ADMIN) {
-      navigate("/admin/dashboard");
-    } else if (userRole === "Organizer" || userRole === ROLES.ORGANIZER) {
-      navigate("/organizer/competitions");
-    } else {
-      navigate("/debater/dashboard");
-    }
+    navigate(getDefaultDashboardPath(role));
   };
 
   const handleSubmit = async (e: React.FormEvent) => {

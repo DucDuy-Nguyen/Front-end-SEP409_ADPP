@@ -48,7 +48,7 @@ export function resolveAiServiceBaseUrl(
   localFallback: string
 ): string {
   const explicit = (explicitEnvUrl || "").trim();
-  if (explicit) {
+  if (/^https?:\/\//i.test(explicit)) {
     return trimTrailingSlash(explicit);
   }
 
@@ -56,6 +56,10 @@ export function resolveAiServiceBaseUrl(
   if (apiBase) {
     const sub = apiSubPath.startsWith("/") ? apiSubPath : `/${apiSubPath}`;
     return `${apiBase}${sub}`;
+  }
+
+  if (explicit) {
+    return trimTrailingSlash(explicit);
   }
 
   return localFallback;

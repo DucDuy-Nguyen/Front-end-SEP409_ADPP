@@ -8,6 +8,9 @@ export default defineConfig({
   server: {
     port: 5173,
     allowedHosts: [".trycloudflare.com"],
+    headers: {
+      "Cross-Origin-Opener-Policy": "same-origin-allow-popups",
+    },
     proxy: {
       "/opponent": {
         target: "http://localhost:8002",

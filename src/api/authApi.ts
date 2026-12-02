@@ -8,6 +8,7 @@ import {
   RegisterRequest,
   ResetPasswordRequest,
   SendOtpRequest,
+  UpgradeToOrganizerRequest,
   VerifyOtpRequest,
   VerifyRegisterOtpRequest,
 } from "../types";
@@ -22,6 +23,25 @@ const authApi = {
       fullName: data.fullName,
       email: data.email,
       password: data.password,
+      accountType: data.accountType ?? "Debater",
+      ...(data.phoneNumber ? { phoneNumber: data.phoneNumber } : {}),
+      ...(data.organizationName ? { organizationName: data.organizationName } : {}),
+      ...(data.organizationType ? { organizationType: data.organizationType } : {}),
+    }),
+
+  /**
+   * POST /api/auth/register/organizer
+   * Registers a new Organizer account (Lecturer role) and sends an OTP code for email verification.
+   */
+  registerOrganizer: (data: RegisterRequest): Promise<ApiResponse<object>> =>
+    axiosClient.post("/auth/register/organizer", {
+      fullName: data.fullName,
+      email: data.email,
+      password: data.password,
+      accountType: "Organizer",
+      phoneNumber: data.phoneNumber,
+      organizationName: data.organizationName,
+      organizationType: data.organizationType,
     }),
 
   /**
@@ -47,6 +67,13 @@ const authApi = {
    */
   googleLogin: (data: GoogleLoginRequest): Promise<ApiResponse<LoginResponse>> =>
     axiosClient.post("/auth/google-login", data),
+
+  /**
+   * POST /api/auth/upgrade-to-organizer [Authorized]
+   * Adds Organizer (Lecturer) role to an existing authenticated Member without removing Member role.
+   */
+  upgradeToOrganizer: (data: UpgradeToOrganizerRequest): Promise<ApiResponse<LoginResponse>> =>
+    axiosClient.post("/auth/upgrade-to-organizer", data),
 
   /**
    * POST /api/auth/send-otp

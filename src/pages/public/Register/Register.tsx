@@ -7,22 +7,43 @@ import PasswordStrength from "../../../components/auth/PasswordStrength";
 import PasswordRequirements from "../../../components/auth/PasswordRequirements";
 import ConfirmPasswordInput from "../../../components/auth/ConfirmPasswordInput";
 import authApi from "../../../api/authApi";
+import userApi from "../../../api/userApi";
 import { useAuth } from "../../../hooks/useAuth";
+import { AccountRegistrationType, OrganizationType, User } from "../../../types";
 import { ROLES } from "../../../utils/constants";
+import { getDefaultDashboardPath } from "../../../utils/roleRedirect";
 import { getAuthErrorMessage } from "../../../utils/authError";
 import { CheckCircle2, AlertCircle, RefreshCw, ShieldCheck, ArrowLeft } from "lucide-react";
 
-const Register: React.FC = () => {
-  const navigate = useNavigate();
-  const { googleLogin } = useAuth();
+const ORGANIZATION_TYPES: Array<{ value: OrganizationType; label: string }> = [
+  { value: "Individual", label: "Cá nhân" },
+  { value: "School", label: "Trường học" },
+  { value: "Club", label: "Câu lạc bộ" },
+  { value: "Enterprise", label: "Doanh nghiệp" },
+  { value: "Other", label: "Khác" },
+];
 
-  const [step, setStep] = useState<"form" | "otp">("form");
+export interface RegisterProps {
+  accountType?: AccountRegistrationType;
+}
+
+const Register: React.FC<RegisterProps> = ({ accountType = "Debater" }) => {
+  const isOrganizer = accountType === "Organizer";
+  const navigate = useNavigate();
+  const { googleLogin, upgradeToOrganizer, user, setUser } = useAuth();
+
+  const [step, setStep] = useState<"form" | "otp" | "confirm-upgrade" | "complete-profile">("form");
+  const [isUpgradeFlow, setIsUpgradeFlow] = useState(false);
   const [formData, setFormData] = useState({
     fullName: "",
     email: "",
+    phoneNumber: "",
+    organizationType: "School" as OrganizationType,
+    organizationName: "",
     password: "",
     confirmPassword: "",
   });
+  const [acceptedTerms, setAcceptedTerms] = useState(false);
   const [otpCode, setOtpCode] = useState("");
   const [loading, setLoading] = useState(false);
   const [resending, setResending] = useState(false);
@@ -30,15 +51,19 @@ const Register: React.FC = () => {
   const [error, setError] = useState("");
   const [successMsg, setSuccessMsg] = useState("");
 
+  useEffect(() => {
+    return () => {
+      if (typeof sessionStorage !== "undefined") {
+        sessionStorage.removeItem("adpp_org_google_flow");
+      }
+    };
+  }, []);
+
   const handleRoleRedirect = (role?: string) => {
-    const userRole = String(role);
-    if (userRole === "Administrator" || userRole === "Admin" || userRole === ROLES.ADMIN) {
-      navigate("/admin/dashboard");
-    } else if (userRole === "Organizer" || userRole === ROLES.ORGANIZER) {
-      navigate("/organizer/competitions");
-    } else {
-      navigate("/debater/dashboard");
+    if (typeof sessionStorage !== "undefined") {
+      sessionStorage.removeItem("adpp_org_google_flow");
     }
+    navigate(getDefaultDashboardPath(role));
   };
 
   useEffect(() => {
@@ -48,7 +73,7 @@ const Register: React.FC = () => {
     }
   }, [countdown]);
 
-  const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
     setFormData((prev) => ({ ...prev, [e.target.name]: e.target.value }));
   };
 
@@ -58,8 +83,19 @@ const Register: React.FC = () => {
     setSuccessMsg("");
 
     if (!formData.fullName.trim() || !formData.email.trim() || !formData.password) {
-      setError("Vui lòng điền đầy đủ các trường thông tin.");
+      setError("Vui lòng điền đầy đủ các trường thông tin bắt buộc.");
       return;
+    }
+
+    if (isOrganizer) {
+      if (!formData.phoneNumber.trim() || formData.phoneNumber.trim().length < 8) {
+        setError("Vui lòng nhập số điện thoại hợp lệ.");
+        return;
+      }
+      if (formData.organizationType !== "Individual" && !formData.organizationName.trim()) {
+        setError("Vui lòng nhập tên tổ chức hoặc đơn vị.");
+        return;
+      }
     }
 
     if (formData.password.length < 8) {
@@ -72,14 +108,31 @@ const Register: React.FC = () => {
       return;
     }
 
+    if (!acceptedTerms) {
+      setError("Vui lòng đồng ý với Điều khoản sử dụng để tiếp tục.");
+      return;
+    }
+
     setLoading(true);
 
     try {
-      const res = await authApi.register({
+      const payload = {
         fullName: formData.fullName.trim(),
         email: formData.email.trim(),
         password: formData.password,
-      });
+        accountType,
+        ...(isOrganizer
+          ? {
+              phoneNumber: formData.phoneNumber.trim(),
+              organizationType: formData.organizationType,
+              organizationName: formData.organizationName.trim() || undefined,
+            }
+          : {}),
+      };
+
+      const res = isOrganizer
+        ? await authApi.registerOrganizer(payload)
+        : await authApi.register(payload);
 
       if (res && res.success) {
         setSuccessMsg(res.message || "Mã OTP đã được gửi về email của bạn.");
@@ -89,8 +142,7 @@ const Register: React.FC = () => {
         setError(res?.message || "Đăng ký thất bại. Vui lòng thử lại.");
       }
     } catch (err: unknown) {
-      const errorObj = err as { message?: string };
-      setError(errorObj?.message || "Không thể kết nối đến máy chủ xác thực.");
+      setError(getAuthErrorMessage(err, "Không thể kết nối đến máy chủ xác thực."));
     } finally {
       setLoading(false);
     }
@@ -155,19 +207,150 @@ const Register: React.FC = () => {
   const handleGoogleSuccess = async (idToken: string) => {
     if (loading) return;
     setError("");
+    setSuccessMsg("");
     setLoading(true);
+    if (isOrganizer && typeof sessionStorage !== "undefined") {
+      sessionStorage.setItem("adpp_org_google_flow", "1");
+    }
     try {
-      const result = await googleLogin(idToken);
+      const result = await googleLogin(idToken, {
+        accountType,
+        ...(isOrganizer
+          ? {
+              phoneNumber: formData.phoneNumber.trim() || undefined,
+              organizationType: formData.organizationType,
+              organizationName: formData.organizationName.trim() || undefined,
+            }
+          : {}),
+      });
       if (result.success && result.user) {
-        setSuccessMsg("Đăng nhập bằng Google thành công! Đang chuyển hướng...");
+        const signedInUser = result.user;
+        const hasOrganizerRole =
+          signedInUser.role === ROLES.ORGANIZER ||
+          (signedInUser.roles || []).some((r) => {
+            const low = r.toLowerCase();
+            return low === "lecturer" || low === "organizer" || low === "educator";
+          });
+
+        if (isOrganizer && !hasOrganizerRole && signedInUser.role === ROLES.DEBATER) {
+          setFormData((prev) => ({
+            ...prev,
+            fullName: signedInUser.fullName || prev.fullName,
+            email: signedInUser.email || prev.email,
+          }));
+          setIsUpgradeFlow(true);
+          setStep("confirm-upgrade");
+          return;
+        }
+
+        const missingOrganizerProfile =
+          isOrganizer &&
+          hasOrganizerRole &&
+          (!signedInUser.phoneNumber ||
+            !signedInUser.organizationType ||
+            (signedInUser.organizationType !== "Individual" && !signedInUser.organizationName));
+
+        if (missingOrganizerProfile) {
+          setFormData((prev) => ({
+            ...prev,
+            fullName: signedInUser.fullName || prev.fullName,
+            email: signedInUser.email || prev.email,
+            phoneNumber: signedInUser.phoneNumber || prev.phoneNumber,
+            organizationType: (signedInUser.organizationType as OrganizationType) || prev.organizationType,
+            organizationName: signedInUser.organizationName || prev.organizationName,
+          }));
+          setIsUpgradeFlow(false);
+          setSuccessMsg("Xác thực Google thành công! Vui lòng hoàn thiện thông tin Người tổ chức.");
+          setStep("complete-profile");
+          return;
+        }
+
+        setSuccessMsg("Đăng ký bằng Google thành công! Đang chuyển hướng...");
         setTimeout(() => {
-          handleRoleRedirect(result.user?.role);
+          handleRoleRedirect(hasOrganizerRole && isOrganizer ? ROLES.ORGANIZER : signedInUser.role);
         }, 400);
       } else {
+        if (typeof sessionStorage !== "undefined") {
+          sessionStorage.removeItem("adpp_org_google_flow");
+        }
         setError(getAuthErrorMessage(result, "Xác thực tài khoản Google thất bại."));
       }
     } catch (err: unknown) {
+      if (typeof sessionStorage !== "undefined") {
+        sessionStorage.removeItem("adpp_org_google_flow");
+      }
       setError(getAuthErrorMessage(err, "Lỗi xác thực Google."));
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleCompleteProfileSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError("");
+    setSuccessMsg("");
+
+    if (!formData.fullName.trim()) {
+      setError("Vui lòng nhập họ và tên.");
+      return;
+    }
+    if (!formData.phoneNumber.trim() || formData.phoneNumber.trim().length < 8) {
+      setError("Vui lòng nhập số điện thoại hợp lệ.");
+      return;
+    }
+    if (formData.organizationType !== "Individual" && !formData.organizationName.trim()) {
+      setError("Vui lòng nhập tên tổ chức hoặc đơn vị.");
+      return;
+    }
+
+    setLoading(true);
+    try {
+      if (isUpgradeFlow && upgradeToOrganizer) {
+        const upRes = await upgradeToOrganizer({
+          phoneNumber: formData.phoneNumber.trim(),
+          organizationType: formData.organizationType,
+          organizationName: formData.organizationName.trim() || undefined,
+        });
+        if (upRes.success && upRes.user) {
+          setSuccessMsg("Đã đăng ký thêm quyền Người tổ chức! Đang chuyển đến Organizer Dashboard...");
+          setTimeout(() => {
+            handleRoleRedirect(ROLES.ORGANIZER);
+          }, 400);
+          return;
+        }
+        setError(upRes.message || "Không thể đăng ký thêm quyền Người tổ chức.");
+        return;
+      }
+
+      const res = await userApi.updateMyProfile({
+        fullName: formData.fullName.trim(),
+        phoneNumber: formData.phoneNumber.trim(),
+        organizationType: formData.organizationType,
+        organizationName: formData.organizationName.trim() || undefined,
+      });
+
+      if (res?.success && res.data) {
+        const updated: User = {
+          ...(user || {
+            email: res.data.email,
+            fullName: res.data.fullName,
+            role: ROLES.ORGANIZER,
+          }),
+          fullName: res.data.fullName || formData.fullName.trim(),
+          phoneNumber: res.data.phoneNumber ?? formData.phoneNumber.trim(),
+          organizationType: res.data.organizationType ?? formData.organizationType,
+          organizationName: res.data.organizationName ?? (formData.organizationName.trim() || null),
+        };
+        setUser(updated);
+        setSuccessMsg("Hoàn thiện hồ sơ Người tổ chức thành công! Đang chuyển hướng...");
+        setTimeout(() => {
+          handleRoleRedirect(ROLES.ORGANIZER);
+        }, 400);
+      } else {
+        setError(res?.message || "Không thể cập nhật hồ sơ Người tổ chức.");
+      }
+    } catch (err: unknown) {
+      setError(getAuthErrorMessage(err, "Không thể lưu thông tin hồ sơ."));
     } finally {
       setLoading(false);
     }
@@ -183,19 +366,49 @@ const Register: React.FC = () => {
   return (
     <AppleAuthShell
       variant="register"
-      title={step === "form" ? "Tạo tài khoản mới" : "Xác thực Email OTP"}
+      title={
+        step === "confirm-upgrade"
+          ? "Tài khoản đã tồn tại"
+          : step === "complete-profile"
+          ? "Hoàn thiện hồ sơ Người tổ chức"
+          : step === "form"
+          ? isOrganizer
+            ? "Đăng ký Người tổ chức"
+            : "Đăng ký Người tranh biện"
+          : "Xác thực Email OTP"
+      }
       subtitle={
-        step === "form"
-          ? "Gia nhập nền tảng rèn luyện tranh biện AI chuẩn Quốc tế"
+        step === "confirm-upgrade"
+          ? "Tài khoản Google này đã được đăng ký với vai trò Người tranh biện."
+          : step === "complete-profile"
+          ? "Bổ sung thông tin liên hệ và đơn vị tổ chức để hoàn tất tài khoản"
+          : step === "form"
+          ? isOrganizer
+            ? "Tạo và vận hành giải đấu tranh biện chuyên nghiệp trên ADPP"
+            : "Gia nhập nền tảng rèn luyện tranh biện AI chuẩn Quốc tế"
           : `Nhập mã xác thực 6 chữ số vừa được gửi đến email: ${formData.email}`
       }
       footer={
-        <>
-          Đã có tài khoản?{" "}
-          <Link to="/login" className="font-medium text-accent hover:underline focus-visible:outline-none focus-visible:underline">
-            Đăng nhập ngay
-          </Link>
-        </>
+        <div className="flex flex-col gap-1.5">
+          <div>
+            <Link to="/register" className="font-medium text-label-secondary hover:text-label hover:underline">
+              Chọn lại loại tài khoản
+            </Link>
+            {" · "}
+            <Link
+              to={isOrganizer ? "/register/debater" : "/register/organizer"}
+              className="font-medium text-accent hover:underline"
+            >
+              {isOrganizer ? "Đăng ký Người tranh biện" : "Đăng ký Người tổ chức"}
+            </Link>
+          </div>
+          <div>
+            Đã có tài khoản?{" "}
+            <Link to="/login" className="font-medium text-accent hover:underline focus-visible:outline-none focus-visible:underline">
+              Đăng nhập ngay
+            </Link>
+          </div>
+        </div>
       }
     >
       {/* Step indicator */}
@@ -254,9 +467,10 @@ const Register: React.FC = () => {
         <div>
           <GoogleLoginButton
             onSuccess={handleGoogleSuccess}
-            onError={(msg) => setError(getAuthErrorMessage(msg, "Đăng ký với Google thất bại."))}
+            onError={(msg) => setError(getAuthErrorMessage(msg, "Đăng ký bằng Google thất bại."))}
             disabled={loading}
-            text="Đăng ký với Google"
+            buttonText="signup_with"
+            text="Đăng ký bằng Google"
           />
 
           <div className="my-(--s-5) flex items-center gap-(--s-3)" role="separator" aria-label="hoặc dùng email">
@@ -305,6 +519,70 @@ const Register: React.FC = () => {
               />
             </div>
 
+            {isOrganizer && (
+              <>
+                <div className="flex flex-col gap-(--s-2)">
+                  <label htmlFor="reg-phone" className={labelClass}>
+                    Số điện thoại<span className="sr-only"> (bắt buộc)</span>
+                  </label>
+                  <input
+                    id="reg-phone"
+                    name="phoneNumber"
+                    type="tel"
+                    placeholder="Ví dụ: 0912345678"
+                    autoComplete="tel"
+                    value={formData.phoneNumber}
+                    onChange={handleChange}
+                    required
+                    disabled={loading}
+                    className={fieldClass}
+                  />
+                </div>
+
+                <div className="flex flex-col gap-(--s-2)">
+                  <label htmlFor="reg-org-type" className={labelClass}>
+                    Loại tổ chức
+                  </label>
+                  <select
+                    id="reg-org-type"
+                    name="organizationType"
+                    value={formData.organizationType}
+                    onChange={handleChange}
+                    disabled={loading}
+                    className={fieldClass}
+                  >
+                    {ORGANIZATION_TYPES.map((opt) => (
+                      <option key={opt.value} value={opt.value}>
+                        {opt.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="flex flex-col gap-(--s-2)">
+                  <label htmlFor="reg-org-name" className={labelClass}>
+                    Tên tổ chức hoặc đơn vị
+                    {formData.organizationType === "Individual" ? " (không bắt buộc)" : ""}
+                  </label>
+                  <input
+                    id="reg-org-name"
+                    name="organizationName"
+                    type="text"
+                    placeholder={
+                      formData.organizationType === "Individual"
+                        ? "Có thể bỏ trống nếu đăng ký cá nhân"
+                        : "Ví dụ: CLB Tranh biện Đại học FPT"
+                    }
+                    value={formData.organizationName}
+                    onChange={handleChange}
+                    required={formData.organizationType !== "Individual"}
+                    disabled={loading}
+                    className={fieldClass}
+                  />
+                </div>
+              </>
+            )}
+
             {/* Password Field */}
             <div>
               <PasswordInput
@@ -337,6 +615,18 @@ const Register: React.FC = () => {
               disabled={loading}
             />
 
+            <label className="flex cursor-pointer items-start gap-2.5 text-(length:--text-caption) text-label-secondary">
+              <input
+                id="reg-terms"
+                type="checkbox"
+                checked={acceptedTerms}
+                onChange={(e) => setAcceptedTerms(e.target.checked)}
+                disabled={loading}
+                className="mt-0.5 h-4 w-4 rounded border-separator accent-accent"
+              />
+              <span>Tôi đồng ý với Điều khoản sử dụng và Chính sách bảo mật của ADPP.</span>
+            </label>
+
             <button type="submit" disabled={loading} className={primaryButton}>
               {loading ? (
                 <>
@@ -349,6 +639,135 @@ const Register: React.FC = () => {
             </button>
           </form>
         </div>
+      ) : step === "confirm-upgrade" ? (
+        <div className="flex flex-col gap-(--s-4)" data-testid="confirm-upgrade-organizer">
+          <div className="rounded-ap-md border border-indigo-200 bg-indigo-50/70 p-4 text-(length:--text-callout) text-label dark:border-indigo-800 dark:bg-indigo-950/40">
+            Tài khoản Google này đã được đăng ký với vai trò Người tranh biện. Bạn có muốn đăng ký thêm quyền Người tổ chức không?
+          </div>
+          <p className="text-(length:--text-caption) text-label-secondary">
+            Email: <strong>{formData.email || user?.email}</strong>. Quyền Người tranh biện, lượt AI và lịch sử cũ sẽ được giữ nguyên.
+          </p>
+          <button
+            type="button"
+            disabled={loading}
+            onClick={() => setStep("complete-profile")}
+            className={primaryButton}
+          >
+            Đăng ký quyền Người tổ chức
+          </button>
+          <button
+            type="button"
+            disabled={loading}
+            onClick={() => handleRoleRedirect(ROLES.DEBATER)}
+            className="flex h-12 w-full cursor-pointer items-center justify-center rounded-ap-pill border border-separator bg-canvas-secondary px-(--s-5) text-(length:--text-body) font-medium text-label transition-colors hover:bg-accent-soft"
+          >
+            Tiếp tục với tài khoản Người tranh biện
+          </button>
+        </div>
+      ) : step === "complete-profile" ? (
+        <form onSubmit={handleCompleteProfileSubmit} className="flex flex-col gap-(--s-4)">
+          <div className="flex flex-col gap-(--s-2)">
+            <label htmlFor="complete-fullname" className={labelClass}>
+              Họ và tên
+            </label>
+            <input
+              id="complete-fullname"
+              name="fullName"
+              type="text"
+              placeholder="Ví dụ: Nguyễn Văn A"
+              value={formData.fullName}
+              onChange={handleChange}
+              required
+              disabled={loading}
+              className={fieldClass}
+            />
+          </div>
+
+          <div className="flex flex-col gap-(--s-2)">
+            <label htmlFor="complete-email" className={labelClass}>
+              Email Google
+            </label>
+            <input
+              id="complete-email"
+              name="email"
+              type="email"
+              value={formData.email || user?.email || ""}
+              readOnly
+              disabled
+              className={fieldClass}
+            />
+          </div>
+
+          <div className="flex flex-col gap-(--s-2)">
+            <label htmlFor="complete-phone" className={labelClass}>
+              Số điện thoại
+            </label>
+            <input
+              id="complete-phone"
+              name="phoneNumber"
+              type="tel"
+              placeholder="Ví dụ: 0912345678"
+              value={formData.phoneNumber}
+              onChange={handleChange}
+              required
+              disabled={loading}
+              className={fieldClass}
+            />
+          </div>
+
+          <div className="flex flex-col gap-(--s-2)">
+            <label htmlFor="complete-org-type" className={labelClass}>
+              Loại tổ chức
+            </label>
+            <select
+              id="complete-org-type"
+              name="organizationType"
+              value={formData.organizationType}
+              onChange={handleChange}
+              disabled={loading}
+              className={fieldClass}
+            >
+              {ORGANIZATION_TYPES.map((opt) => (
+                <option key={opt.value} value={opt.value}>
+                  {opt.label}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className="flex flex-col gap-(--s-2)">
+            <label htmlFor="complete-org-name" className={labelClass}>
+              Tên tổ chức hoặc đơn vị
+              {formData.organizationType === "Individual" ? " (không bắt buộc)" : ""}
+            </label>
+            <input
+              id="complete-org-name"
+              name="organizationName"
+              type="text"
+              placeholder={
+                formData.organizationType === "Individual"
+                  ? "Có thể bỏ trống nếu đăng ký cá nhân"
+                  : "Ví dụ: CLB Tranh biện Đại học FPT"
+              }
+              value={formData.organizationName}
+              onChange={handleChange}
+              required={formData.organizationType !== "Individual"}
+              disabled={loading}
+              className={fieldClass}
+            />
+          </div>
+
+          <button type="submit" disabled={loading} className={primaryButton}>
+            {loading ? (
+              <>
+                {spinner}
+                <span>Đang lưu hồ sơ...</span>
+              </>
+            ) : (
+              <span>Hoàn tất & vào trang Quản lý</span>
+            )}
+          </button>
+        </form>
       ) : (
         /* STEP 2: OTP VERIFICATION */
         <form onSubmit={handleVerifyOtpSubmit} className="flex flex-col gap-(--s-4)">

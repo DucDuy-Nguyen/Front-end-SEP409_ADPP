@@ -38,21 +38,71 @@ import EditFactModal from "./EditFactModal";
 const PAGE_SIZE = 20;
 
 interface ApiErrorInfo {
+  status?: number;
   is503: boolean;
+  title: string;
   message: string;
 }
 
 function extractApiError(err: unknown, fallback: string): ApiErrorInfo {
+  let status: number | undefined;
+  let rawMsg: string | undefined;
+
   if (err instanceof AxiosError) {
-    const status = err.response?.status;
+    status = err.response?.status;
     const data = err.response?.data as { message?: string; detail?: string } | undefined;
-    const msg = data?.message || data?.detail || err.message || fallback;
-    return { is503: status === 503, message: msg };
+    rawMsg = data?.message || data?.detail || err.message;
+  } else if (err && typeof err === "object") {
+    const obj = err as {
+      status?: number;
+      statusCode?: number;
+      message?: string;
+      detail?: string;
+      response?: { status?: number; data?: { message?: string; detail?: string } };
+    };
+    status = obj.status ?? obj.statusCode ?? obj.response?.status;
+    rawMsg = obj.message || obj.detail || obj.response?.data?.message || obj.response?.data?.detail;
   }
-  if (err instanceof Error) {
-    return { is503: false, message: err.message || fallback };
+
+  if (status === 401) {
+    return {
+      status,
+      is503: false,
+      title: "Phiên đăng nhập hết hạn (HTTP 401)",
+      message: rawMsg || "Phiên đăng nhập đã hết hạn hoặc không hợp lệ. Vui lòng đăng nhập lại.",
+    };
   }
-  return { is503: false, message: fallback };
+  if (status === 403) {
+    return {
+      status,
+      is503: false,
+      title: "Không có quyền truy cập (HTTP 403)",
+      message: rawMsg || "Tài khoản hiện tại không có quyền truy cập chức năng Kho tri thức này.",
+    };
+  }
+  if (status === 502 || status === 503 || status === 0) {
+    return {
+      status,
+      is503: true,
+      title: `Dịch vụ Kho tri thức RAG hiện chưa sẵn sàng${status ? ` (HTTP ${status})` : ""}`,
+      message: rawMsg || "Không thể kết nối tới dịch vụ Kho tri thức RAG.",
+    };
+  }
+  if (status && status >= 500) {
+    return {
+      status,
+      is503: false,
+      title: `Lỗi hệ thống (HTTP ${status})`,
+      message: rawMsg || "Lỗi máy chủ khi xử lý Kho tri thức.",
+    };
+  }
+
+  return {
+    status,
+    is503: false,
+    title: "Không thể tải dữ liệu Kho tri thức",
+    message: rawMsg || (err instanceof Error ? err.message : fallback) || fallback,
+  };
 }
 
 const STATUS_BADGE: Record<FactCardStatus, { label: string; className: string }> = {
@@ -71,8 +121,10 @@ const STATUS_BADGE: Record<FactCardStatus, { label: string; className: string }>
 };
 
 const KnowledgeBaseManagement: React.FC = () => {
-  const { role } = useAuth();
-  const isAdmin = role === ROLES.ADMIN;
+  const { role, user } = useAuth();
+  const isAdmin =
+    role === ROLES.ADMIN ||
+    (user?.roles ?? []).some((r) => r.toLowerCase() === "admin");
 
   const [activeTab, setActiveTab] = useState<"sources" | "facts">("sources");
 
@@ -119,9 +171,15 @@ const KnowledgeBaseManagement: React.FC = () => {
         setStats(res.data);
         setServiceBanner(null);
       } else {
-        setServiceBanner({ is503: false, message: res.message || "Không thể tải thống kê kho tri thức." });
+        setStats(null);
+        setServiceBanner({
+          is503: false,
+          title: "Không thể tải dữ liệu Kho tri thức",
+          message: res.message || "Không thể tải thống kê kho tri thức.",
+        });
       }
     } catch (err) {
+      setStats(null);
       setServiceBanner(extractApiError(err, "Không thể kết nối tới dịch vụ Kho tri thức."));
     } finally {
       setLoadingStats(false);
@@ -141,7 +199,11 @@ const KnowledgeBaseManagement: React.FC = () => {
         setSourcesTotal(res.data.total ?? 0);
         setServiceBanner(null);
       } else {
-        setServiceBanner({ is503: false, message: res.message || "Không thể tải danh sách nguồn." });
+        setServiceBanner({
+          is503: false,
+          title: "Không thể tải dữ liệu Kho tri thức",
+          message: res.message || "Không thể tải danh sách nguồn.",
+        });
       }
     } catch (err) {
       setServiceBanner(extractApiError(err, "Không thể tải danh sách nguồn tài liệu."));
@@ -167,7 +229,11 @@ const KnowledgeBaseManagement: React.FC = () => {
         setSelectedFactIds([]);
         setServiceBanner(null);
       } else {
-        setServiceBanner({ is503: false, message: res.message || "Không thể tải danh sách dữ kiện." });
+        setServiceBanner({
+          is503: false,
+          title: "Không thể tải dữ liệu Kho tri thức",
+          message: res.message || "Không thể tải danh sách dữ kiện.",
+        });
       }
     } catch (err) {
       setServiceBanner(extractApiError(err, "Không thể tải danh sách dữ kiện (Fact Cards)."));
@@ -399,31 +465,37 @@ const KnowledgeBaseManagement: React.FC = () => {
         </div>
       </div>
 
-      {/* 503 / Service Error Banner */}
+      {/* 401 / 403 / 503 / Service Error Banner */}
       {serviceBanner && (
         <div
           role="alert"
           data-testid="kb-service-banner"
-          className={`p-4 rounded-2xl border flex items-start gap-3 ${
+          className={`p-4 rounded-2xl border flex items-start justify-between gap-3 ${
             serviceBanner.is503
               ? "bg-amber-50 dark:bg-amber-950/40 border-amber-300 dark:border-amber-800 text-amber-900 dark:text-amber-200"
               : "bg-rose-50 dark:bg-rose-950/40 border-rose-200 dark:border-rose-800 text-rose-800 dark:text-rose-200"
           }`}
         >
-          <AlertTriangle size={18} className="shrink-0 mt-0.5" />
-          <div className="text-xs sm:text-sm space-y-1">
-            <p className="font-bold">
-              {serviceBanner.is503
-                ? "Dịch vụ Kho tri thức RAG hiện chưa sẵn sàng (HTTP 503)"
-                : "Không thể tải dữ liệu Kho tri thức"}
-            </p>
-            <p className="opacity-90">{serviceBanner.message}</p>
-            {serviceBanner.is503 && (
-              <p className="text-xs opacity-80">
-                Kiểm tra `ai-evaluator-service` đã bật `RAG_ENABLED=true` và kết nối Postgres pgvector chưa.
-              </p>
-            )}
+          <div className="flex items-start gap-3">
+            <AlertTriangle size={18} className="shrink-0 mt-0.5" />
+            <div className="text-xs sm:text-sm space-y-1">
+              <p className="font-bold">{serviceBanner.title}</p>
+              <p className="opacity-90">{serviceBanner.message}</p>
+              {serviceBanner.is503 && (
+                <p className="text-xs opacity-80">
+                  Kiểm tra `ai-evaluator-service` đã bật `RAG_ENABLED=true` và kết nối Postgres pgvector chưa.
+                </p>
+              )}
+            </div>
           </div>
+          <button
+            type="button"
+            onClick={() => void refreshAll()}
+            className="inline-flex shrink-0 items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white/80 dark:bg-slate-900/80 border border-current/20 text-xs font-bold hover:bg-white cursor-pointer"
+          >
+            <RefreshCw size={13} />
+            <span>Thử lại</span>
+          </button>
         </div>
       )}
 
@@ -449,31 +521,31 @@ const KnowledgeBaseManagement: React.FC = () => {
         {[
           {
             label: "Tổng nguồn",
-            value: stats?.total_sources ?? 0,
+            value: stats ? stats.total_sources : null,
             icon: BookOpen,
             tone: "text-slate-700 dark:text-slate-200 bg-slate-100 dark:bg-slate-800",
           },
           {
             label: "Tổng Fact Cards",
-            value: stats?.totals.total ?? 0,
+            value: stats ? stats.totals.total : null,
             icon: FileText,
             tone: "text-blue-700 dark:text-blue-300 bg-blue-50 dark:bg-blue-950/50",
           },
           {
             label: "Đã duyệt",
-            value: stats?.totals.approved ?? 0,
+            value: stats ? stats.totals.approved : null,
             icon: CheckCircle2,
             tone: "text-[#008A64] dark:text-[#34D399] bg-emerald-50 dark:bg-emerald-950/50",
           },
           {
             label: "Chờ duyệt",
-            value: stats?.totals.pending ?? 0,
+            value: stats ? stats.totals.pending : null,
             icon: Clock,
             tone: "text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/50",
           },
           {
             label: "Từ chối",
-            value: stats?.totals.rejected ?? 0,
+            value: stats ? stats.totals.rejected : null,
             icon: XCircle,
             tone: "text-rose-700 dark:text-rose-300 bg-rose-50 dark:bg-rose-950/50",
           },
@@ -489,7 +561,16 @@ const KnowledgeBaseManagement: React.FC = () => {
                   {kpi.label}
                 </p>
                 <p className="text-xl sm:text-2xl font-extrabold text-slate-900 dark:text-[#F8FAFC] mt-0.5">
-                  {loadingStats && !stats ? "—" : kpi.value}
+                  {loadingStats && !stats ? (
+                    <span
+                      className="inline-block h-7 w-10 rounded bg-slate-200 dark:bg-slate-700 animate-pulse"
+                      aria-label="Đang tải thống kê"
+                    />
+                  ) : kpi.value === null ? (
+                    "—"
+                  ) : (
+                    kpi.value
+                  )}
                 </p>
               </div>
               <div className={`w-10 h-10 rounded-xl flex items-center justify-center ${kpi.tone}`}>
@@ -661,15 +742,17 @@ const KnowledgeBaseManagement: React.FC = () => {
                             >
                               Xem dẫn chứng
                             </button>
-                            <button
-                              type="button"
-                              disabled={busyAction}
-                              onClick={() => void handleDeleteSource(src)}
-                              aria-label={`Xoá nguồn ${src.title}`}
-                              className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 cursor-pointer"
-                            >
-                              <Trash2 size={15} />
-                            </button>
+                            {isAdmin && (
+                              <button
+                                type="button"
+                                disabled={busyAction}
+                                onClick={() => void handleDeleteSource(src)}
+                                aria-label={`Xoá nguồn ${src.title}`}
+                                className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 cursor-pointer"
+                              >
+                                <Trash2 size={15} />
+                              </button>
+                            )}
                           </div>
                         </td>
                       </tr>
@@ -785,8 +868,8 @@ const KnowledgeBaseManagement: React.FC = () => {
               </form>
             </div>
 
-            {/* Batch actions */}
-            {selectedFactIds.length > 0 && (
+            {/* Batch actions (Admin only) */}
+            {isAdmin && selectedFactIds.length > 0 && (
               <div className="p-3 rounded-xl bg-emerald-50/80 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800 flex flex-wrap items-center justify-between gap-2">
                 <span className="text-xs font-bold text-slate-800 dark:text-slate-200">
                   Đã chọn {selectedFactIds.length} Fact Cards
@@ -832,15 +915,19 @@ const KnowledgeBaseManagement: React.FC = () => {
             ) : (
               <div className="space-y-2.5">
                 <div className="flex items-center justify-between px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-900/40 text-xs text-slate-600 dark:text-slate-400">
-                  <label className="inline-flex items-center gap-2 font-semibold cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={allSelectedOnPage}
-                      onChange={toggleSelectAllOnPage}
-                      className="accent-[#008A64] w-4 h-4"
-                    />
-                    <span>Chọn tất cả trang này ({facts.length})</span>
-                  </label>
+                  {isAdmin ? (
+                    <label className="inline-flex items-center gap-2 font-semibold cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={allSelectedOnPage}
+                        onChange={toggleSelectAllOnPage}
+                        className="accent-[#008A64] w-4 h-4"
+                      />
+                      <span>Chọn tất cả trang này ({facts.length})</span>
+                    </label>
+                  ) : (
+                    <span className="font-semibold">Danh sách Fact Cards</span>
+                  )}
                   <span>
                     Trang {factsPage}/{factsTotalPages} · {factsTotal} kết quả
                   </span>
@@ -848,7 +935,7 @@ const KnowledgeBaseManagement: React.FC = () => {
 
                 {facts.map((fact) => {
                   const badge = STATUS_BADGE[fact.status] ?? STATUS_BADGE.pending;
-                  const checked = selectedFactIds.includes(fact.id);
+                  const checked = isAdmin && selectedFactIds.includes(fact.id);
                   return (
                     <div
                       key={fact.id}
@@ -859,13 +946,15 @@ const KnowledgeBaseManagement: React.FC = () => {
                       }`}
                     >
                       <div className="flex items-start gap-3">
-                        <input
-                          type="checkbox"
-                          checked={checked}
-                          onChange={() => toggleFactSelection(fact.id)}
-                          aria-label={`Chọn fact ${fact.id}`}
-                          className="accent-[#008A64] w-4 h-4 mt-1 shrink-0"
-                        />
+                        {isAdmin && (
+                          <input
+                            type="checkbox"
+                            checked={checked}
+                            onChange={() => toggleFactSelection(fact.id)}
+                            aria-label={`Chọn fact ${fact.id}`}
+                            className="accent-[#008A64] w-4 h-4 mt-1 shrink-0"
+                          />
+                        )}
 
                         <div className="flex-1 min-w-0 space-y-2">
                           <div className="flex flex-wrap items-center gap-2 text-[11px]">
@@ -900,51 +989,53 @@ const KnowledgeBaseManagement: React.FC = () => {
                           )}
                         </div>
 
-                        <div className="flex flex-col sm:flex-row items-end sm:items-center gap-1 shrink-0">
-                          <button
-                            type="button"
-                            onClick={() => setEditingFact(fact)}
-                            title="Sửa nhanh"
-                            aria-label="Sửa nhanh"
-                            className="p-1.5 rounded-lg text-slate-500 hover:text-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
-                          >
-                            <Pencil size={15} />
-                          </button>
-                          {fact.status !== "approved" && (
+                        {isAdmin && (
+                          <div className="flex flex-col sm:flex-row items-end sm:items-center gap-1 shrink-0">
+                            <button
+                              type="button"
+                              onClick={() => setEditingFact(fact)}
+                              title="Sửa nhanh"
+                              aria-label="Sửa nhanh"
+                              className="p-1.5 rounded-lg text-slate-500 hover:text-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+                            >
+                              <Pencil size={15} />
+                            </button>
+                            {fact.status !== "approved" && (
+                              <button
+                                type="button"
+                                disabled={busyAction}
+                                onClick={() => void handleSingleStatus(fact.id, "approved")}
+                                title="Duyệt"
+                                aria-label="Duyệt"
+                                className="p-1.5 rounded-lg text-emerald-600 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 cursor-pointer"
+                              >
+                                <Check size={16} />
+                              </button>
+                            )}
+                            {fact.status !== "rejected" && (
+                              <button
+                                type="button"
+                                disabled={busyAction}
+                                onClick={() => void handleSingleStatus(fact.id, "rejected")}
+                                title="Từ chối"
+                                aria-label="Từ chối"
+                                className="p-1.5 rounded-lg text-amber-600 hover:bg-amber-50 dark:hover:bg-amber-950/40 cursor-pointer"
+                              >
+                                <X size={16} />
+                              </button>
+                            )}
                             <button
                               type="button"
                               disabled={busyAction}
-                              onClick={() => void handleSingleStatus(fact.id, "approved")}
-                              title="Duyệt"
-                              aria-label="Duyệt"
-                              className="p-1.5 rounded-lg text-emerald-600 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 cursor-pointer"
+                              onClick={() => void handleDeleteFact(fact)}
+                              title="Xoá"
+                              aria-label="Xoá"
+                              className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 cursor-pointer"
                             >
-                              <Check size={16} />
+                              <Trash2 size={15} />
                             </button>
-                          )}
-                          {fact.status !== "rejected" && (
-                            <button
-                              type="button"
-                              disabled={busyAction}
-                              onClick={() => void handleSingleStatus(fact.id, "rejected")}
-                              title="Từ chối"
-                              aria-label="Từ chối"
-                              className="p-1.5 rounded-lg text-amber-600 hover:bg-amber-50 dark:hover:bg-amber-950/40 cursor-pointer"
-                            >
-                              <X size={16} />
-                            </button>
-                          )}
-                          <button
-                            type="button"
-                            disabled={busyAction}
-                            onClick={() => void handleDeleteFact(fact)}
-                            title="Xoá"
-                            aria-label="Xoá"
-                            className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 cursor-pointer"
-                          >
-                            <Trash2 size={15} />
-                          </button>
-                        </div>
+                          </div>
+                        )}
                       </div>
                     </div>
                   );

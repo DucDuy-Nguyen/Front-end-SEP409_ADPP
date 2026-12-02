@@ -8,12 +8,19 @@ export type RoleType =
   | "Member"
   | "Admin";
 
+export type AccountRegistrationType = "Debater" | "Organizer";
+
+export type OrganizationType = "Individual" | "School" | "Club" | "Enterprise" | "Other";
+
 export interface UserInfoDto {
   userId: number;
   /** Public 5-character user ID (e.g. "47th5"): the only ID shown to people. */
   userCode?: string | null;
   fullName: string;
   email: string;
+  phoneNumber?: string | null;
+  organizationName?: string | null;
+  organizationType?: string | null;
   roles: string[];
 }
 
@@ -30,6 +37,8 @@ export interface User {
   dateOfBirth?: string;
   gender?: string;
   phoneNumber?: string;
+  organizationName?: string | null;
+  organizationType?: string | null;
   isEmailVerified?: boolean;
   isActive?: boolean;
   createdAt?: string;
@@ -44,6 +53,16 @@ export interface LoginRequest {
 
 export interface GoogleLoginRequest {
   idToken: string;
+  accountType?: AccountRegistrationType;
+  phoneNumber?: string;
+  organizationName?: string;
+  organizationType?: OrganizationType;
+}
+
+export interface UpgradeToOrganizerRequest {
+  phoneNumber: string;
+  organizationType: OrganizationType;
+  organizationName?: string;
 }
 
 export interface RegisterRequest {
@@ -51,6 +70,10 @@ export interface RegisterRequest {
   email: string;
   password: string;
   confirmPassword?: string;
+  accountType?: AccountRegistrationType;
+  phoneNumber?: string;
+  organizationName?: string;
+  organizationType?: OrganizationType;
   role?: "Debater" | "Organizer" | "Learner" | "Educator" | "Lecturer" | "Member" | "Administrator" | "Admin";
 }
 
@@ -91,6 +114,8 @@ export interface UserProfileResponse {
   dateOfBirth?: string;
   gender?: string;
   phoneNumber?: string;
+  organizationName?: string | null;
+  organizationType?: string | null;
   isEmailVerified: boolean;
   isActive: boolean;
   createdAt: string;
@@ -104,6 +129,8 @@ export interface UpdateProfileRequest {
   dateOfBirth?: string;
   gender?: string;
   phoneNumber?: string;
+  organizationName?: string;
+  organizationType?: string;
 }
 
 export interface RefreshTokenRequest {
@@ -131,7 +158,13 @@ export interface AuthContextType {
   isAuthenticated: boolean;
   loading: boolean;
   login: (credentials: LoginRequest) => Promise<{ success: boolean; message?: string; user?: User }>;
-  googleLogin: (idToken: string) => Promise<{ success: boolean; message?: string; user?: User }>;
+  googleLogin: (
+    idToken: string,
+    options?: Omit<GoogleLoginRequest, "idToken">
+  ) => Promise<{ success: boolean; message?: string; user?: User }>;
+  upgradeToOrganizer?: (
+    data: UpgradeToOrganizerRequest
+  ) => Promise<{ success: boolean; message?: string; user?: User }>;
   logout: () => Promise<void>;
   setUser: (user: User | null) => void;
 }
