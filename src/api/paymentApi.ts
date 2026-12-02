@@ -17,6 +17,7 @@ import {
   PaymentHistoryFilterParams,
   RewardStatusResponse,
   RewardClaimResponse,
+  RedeemDebatePassResponse,
   ArgumentHintRequest,
   ArgumentHintResponse,
 } from "../types";
@@ -162,6 +163,13 @@ const paymentApi = {
    */
   claimDailyLoginReward: (): Promise<ApiResponse<RewardClaimResponse>> =>
     axiosClient.post("/rewards/daily-login"),
+
+  /**
+   * POST /api/rewards/redeem-debate-pass
+   * Quy đổi 200 Điểm thưởng lấy 1 lượt AI Debate
+   */
+  redeemDebatePass: (quantity = 1): Promise<ApiResponse<RedeemDebatePassResponse>> =>
+    axiosClient.post("/rewards/redeem-debate-pass", { quantity }),
 };
 
 export default paymentApi;

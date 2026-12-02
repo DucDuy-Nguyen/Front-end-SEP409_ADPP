@@ -246,6 +246,7 @@ const Payments: React.FC<PaymentsProps> = ({ workspace = "debater" }) => {
   const [walletTxError, setWalletTxError] = useState("");
   const [rewardStatus, setRewardStatus] = useState<RewardStatusResponse | null>(null);
   const [claimingReward, setClaimingReward] = useState(false);
+  const [redeemingPass, setRedeemingPass] = useState(false);
 
   // PayOS Payment states
   const [buyingCode, setBuyingCode] = useState<string | null>(null);
@@ -649,6 +650,29 @@ const Payments: React.FC<PaymentsProps> = ({ workspace = "debater" }) => {
     }
   };
 
+  const redeemCost = rewardStatus?.redeemDebatePassCost ?? 200;
+
+  const handleRedeemDebatePass = async () => {
+    clearPaymentAlerts();
+    setRedeemingPass(true);
+    try {
+      const res = await paymentApi.redeemDebatePass(1);
+      if (res?.success && res.data) {
+        await Promise.all([refreshBalance(), refreshEntitlements(), loadAllData()]);
+        setPaymentSuccessMsg(
+          `Đã quy đổi thành công ${res.data.passesGranted} lượt AI Debate (-${res.data.pointsSpent} điểm thưởng)!`
+        );
+      } else {
+        setPaymentError(res?.message || "Không thể quy đổi điểm thưởng lúc này.");
+      }
+    } catch (err: unknown) {
+      const e = err as { message?: string; response?: { data?: { message?: string } } };
+      setPaymentError(e.response?.data?.message || e.message || "Không thể quy đổi điểm thưởng lúc này.");
+    } finally {
+      setRedeemingPass(false);
+    }
+  };
+
   return (
     <div className="mx-auto max-w-6xl space-y-6 pb-10">
       <AppPageHeader
@@ -780,7 +804,7 @@ const Payments: React.FC<PaymentsProps> = ({ workspace = "debater" }) => {
           <div className="flex items-center gap-2.5 text-xs sm:text-sm font-medium text-emerald-900 dark:text-emerald-200">
             <Gift className="h-5 w-5 text-emerald-600 dark:text-emerald-400" />
             <span>
-              Bạn có thể nhận <strong>+{rewardStatus.dailyLoginAmount} điểm thưởng</strong> điểm danh hôm nay (dùng cho AI Hint).
+              Bạn có thể nhận <strong>+{rewardStatus.dailyLoginAmount} điểm thưởng</strong> điểm danh hôm nay (đủ {redeemCost} điểm đổi 1 lượt AI Debate).
             </span>
           </div>
           <button
@@ -1487,9 +1511,22 @@ const Payments: React.FC<PaymentsProps> = ({ workspace = "debater" }) => {
                 <strong className="text-emerald-700 dark:text-emerald-400">
                   {balance !== null ? balance.toLocaleString("vi-VN") : "0"} điểm
                 </strong>
-                . Dùng cho AI Hint (5 điểm/lần). Các giao dịch mô hình Credit cũ được gắn nhãn riêng.
+                . Tích lũy đủ <strong>{redeemCost} điểm thưởng</strong> để quy đổi thành <strong>1 lượt AI Debate</strong>.
               </p>
             </div>
+            {!isOrganizer && (
+              <button
+                type="button"
+                disabled={redeemingPass || (balance ?? 0) < redeemCost}
+                onClick={() => void handleRedeemDebatePass()}
+                className="inline-flex items-center gap-2 rounded-full bg-emerald-600 px-4 py-2 text-xs font-semibold text-white shadow-xs transition-colors hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                <Sparkles className="h-3.5 w-3.5" />
+                {redeemingPass
+                  ? "Đang quy đổi..."
+                  : `Đổi ${redeemCost} điểm → 1 lượt AI Debate`}
+              </button>
+            )}
           </div>
 
           {walletTxError ? (

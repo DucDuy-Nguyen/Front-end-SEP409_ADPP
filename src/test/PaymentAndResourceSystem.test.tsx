@@ -328,7 +328,7 @@ describe("Header & AccountResourceOverview synchronization", () => {
     expect(screen.getByTestId("resource-card-ai-debate")).toHaveTextContent("Đã cấp: 20");
     expect(screen.getByTestId("resource-card-ai-debate")).toHaveTextContent("Đã dùng: 6");
     expect(screen.getByTestId("resource-card-ai-debate")).toHaveTextContent("Đã mua: 15");
-    expect(screen.getByTestId("resource-card-ai-hint")).toHaveTextContent("~39 lần khả dụng");
+    expect(screen.getByTestId("resource-card-ai-hint")).toHaveTextContent("Miễn phí");
     expect(screen.queryByTestId("resource-card-organizer")).not.toBeInTheDocument();
     expect(screen.getByTestId("resource-card-reward-points")).toHaveTextContent("195 điểm");
 

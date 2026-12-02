@@ -247,23 +247,19 @@ export const AccountResourceOverview: React.FC<AccountResourceOverviewProps> = (
                 Gợi ý AI Hint
               </span>
               <span className="rounded-full bg-cyan-600/10 px-2.5 py-0.5 text-[10px] font-bold text-cyan-800 dark:bg-cyan-400/15 dark:text-cyan-300">
-                {AI_HINT_POINT_COST} điểm / lần
+                Miễn phí
               </span>
             </div>
 
-            {isLoadingWallet ? (
-              <div className="mt-3 h-9 w-28 animate-pulse rounded-xl bg-cyan-200/60 dark:bg-cyan-900/60" />
-            ) : (
-              <p className="mt-2 text-3xl font-bold tabular-nums text-slate-900 dark:text-white">
-                ~{estimatedHints.toLocaleString("vi-VN")}{" "}
-                <span className="text-sm font-medium text-slate-500 dark:text-slate-400">
-                  lần khả dụng
-                </span>
-              </p>
-            )}
+            <p className="mt-2 text-2xl font-bold text-slate-900 dark:text-white">
+              Tự động{" "}
+              <span className="text-sm font-medium text-slate-500 dark:text-slate-400">
+                vòng Phản biện
+              </span>
+            </p>
 
             <p className="mt-2 text-[11px] leading-relaxed text-slate-600 dark:text-slate-300">
-              AI Hint trừ trực tiếp <strong>{AI_HINT_POINT_COST} điểm thưởng</strong> mỗi lần yêu cầu gợi ý lập luận trong trận.
+              AI Hint miễn phí 100%, tự động xuất hiện 1 lần duy nhất ở vòng Phản biện (AI Debate &amp; P2P 1v1/2v2).
             </p>
           </div>
 
@@ -434,7 +430,7 @@ export const AccountResourceOverview: React.FC<AccountResourceOverviewProps> = (
             )}
 
             <p className="mt-2 text-[11px] leading-relaxed text-slate-600 dark:text-slate-300">
-              Điểm thưởng dùng cho AI Hint. Không phải tiền thật, tách biệt hoàn toàn với lượt AI Debate.
+              Quy đổi <strong>200 điểm thưởng = 1 lượt AI Debate</strong>. Không phải tiền thật, tích lũy qua điểm danh hàng ngày.
             </p>
           </div>
 

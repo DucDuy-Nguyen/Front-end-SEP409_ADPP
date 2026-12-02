@@ -235,6 +235,15 @@ export interface RewardStatusResponse {
   dailyLoginAmount: number;
   canClaimFirstLogin: boolean;
   firstLoginAmount: number;
+  redeemDebatePassCost?: number;
+}
+
+export interface RedeemDebatePassResponse {
+  passesGranted: number;
+  pointsSpent: number;
+  newRewardBalance: number;
+  totalRemainingPasses: number;
+  redeemedAt: string;
 }
 
 export interface RewardClaimResponse {
