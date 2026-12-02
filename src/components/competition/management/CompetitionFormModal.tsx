@@ -610,12 +610,12 @@ const CompetitionFormModal: React.FC<Props> = ({
                 <span className="font-semibold text-rose-700">
                   ⚠️ Bạn chưa có quyền Organizer quy mô {requiredScale}.
                 </span>
-                <a
-                  href="/debater/payments?tab=organizer"
+                <Link
+                  to={`/organizer/payments?highlight=${requiredScale}&returnTo=${encodeURIComponent("/organizer/competitions")}`}
                   className="px-2.5 py-1 bg-rose-600 hover:bg-rose-700 text-white rounded-lg font-bold text-[11px] transition-colors"
                 >
                   Mua gói Organizer →
-                </a>
+                </Link>
               </div>
             )}
           </div>

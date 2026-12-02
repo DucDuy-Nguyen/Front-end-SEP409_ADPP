@@ -208,7 +208,7 @@ const AppleAuthShell: React.FC<AppleAuthShellProps> = ({
       </div>
 
       {/* RIGHT 50% — High-Contrast Form Area (Prioritized on Mobile) */}
-      <div className="w-full lg:w-1/2 flex flex-col justify-center px-4 py-8 sm:px-8 lg:px-12 xl:px-16">
+      <div className="w-full lg:w-1/2 flex flex-col justify-center px-4 py-10 sm:px-8 sm:py-12 lg:px-12 xl:px-16">
         <motion.main
           initial={{ opacity: 0, y: 14 }}
           animate={{ opacity: 1, y: 0 }}

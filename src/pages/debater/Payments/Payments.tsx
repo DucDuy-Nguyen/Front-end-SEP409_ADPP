@@ -1,9 +1,11 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { useSearchParams } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import {
   AlertCircle,
   AlertTriangle,
+  ArrowRight,
   Bot,
+  Building2,
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
@@ -26,9 +28,11 @@ import {
   X,
 } from "lucide-react";
 import paymentApi from "../../../api/paymentApi";
+import { useAuth } from "../../../hooks/useAuth";
 import { useCredit } from "../../../hooks/useCredit";
 import {
   CustomDebatePassesQuoteResponse,
+  OrganizationType,
   PackageUsageHistoryItemDto,
   PaymentHistoryItemDto,
   RewardStatusResponse,
@@ -38,6 +42,7 @@ import {
 import { AppPageHeader, AdppMascot } from "../../../components/common";
 import AccountResourceOverview from "../../../components/payment/AccountResourceOverview";
 import PaymentDetailModal from "../../../components/payment/PaymentDetailModal";
+import { getAvailableWorkspaces } from "../../../utils/roleRedirect";
 import {
   formatPackageUsageItem,
   formatPaymentPurposeLabel,
@@ -135,12 +140,20 @@ const SCALE_DESCRIPTIONS: Record<string, string> = {
 
 const QUICK_AMOUNTS_VND = [10_000, 25_000, 50_000, 100_000];
 
-const normalizeTab = (raw: string | null): Exclude<PaymentsTab, "history"> => {
+const normalizeTab = (
+  raw: string | null,
+  isOrganizer: boolean
+): Exclude<PaymentsTab, "history"> => {
   if (raw === "history") return "usage-history";
+  if (isOrganizer) {
+    if (raw === "organizer" || raw === "payment-history" || raw === "usage-history") {
+      return raw;
+    }
+    return "organizer";
+  }
   if (
     raw === "debater" ||
     raw === "custom" ||
-    raw === "organizer" ||
     raw === "payment-history" ||
     raw === "usage-history" ||
     raw === "rewards"
@@ -150,23 +163,54 @@ const normalizeTab = (raw: string | null): Exclude<PaymentsTab, "history"> => {
   return "debater";
 };
 
-const Payments: React.FC = () => {
+export interface PaymentsProps {
+  workspace?: "debater" | "organizer";
+}
+
+const Payments: React.FC<PaymentsProps> = ({ workspace = "debater" }) => {
+  const isOrganizer = workspace === "organizer";
+  const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
+  let auth: ReturnType<typeof useAuth> | null = null;
+  try {
+    auth = useAuth();
+  } catch {
+    auth = null;
+  }
+  const user = auth?.user ?? null;
+  const upgradeToOrganizer = auth?.upgradeToOrganizer;
   const {
     balance,
     refreshBalance,
     refreshEntitlements,
   } = useCredit();
 
+  const availableWorkspaces = getAvailableWorkspaces(user);
+  const canUseOrganizer = availableWorkspaces.includes("Organizer");
+  const highlightScale = (searchParams.get("highlight") || "").toUpperCase();
+  const returnTo = searchParams.get("returnTo") || "";
+
   const [activeTab, setActiveTab] = useState<Exclude<PaymentsTab, "history">>(() =>
-    normalizeTab(searchParams.get("tab"))
+    normalizeTab(searchParams.get("tab"), isOrganizer)
   );
 
   // A notification link ("?tab=payment-history") while already on this page: follow the URL
   const urlTab = searchParams.get("tab");
   useEffect(() => {
-    if (urlTab !== null) setActiveTab(normalizeTab(urlTab));
-  }, [urlTab]);
+    if (urlTab !== null) {
+      setActiveTab(normalizeTab(urlTab, isOrganizer));
+    } else {
+      setActiveTab(isOrganizer ? "organizer" : "debater");
+    }
+  }, [urlTab, isOrganizer]);
+
+  // Upgrade to Organizer modal state (for Debater-only users)
+  const [showUpgradeModal, setShowUpgradeModal] = useState(false);
+  const [upgradePhone, setUpgradePhone] = useState(user?.phoneNumber || "");
+  const [upgradeOrgType, setUpgradeOrgType] = useState<OrganizationType>("School");
+  const [upgradeOrgName, setUpgradeOrgName] = useState(user?.organizationName || "");
+  const [upgradeSubmitting, setUpgradeSubmitting] = useState(false);
+  const [upgradeError, setUpgradeError] = useState("");
 
   // Packages from Backend
   const [debaterPackages, setDebaterPackages] = useState<ServicePackageResponse[]>([]);
@@ -238,6 +282,7 @@ const Payments: React.FC = () => {
           search: paymentSearch.trim() || undefined,
           status: paymentStatusFilter || undefined,
           purpose: paymentPurposeFilter || undefined,
+          workspace,
         });
         if (res?.success && res.data) {
           setPaymentHistory(Array.isArray(res.data.items) ? res.data.items : []);
@@ -252,7 +297,7 @@ const Payments: React.FC = () => {
         setPaymentHistoryLoading(false);
       }
     },
-    [paymentHistoryPage, paymentSearch, paymentStatusFilter, paymentPurposeFilter]
+    [paymentHistoryPage, paymentSearch, paymentStatusFilter, paymentPurposeFilter, workspace]
   );
 
   const loadAllData = useCallback(async () => {
@@ -262,56 +307,73 @@ const Payments: React.FC = () => {
     setWalletTxError("");
     try {
       const [debaterRes, organizerRes, usageRes, txRes, rewardRes] = await Promise.all([
-        paymentApi.getServicePackages("DEBATER").catch(() => null),
-        paymentApi.getServicePackages("ORGANIZER").catch(() => null),
+        isOrganizer ? Promise.resolve(null) : paymentApi.getServicePackages("DEBATER").catch(() => null),
+        isOrganizer ? paymentApi.getServicePackages("ORGANIZER").catch(() => null) : Promise.resolve(null),
         paymentApi.getMyPackageUsageHistory({ page: 1, pageSize: 20 }).catch(() => null),
-        paymentApi.getMyWalletTransactions({ page: 1, pageSize: 20 }).catch(() => null),
-        paymentApi.getRewardStatus().catch(() => null),
+        isOrganizer ? Promise.resolve(null) : paymentApi.getMyWalletTransactions({ page: 1, pageSize: 20 }).catch(() => null),
+        isOrganizer ? Promise.resolve(null) : paymentApi.getRewardStatus().catch(() => null),
       ]);
 
-      if (debaterRes?.success && Array.isArray(debaterRes.data)) {
-        setDebaterPackages(debaterRes.data);
+      if (!isOrganizer) {
+        if (debaterRes?.success && Array.isArray(debaterRes.data)) {
+          setDebaterPackages(debaterRes.data);
+        } else {
+          setPackagesError("Không thể tải danh sách gói từ máy chủ.");
+        }
       } else {
-        setPackagesError("Không thể tải danh sách gói từ máy chủ.");
-      }
-
-      if (organizerRes?.success && Array.isArray(organizerRes.data)) {
-        setOrganizerPackages(organizerRes.data);
+        if (organizerRes?.success && Array.isArray(organizerRes.data)) {
+          setOrganizerPackages(organizerRes.data);
+        } else {
+          setPackagesError("Không thể tải danh sách gói Organizer từ máy chủ.");
+        }
       }
 
       if (usageRes?.success && Array.isArray(usageRes.data)) {
-        setUsageHistory(usageRes.data);
+        setUsageHistory(
+          usageRes.data.filter((item) =>
+            isOrganizer ? item.usageType === "ORGANIZER_RIGHT" : item.usageType !== "ORGANIZER_RIGHT"
+          )
+        );
       } else if (
         usageRes?.success &&
         usageRes.data &&
         Array.isArray((usageRes.data as unknown as { items?: PackageUsageHistoryItemDto[] }).items)
       ) {
+        const items = (usageRes.data as unknown as { items: PackageUsageHistoryItemDto[] }).items;
         setUsageHistory(
-          (usageRes.data as unknown as { items: PackageUsageHistoryItemDto[] }).items
+          items.filter((item) =>
+            isOrganizer ? item.usageType === "ORGANIZER_RIGHT" : item.usageType !== "ORGANIZER_RIGHT"
+          )
         );
       } else if (usageRes === null || !usageRes.success) {
-        setUsageHistoryError("Không thể tải lịch sử sử dụng lượt & quyền giải đấu.");
+        setUsageHistoryError(
+          isOrganizer
+            ? "Không thể tải lịch sử sử dụng quyền giải đấu."
+            : "Không thể tải lịch sử sử dụng lượt AI Debate."
+        );
       }
 
-      if (txRes?.success && Array.isArray(txRes.data)) {
-        setWalletTransactions(txRes.data);
-      } else if (
-        txRes?.success &&
-        txRes.data &&
-        Array.isArray((txRes.data as unknown as { items?: WalletTransactionItem[] }).items)
-      ) {
-        setWalletTransactions((txRes.data as unknown as { items: WalletTransactionItem[] }).items);
-      } else if (txRes === null || !txRes.success) {
-        setWalletTxError("Không thể tải lịch sử điểm thưởng.");
-      }
+      if (!isOrganizer) {
+        if (txRes?.success && Array.isArray(txRes.data)) {
+          setWalletTransactions(txRes.data);
+        } else if (
+          txRes?.success &&
+          txRes.data &&
+          Array.isArray((txRes.data as unknown as { items?: WalletTransactionItem[] }).items)
+        ) {
+          setWalletTransactions((txRes.data as unknown as { items: WalletTransactionItem[] }).items);
+        } else if (txRes === null || !txRes.success) {
+          setWalletTxError("Không thể tải lịch sử điểm thưởng.");
+        }
 
-      if (rewardRes?.success && rewardRes.data) {
-        setRewardStatus(rewardRes.data);
+        if (rewardRes?.success && rewardRes.data) {
+          setRewardStatus(rewardRes.data);
+        }
       }
     } finally {
       setPackagesLoading(false);
     }
-  }, []);
+  }, [isOrganizer]);
 
   useEffect(() => {
     void loadAllData();
@@ -465,7 +527,7 @@ const Payments: React.FC = () => {
   }, [searchParams, setSearchParams, handleCheckOrderStatus, clearPaymentAlerts]);
 
   const handleTabChange = (tab: PaymentsTab) => {
-    const normalized = normalizeTab(tab);
+    const normalized = normalizeTab(tab, isOrganizer);
     setActiveTab(normalized);
     const next = new URLSearchParams(searchParams);
     next.set("tab", normalized);
@@ -476,6 +538,11 @@ const Payments: React.FC = () => {
     clearPaymentAlerts();
     setBuyingCode(pkg.packageCode);
     try {
+      try {
+        sessionStorage.setItem("adpp_payos_return_workspace", workspace);
+      } catch {
+        // Ignore storage errors
+      }
       const res = await paymentApi.purchasePackage({
         packageCode: pkg.packageCode,
         frontendOrigin: window.location.origin,
@@ -501,6 +568,11 @@ const Payments: React.FC = () => {
 
     setCustomSubmitting(true);
     try {
+      try {
+        sessionStorage.setItem("adpp_payos_return_workspace", "debater");
+      } catch {
+        // Ignore storage errors
+      }
       const res = await paymentApi.createCustomDebatePasses({
         amountVnd: amountValidation.value,
         frontendOrigin: window.location.origin,
@@ -516,6 +588,41 @@ const Payments: React.FC = () => {
       setPaymentError(e?.message || "Không thể khởi tạo thanh toán PayOS.");
     } finally {
       setCustomSubmitting(false);
+    }
+  };
+
+  const handleUpgradeSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setUpgradeError("");
+    if (!upgradePhone.trim()) {
+      setUpgradeError("Vui lòng nhập số điện thoại liên hệ.");
+      return;
+    }
+    if (upgradeOrgType !== "Individual" && !upgradeOrgName.trim()) {
+      setUpgradeError("Vui lòng nhập tên trường học hoặc tổ chức.");
+      return;
+    }
+
+    if (!upgradeToOrganizer) {
+      setUpgradeError("Chức năng nâng cấp chưa sẵn sàng.");
+      return;
+    }
+
+    setUpgradeSubmitting(true);
+    try {
+      const upRes = await upgradeToOrganizer({
+        phoneNumber: upgradePhone.trim(),
+        organizationType: upgradeOrgType,
+        organizationName: upgradeOrgType === "Individual" ? undefined : upgradeOrgName.trim(),
+      });
+      if (!upRes?.success) {
+        setUpgradeError(upRes?.message || "Không thể nâng cấp quyền Người tổ chức lúc này. Vui lòng thử lại.");
+        return;
+      }
+      setShowUpgradeModal(false);
+      navigate("/organizer/payments");
+    } finally {
+      setUpgradeSubmitting(false);
     }
   };
 
@@ -545,23 +652,38 @@ const Payments: React.FC = () => {
   return (
     <div className="mx-auto max-w-6xl space-y-6 pb-10">
       <AppPageHeader
-        eyebrow="Gói dịch vụ & Quyền sử dụng"
-        title="Mua gói lượt & Quyền tổ chức"
-        subtitle="Thanh toán trực tiếp bằng VNĐ qua PayOS. Tách biệt hoàn toàn Lượt AI Debate, Quyền Organizer và Điểm thưởng."
+        eyebrow={isOrganizer ? "Gói tổ chức & Thanh toán" : "Gói dịch vụ & Điểm thưởng"}
+        title={isOrganizer ? "Quyền tạo giải & Gói Organizer" : "Gói AI Debate & Điểm thưởng"}
+        subtitle={
+          isOrganizer
+            ? "Quản lý quyền tạo cuộc thi theo quy mô (SMALL / MEDIUM / LARGE), thanh toán PayOS và lịch sử sử dụng."
+            : "Mua gói lượt AI Debate, mua lượt tự do bằng VNĐ qua PayOS và nhận Điểm thưởng hàng ngày."
+        }
         actions={
-          <button
-            type="button"
-            onClick={() => {
-              void loadAllData();
-              void loadPaymentHistory();
-              void refreshEntitlements();
-              void refreshBalance();
-            }}
-            className="inline-flex h-10 items-center gap-2 rounded-full border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-4 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition"
-          >
-            <RefreshCw className="h-3.5 w-3.5" />
-            Làm mới
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            {isOrganizer && returnTo && (
+              <Link
+                to={returnTo}
+                className="inline-flex h-10 items-center gap-1.5 rounded-full bg-[#172554] px-4 text-xs font-semibold text-white hover:bg-indigo-700 transition"
+              >
+                <span>Quay lại tạo giải</span>
+                <ArrowRight className="h-3.5 w-3.5" />
+              </Link>
+            )}
+            <button
+              type="button"
+              onClick={() => {
+                void loadAllData();
+                void loadPaymentHistory();
+                void refreshEntitlements();
+                void refreshBalance();
+              }}
+              className="inline-flex h-10 items-center gap-2 rounded-full border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-4 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition"
+            >
+              <RefreshCw className="h-3.5 w-3.5" />
+              Làm mới
+            </button>
+          </div>
         }
       />
 
@@ -645,11 +767,15 @@ const Payments: React.FC = () => {
         </div>
       )}
 
-      {/* Unified 4-Card Account Resource Overview */}
-      <AccountResourceOverview variant="payments" onOpenPaymentTab={handleTabChange} />
+      {/* Account Resource Overview separated by workspace */}
+      <AccountResourceOverview
+        variant="payments"
+        workspace={workspace}
+        onOpenPaymentTab={handleTabChange}
+      />
 
-      {/* Daily Login Reward Quick Banner */}
-      {rewardStatus?.canClaimDailyLogin && (
+      {/* Daily Login Reward Quick Banner (Debater workspace only) */}
+      {!isOrganizer && rewardStatus?.canClaimDailyLogin && (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-emerald-200/80 bg-emerald-50/75 px-4 py-3 dark:border-emerald-800/50 dark:bg-emerald-950/30">
           <div className="flex items-center gap-2.5 text-xs sm:text-sm font-medium text-emerald-900 dark:text-emerald-200">
             <Gift className="h-5 w-5 text-emerald-600 dark:text-emerald-400" />
@@ -675,15 +801,19 @@ const Payments: React.FC = () => {
         aria-label="Danh mục gói dịch vụ và lịch sử"
         className="flex flex-wrap gap-2 border-b border-slate-200/80 pb-3 dark:border-slate-800"
       >
-        {(
-          [
-            { id: "debater", label: "Gói Debater", Icon: Sparkles },
-            { id: "custom", label: "Mua lượt tự do", Icon: CreditCard },
-            { id: "organizer", label: "Gói Organizer", Icon: Trophy },
-            { id: "payment-history", label: "Lịch sử thanh toán", Icon: Receipt },
-            { id: "usage-history", label: "Lịch sử sử dụng", Icon: History },
-            { id: "rewards", label: "Điểm thưởng", Icon: Coins },
-          ] as const
+        {(isOrganizer
+          ? ([
+              { id: "organizer", label: "Gói Organizer", Icon: Trophy },
+              { id: "payment-history", label: "Lịch sử thanh toán", Icon: Receipt },
+              { id: "usage-history", label: "Lịch sử sử dụng quyền", Icon: History },
+            ] as const)
+          : ([
+              { id: "debater", label: "Gói Debater", Icon: Sparkles },
+              { id: "custom", label: "Mua lượt tự do", Icon: CreditCard },
+              { id: "payment-history", label: "Lịch sử thanh toán", Icon: Receipt },
+              { id: "usage-history", label: "Lịch sử sử dụng", Icon: History },
+              { id: "rewards", label: "Điểm thưởng", Icon: Coins },
+            ] as const)
         ).map(({ id, label, Icon }) => {
           const active = activeTab === id;
           return (
@@ -930,18 +1060,31 @@ const Payments: React.FC = () => {
               const scale = (pkg.competitionScale || "").toUpperCase();
               const scaleDesc =
                 SCALE_DESCRIPTIONS[scale] || "Quy mô theo cấu hình gói từ hệ thống";
+              const isHighlighted =
+                Boolean(highlightScale) &&
+                (scale === highlightScale || pkg.packageCode.toUpperCase().includes(highlightScale));
               return (
                 <div
                   key={pkg.packageCode}
                   data-testid={`organizer-pkg-${pkg.packageCode}`}
-                  className="flex flex-col justify-between rounded-3xl border border-amber-200/80 bg-white p-6 shadow-xs transition hover:shadow-lg dark:border-slate-800 dark:bg-slate-900"
+                  className={`flex flex-col justify-between rounded-3xl border bg-white p-6 shadow-xs transition hover:shadow-lg dark:bg-slate-900 ${
+                    isHighlighted
+                      ? "border-amber-500 ring-2 ring-amber-400/50 dark:border-amber-400"
+                      : "border-amber-200/80 dark:border-slate-800"
+                  }`}
                 >
                   <div>
-                    <div className="flex items-center justify-between">
+                    <div className="flex items-center justify-between gap-2">
                       <span className="rounded-full bg-amber-100 px-3 py-0.5 text-[11px] font-bold text-amber-800 dark:bg-amber-950 dark:text-amber-300">
                         {scale || pkg.packageCode}
                       </span>
-                      <Trophy className="h-4 w-4 text-amber-500" />
+                      {isHighlighted ? (
+                        <span className="rounded-full bg-amber-600 px-2.5 py-0.5 text-[10px] font-semibold text-white">
+                          Gói đề xuất
+                        </span>
+                      ) : (
+                        <Trophy className="h-4 w-4 text-amber-500" />
+                      )}
                     </div>
                     <h3 className="mt-3 text-lg font-semibold text-slate-900 dark:text-white">
                       {pkg.packageName}
@@ -1242,10 +1385,12 @@ const Payments: React.FC = () => {
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <h3 className="text-base sm:text-lg font-semibold text-slate-900 dark:text-white">
-                Lịch sử sử dụng lượt AI Debate &amp; Quyền giải đấu
+                {isOrganizer ? "Lịch sử sử dụng quyền giải đấu" : "Lịch sử sử dụng lượt AI Debate"}
               </h3>
               <p className="text-xs text-slate-500 dark:text-slate-400">
-                Ghi nhận từng lượt AI Debate đã tiêu hao hoặc hoàn trả và quyền tạo cuộc thi.
+                {isOrganizer
+                  ? "Ghi nhận từng quyền tạo cuộc thi đã sử dụng theo quy mô giải."
+                  : "Ghi nhận từng lượt AI Debate đã tiêu hao hoặc hoàn trả."}
               </p>
             </div>
           </div>
@@ -1433,6 +1578,154 @@ const Payments: React.FC = () => {
               })}
             </ul>
           )}
+        </div>
+      )}
+
+      {/* CTA to become or switch to Organizer (only shown in Debater workspace) */}
+      {!isOrganizer && (
+        <div
+          data-testid="debater-organizer-cta"
+          className="flex flex-col justify-between gap-4 rounded-3xl border border-amber-200/80 bg-gradient-to-r from-amber-50/80 via-white to-indigo-50/60 p-5 shadow-xs dark:border-amber-800/40 dark:from-amber-950/20 dark:via-slate-900 dark:to-indigo-950/20 sm:flex-row sm:items-center"
+        >
+          <div className="flex items-start gap-3.5">
+            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-300">
+              <Building2 className="h-5 w-5" />
+            </div>
+            <div>
+              <h3 className="text-sm font-semibold text-slate-900 dark:text-white">
+                {canUseOrganizer ? "Quản lý gói Người tổ chức (Organizer)" : "Bạn muốn tổ chức giải đấu tranh biện?"}
+              </h3>
+              <p className="mt-0.5 text-xs text-slate-600 dark:text-slate-400">
+                {canUseOrganizer
+                  ? "Tài khoản của bạn đã có quyền Người tổ chức. Truy cập khu vực Organizer để mua và quản lý quyền tạo giải."
+                  : "Đăng ký thêm quyền Người tổ chức để mở khóa tạo giải đấu, quản lý đội thi và mua các gói quy mô SMALL / MEDIUM / LARGE."}
+              </p>
+            </div>
+          </div>
+
+          {canUseOrganizer ? (
+            <Link
+              to="/organizer/payments"
+              className="inline-flex shrink-0 items-center justify-center gap-2 rounded-full bg-amber-600 px-5 py-2.5 text-xs font-semibold text-white shadow-sm transition hover:bg-amber-700"
+            >
+              <span>Đến Gói Organizer</span>
+              <ArrowRight className="h-4 w-4" />
+            </Link>
+          ) : (
+            <button
+              type="button"
+              onClick={() => {
+                setUpgradeError("");
+                setShowUpgradeModal(true);
+              }}
+              className="inline-flex shrink-0 items-center justify-center gap-2 rounded-full bg-[#172554] px-5 py-2.5 text-xs font-semibold text-white shadow-sm transition hover:bg-indigo-700"
+            >
+              <span>Trở thành Người tổ chức</span>
+              <ArrowRight className="h-4 w-4" />
+            </button>
+          )}
+        </div>
+      )}
+
+      {/* Upgrade to Organizer Modal */}
+      {showUpgradeModal && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Đăng ký thêm quyền Người tổ chức"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-xs"
+        >
+          <div className="w-full max-w-md rounded-3xl border border-slate-200 bg-white p-6 shadow-xl dark:border-slate-800 dark:bg-slate-900">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <h3 className="text-lg font-bold text-slate-900 dark:text-white">
+                  Trở thành Người tổ chức
+                </h3>
+                <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+                  Quyền Người tranh biện, lượt AI Debate và Điểm thưởng hiện tại của bạn vẫn được giữ nguyên.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowUpgradeModal(false)}
+                aria-label="Đóng"
+                className="rounded-full p-1 text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <form onSubmit={handleUpgradeSubmit} className="mt-5 space-y-4">
+              {upgradeError && (
+                <div className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-medium text-rose-700 dark:border-rose-800 dark:bg-rose-950/40 dark:text-rose-300">
+                  {upgradeError}
+                </div>
+              )}
+
+              <div>
+                <label className="mb-1.5 block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                  Số điện thoại liên hệ *
+                </label>
+                <input
+                  type="tel"
+                  required
+                  value={upgradePhone}
+                  onChange={(e) => setUpgradePhone(e.target.value)}
+                  placeholder="0901234567"
+                  className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-white"
+                />
+              </div>
+
+              <div>
+                <label className="mb-1.5 block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                  Loại hình tổ chức *
+                </label>
+                <select
+                  value={upgradeOrgType}
+                  onChange={(e) => setUpgradeOrgType(e.target.value as OrganizationType)}
+                  className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-white"
+                >
+                  <option value="School">Trường học</option>
+                  <option value="Club">Câu lạc bộ / Đội nhóm</option>
+                  <option value="Enterprise">Tổ chức / Doanh nghiệp</option>
+                  <option value="Individual">Cá nhân</option>
+                </select>
+              </div>
+
+              {upgradeOrgType !== "Individual" && (
+                <div>
+                  <label className="mb-1.5 block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                    Tên trường học / tổ chức *
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={upgradeOrgName}
+                    onChange={(e) => setUpgradeOrgName(e.target.value)}
+                    placeholder="VD: Đại học FPT"
+                    className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-white"
+                  />
+                </div>
+              )}
+
+              <div className="flex items-center justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setShowUpgradeModal(false)}
+                  className="rounded-full border border-slate-200 px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300"
+                >
+                  Hủy
+                </button>
+                <button
+                  type="submit"
+                  disabled={upgradeSubmitting}
+                  className="inline-flex items-center gap-2 rounded-full bg-[#172554] px-5 py-2 text-xs font-semibold text-white hover:bg-indigo-700 disabled:opacity-60"
+                >
+                  {upgradeSubmitting ? "Đang xử lý..." : "Xác nhận nâng cấp"}
+                </button>
+              </div>
+            </form>
+          </div>
         </div>
       )}
 

@@ -21,6 +21,7 @@ import NotificationBell from "../notifications/NotificationBell";
 import { useTheme } from "../../hooks/useTheme";
 import { useAuth } from "../../hooks/useAuth";
 import { useCredit } from "../../hooks/useCredit";
+import { getAvailableWorkspaces, resolveActiveWorkspace } from "../../utils/roleRedirect";
 
 export interface DashboardHeaderProps {
   title?: string;
@@ -45,11 +46,12 @@ const ROUTE_TITLES: Array<{ match: RegExp; section: string; label: string }> = [
   { match: /^\/debater\/payments/, section: "Tài chính", label: "Ví Credit & Thanh toán" },
   { match: /^\/debater\/profile/, section: "Tài khoản", label: "Hồ sơ cá nhân" },
   { match: /^\/debater\/settings/, section: "Tài khoản", label: "Cài đặt" },
-  { match: /^\/organizer\/dashboard/, section: "Giảng viên", label: "Bảng điều khiển" },
-  { match: /^\/organizer\/topics/, section: "Giảng viên", label: "Quản lý chủ đề" },
-  { match: /^\/organizer\/knowledge-base/, section: "Giảng viên", label: "Kho tri thức" },
-  { match: /^\/organizer\/competitions/, section: "Giảng viên", label: "Quản lý cuộc thi" },
-  { match: /^\/organizer\/events/, section: "Giảng viên", label: "Quản lý sự kiện" },
+  { match: /^\/organizer\/dashboard/, section: "Ban tổ chức", label: "Bảng điều khiển" },
+  { match: /^\/organizer\/payments/, section: "Ban tổ chức", label: "Gói tổ chức & Thanh toán" },
+  { match: /^\/organizer\/topics/, section: "Ban tổ chức", label: "Quản lý chủ đề" },
+  { match: /^\/organizer\/knowledge-base/, section: "Ban tổ chức", label: "Kho tri thức" },
+  { match: /^\/organizer\/competitions/, section: "Ban tổ chức", label: "Quản lý cuộc thi" },
+  { match: /^\/organizer\/events/, section: "Ban tổ chức", label: "Quản lý sự kiện" },
   { match: /^\/admin\/dashboard/, section: "Quản trị", label: "Bảng điều khiển" },
   { match: /^\/admin\/users/, section: "Quản trị", label: "Quản lý người dùng" },
   { match: /^\/admin\/topics/, section: "Quản trị", label: "Quản lý chủ đề" },
@@ -69,7 +71,7 @@ const DashboardHeader: React.FC<DashboardHeaderProps> = ({
   onMenuClick,
 }) => {
   const { resolvedTheme, toggleTheme } = useTheme();
-  const { user } = useAuth();
+  const { user, role } = useAuth();
   const {
     balance: rewardPoints,
     debatePasses,
@@ -84,6 +86,10 @@ const DashboardHeader: React.FC<DashboardHeaderProps> = ({
     refreshEntitlements,
   } = useCredit();
   const location = useLocation();
+  const activeWorkspace = resolveActiveWorkspace(location.pathname, user, role);
+  const availableWorkspaces = getAvailableWorkspaces(user);
+  const isOrganizerWorkspace = activeWorkspace === "Organizer";
+  const hasOrganizerAccess = availableWorkspaces.includes("Organizer");
   const [resourceOpen, setResourceOpen] = useState(false);
   const popoverRef = useRef<HTMLDivElement>(null);
 
@@ -184,58 +190,64 @@ const DashboardHeader: React.FC<DashboardHeaderProps> = ({
               title="Xem chi tiết tài nguyên tài khoản"
             >
               <span className="inline-flex items-center gap-1 sm:hidden">
-                <Swords size={14} className="text-accent" aria-hidden="true" />
-                <span>Tài nguyên</span>
+                {isOrganizerWorkspace ? (
+                  <Trophy size={14} className="text-ap-warning" aria-hidden="true" />
+                ) : (
+                  <Swords size={14} className="text-accent" aria-hidden="true" />
+                )}
+                <span>{isOrganizerWorkspace ? "Quyền tổ chức" : "Tài nguyên"}</span>
               </span>
 
-              <span className="hidden sm:inline-flex items-center gap-1">
-                <Swords size={14} className="text-accent" aria-hidden="true" />
-                <span className="tabular-nums">
-                  {passesLoading && remainingPasses === null ? (
-                    <Loader2 size={13} className="inline animate-spin" aria-label="Đang tải lượt AI" />
-                  ) : passesError && remainingPasses === null ? (
-                    <span className="text-ap-danger">Không tải được</span>
-                  ) : remainingPasses !== null ? (
-                    `${remainingPasses} lượt`
-                  ) : (
-                    "Không tải được"
-                  )}
+              {isOrganizerWorkspace ? (
+                <span className="hidden sm:inline-flex items-center gap-1 text-label">
+                  <Trophy size={14} className="text-ap-warning" aria-hidden="true" />
+                  <span className="tabular-nums">
+                    {organizerLoading && totalOrgRights === null ? (
+                      <Loader2 size={13} className="inline animate-spin" aria-label="Đang tải quyền tổ chức" />
+                    ) : organizerError && totalOrgRights === null ? (
+                      <span className="text-ap-danger">Lỗi quyền</span>
+                    ) : totalOrgRights !== null ? (
+                      `${totalOrgRights} quyền`
+                    ) : (
+                      "Không tải được"
+                    )}
+                  </span>
                 </span>
-              </span>
+              ) : (
+                <>
+                  <span className="hidden sm:inline-flex items-center gap-1">
+                    <Swords size={14} className="text-accent" aria-hidden="true" />
+                    <span className="tabular-nums">
+                      {passesLoading && remainingPasses === null ? (
+                        <Loader2 size={13} className="inline animate-spin" aria-label="Đang tải lượt AI" />
+                      ) : passesError && remainingPasses === null ? (
+                        <span className="text-ap-danger">Không tải được</span>
+                      ) : remainingPasses !== null ? (
+                        `${remainingPasses} lượt`
+                      ) : (
+                        "Không tải được"
+                      )}
+                    </span>
+                  </span>
 
-              <span className="hidden h-3.5 w-px bg-separator sm:inline-block" />
+                  <span className="hidden h-3.5 w-px bg-separator sm:inline-block" />
 
-              <span className="hidden sm:inline-flex items-center gap-1 text-label">
-                <Coins size={13} className="text-ap-success" aria-hidden="true" />
-                <span className="tabular-nums">
-                  {walletLoading && rewardPoints === null ? (
-                    <Loader2 size={13} className="inline animate-spin" aria-label="Đang tải điểm thưởng" />
-                  ) : walletError && rewardPoints === null ? (
-                    <span className="text-ap-danger">Lỗi điểm</span>
-                  ) : rewardPoints !== null ? (
-                    `${rewardPoints.toLocaleString("vi-VN")} điểm`
-                  ) : (
-                    "Không tải được"
-                  )}
-                </span>
-              </span>
-
-              <span className="hidden xl:inline-block h-3.5 w-px bg-separator" />
-
-              <span className="hidden xl:inline-flex items-center gap-1 text-label">
-                <Trophy size={13} className="text-ap-warning" aria-hidden="true" />
-                <span className="tabular-nums">
-                  {organizerLoading && totalOrgRights === null ? (
-                    <Loader2 size={13} className="inline animate-spin" aria-label="Đang tải quyền tổ chức" />
-                  ) : organizerError && totalOrgRights === null ? (
-                    <span className="text-ap-danger">Lỗi quyền</span>
-                  ) : totalOrgRights !== null ? (
-                    `${totalOrgRights} quyền`
-                  ) : (
-                    "Không tải được"
-                  )}
-                </span>
-              </span>
+                  <span className="hidden sm:inline-flex items-center gap-1 text-label">
+                    <Coins size={13} className="text-ap-success" aria-hidden="true" />
+                    <span className="tabular-nums">
+                      {walletLoading && rewardPoints === null ? (
+                        <Loader2 size={13} className="inline animate-spin" aria-label="Đang tải điểm thưởng" />
+                      ) : walletError && rewardPoints === null ? (
+                        <span className="text-ap-danger">Lỗi điểm</span>
+                      ) : rewardPoints !== null ? (
+                        `${rewardPoints.toLocaleString("vi-VN")} điểm`
+                      ) : (
+                        "Không tải được"
+                      )}
+                    </span>
+                  </span>
+                </>
+              )}
 
               <ChevronDown
                 size={14}
@@ -245,11 +257,11 @@ const DashboardHeader: React.FC<DashboardHeaderProps> = ({
             </button>
 
             <Link
-              to="/debater/payments?tab=debater"
+              to={isOrganizerWorkspace ? "/organizer/payments" : "/debater/payments?tab=debater"}
               className="hidden sm:inline-flex h-11 items-center gap-1.5 rounded-ap-pill bg-accent px-(--s-4) text-(length:--text-callout) font-medium text-accent-contrast transition-[background-color,transform] duration-(--t-fast) ease-ap hover:bg-accent-hover active:scale-[0.97] motion-reduce:active:scale-100 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-accent/40"
             >
               <PlusCircle size={15} aria-hidden="true" />
-              <span>Mua thêm</span>
+              <span>{isOrganizerWorkspace ? "Mua thêm quyền" : "Mua thêm"}</span>
             </Link>
 
             {resourceOpen && (
@@ -277,163 +289,180 @@ const DashboardHeader: React.FC<DashboardHeaderProps> = ({
                 </div>
 
                 <div className="mt-3 space-y-2.5 text-(length:--text-callout)">
-                  {/* Nhóm 1: AI Debate */}
-                  <div className="rounded-ap-lg bg-accent-soft p-3">
-                    <div className="flex items-center justify-between gap-2">
-                      <div className="flex items-center gap-2">
-                        <Swords size={15} className="text-accent" />
-                        <span className="font-semibold text-label">AI Debate</span>
-                      </div>
-                      {passesLoading && remainingPasses === null ? (
-                        <Loader2 size={14} className="animate-spin text-accent" />
-                      ) : passesError && remainingPasses === null ? (
-                        <button
-                          type="button"
-                          onClick={() => void refreshEntitlements()}
-                          className="inline-flex items-center gap-1 text-(length:--text-caption) font-medium text-ap-danger hover:underline"
-                        >
-                          <AlertCircle size={12} /> Không tải được • Thử lại
-                        </button>
-                      ) : (
-                        <span className="text-(length:--text-callout) font-semibold tabular-nums text-accent">
-                          {remainingPasses} lượt còn lại
-                        </span>
-                      )}
-                    </div>
-
-                    {remainingPasses !== null && (
-                      <div className="mt-1.5 space-y-1 text-(length:--text-caption) text-label-secondary">
-                        <div className="flex flex-wrap gap-x-3 gap-y-0.5">
-                          {totalPurchasedPasses !== null ? (
-                            <span>Đã mua: <strong>{totalPurchasedPasses}</strong></span>
-                          ) : totalGrantedPasses !== null ? (
-                            <span>Đã cấp: <strong>{totalGrantedPasses}</strong></span>
-                          ) : null}
-                          {totalAdminGrantedPasses !== null && totalAdminGrantedPasses > 0 && (
-                            <span>Cấp/Tặng: <strong>{totalAdminGrantedPasses}</strong></span>
-                          )}
-                          {totalUsedPasses !== null && (
-                            <span>Đã sử dụng: <strong>{totalUsedPasses}</strong></span>
+                  {!isOrganizerWorkspace && (
+                    <>
+                      {/* Nhóm 1: AI Debate */}
+                      <div className="rounded-ap-lg bg-accent-soft p-3">
+                        <div className="flex items-center justify-between gap-2">
+                          <div className="flex items-center gap-2">
+                            <Swords size={15} className="text-accent" />
+                            <span className="font-semibold text-label">AI Debate</span>
+                          </div>
+                          {passesLoading && remainingPasses === null ? (
+                            <Loader2 size={14} className="animate-spin text-accent" />
+                          ) : passesError && remainingPasses === null ? (
+                            <button
+                              type="button"
+                              onClick={() => void refreshEntitlements()}
+                              className="inline-flex items-center gap-1 text-(length:--text-caption) font-medium text-ap-danger hover:underline"
+                            >
+                              <AlertCircle size={12} /> Không tải được • Thử lại
+                            </button>
+                          ) : (
+                            <span className="text-(length:--text-callout) font-semibold tabular-nums text-accent">
+                              {remainingPasses} lượt còn lại
+                            </span>
                           )}
                         </div>
-                        {activeDebatePkg && (
-                          <p className="truncate text-label-secondary">
-                            Gói: <strong>{activeDebatePkg.packageName || activeDebatePkg.packageCode}</strong>
-                            {activeDebatePkg.expiresAt
-                              ? ` • HSD ${new Date(activeDebatePkg.expiresAt).toLocaleDateString("vi-VN")}`
-                              : " • Không thời hạn"}
+
+                        {remainingPasses !== null && (
+                          <div className="mt-1.5 space-y-1 text-(length:--text-caption) text-label-secondary">
+                            <div className="flex flex-wrap gap-x-3 gap-y-0.5">
+                              {totalPurchasedPasses !== null ? (
+                                <span>Đã mua: <strong>{totalPurchasedPasses}</strong></span>
+                              ) : totalGrantedPasses !== null ? (
+                                <span>Đã cấp: <strong>{totalGrantedPasses}</strong></span>
+                              ) : null}
+                              {totalAdminGrantedPasses !== null && totalAdminGrantedPasses > 0 && (
+                                <span>Cấp/Tặng: <strong>{totalAdminGrantedPasses}</strong></span>
+                              )}
+                              {totalUsedPasses !== null && (
+                                <span>Đã sử dụng: <strong>{totalUsedPasses}</strong></span>
+                              )}
+                            </div>
+                            {activeDebatePkg && (
+                              <p className="truncate text-label-secondary">
+                                Gói: <strong>{activeDebatePkg.packageName || activeDebatePkg.packageCode}</strong>
+                                {activeDebatePkg.expiresAt
+                                  ? ` • HSD ${new Date(activeDebatePkg.expiresAt).toLocaleDateString("vi-VN")}`
+                                  : " • Không thời hạn"}
+                              </p>
+                            )}
+                          </div>
+                        )}
+
+                        <div className="mt-2">
+                          <Link
+                            to="/debater/payments?tab=debater"
+                            onClick={() => setResourceOpen(false)}
+                            className="inline-flex min-h-9 items-center gap-1 text-(length:--text-caption) font-medium text-accent hover:underline"
+                          >
+                            <CreditCard size={12} />
+                            <span>Mua thêm lượt</span>
+                          </Link>
+                        </div>
+                      </div>
+
+                      {/* Nhóm 2: Reward Points */}
+                      <div className="rounded-ap-lg bg-ap-success/10 p-3">
+                        <div className="flex items-center justify-between gap-2">
+                          <div className="flex items-center gap-2">
+                            <Coins size={15} className="text-ap-success" />
+                            <span className="font-semibold text-label">Reward Points</span>
+                          </div>
+                          {walletLoading && rewardPoints === null ? (
+                            <Loader2 size={14} className="animate-spin text-ap-success" />
+                          ) : walletError && rewardPoints === null ? (
+                            <button
+                              type="button"
+                              onClick={() => void refreshBalance()}
+                              className="inline-flex items-center gap-1 text-(length:--text-caption) font-medium text-ap-danger hover:underline"
+                            >
+                              <AlertCircle size={12} /> Không tải được • Thử lại
+                            </button>
+                          ) : (
+                            <span className="text-(length:--text-callout) font-semibold tabular-nums text-ap-success">
+                              {rewardPoints !== null ? `${rewardPoints.toLocaleString("vi-VN")} điểm khả dụng` : "Không tải được"}
+                            </span>
+                          )}
+                        </div>
+                        {rewardPoints !== null && (
+                          <p className="mt-1 text-(length:--text-caption) text-label-secondary">
+                            AI Hint: <strong>5 điểm/lần</strong> • Ước tính tối đa{" "}
+                            <strong>~{(estimatedHints ?? 0).toLocaleString("vi-VN")} lần</strong>
                           </p>
                         )}
+                        <div className="mt-2">
+                          <Link
+                            to="/debater/payments?tab=rewards"
+                            onClick={() => setResourceOpen(false)}
+                            className="inline-flex min-h-9 items-center gap-1 text-(length:--text-caption) font-medium text-ap-success hover:underline"
+                          >
+                            <History size={12} />
+                            <span>Xem lịch sử điểm thưởng</span>
+                          </Link>
+                        </div>
                       </div>
-                    )}
 
-                    <div className="mt-2">
-                      <Link
-                        to="/debater/payments?tab=debater"
-                        onClick={() => setResourceOpen(false)}
-                        className="inline-flex min-h-9 items-center gap-1 text-(length:--text-caption) font-medium text-accent hover:underline"
-                      >
-                        <CreditCard size={12} />
-                        <span>Mua thêm lượt</span>
-                      </Link>
-                    </div>
-                  </div>
-
-                  {/* Nhóm 2: Reward Points */}
-                  <div className="rounded-ap-lg bg-ap-success/10 p-3">
-                    <div className="flex items-center justify-between gap-2">
-                      <div className="flex items-center gap-2">
-                        <Coins size={15} className="text-ap-success" />
-                        <span className="font-semibold text-label">Reward Points</span>
-                      </div>
-                      {walletLoading && rewardPoints === null ? (
-                        <Loader2 size={14} className="animate-spin text-ap-success" />
-                      ) : walletError && rewardPoints === null ? (
-                        <button
-                          type="button"
-                          onClick={() => void refreshBalance()}
-                          className="inline-flex items-center gap-1 text-(length:--text-caption) font-medium text-ap-danger hover:underline"
+                      <div className="rounded-ap-lg border border-separator bg-canvas-secondary/60 px-3 py-2 text-(length:--text-caption)">
+                        <Link
+                          to={hasOrganizerAccess ? "/organizer/dashboard" : "/debater/payments?upgrade=organizer"}
+                          onClick={() => setResourceOpen(false)}
+                          className="inline-flex items-center gap-1.5 font-medium text-accent hover:underline"
                         >
-                          <AlertCircle size={12} /> Không tải được • Thử lại
-                        </button>
-                      ) : (
-                        <span className="text-(length:--text-callout) font-semibold tabular-nums text-ap-success">
-                          {rewardPoints !== null ? `${rewardPoints.toLocaleString("vi-VN")} điểm khả dụng` : "Không tải được"}
-                        </span>
-                      )}
-                    </div>
-                    {rewardPoints !== null && (
-                      <p className="mt-1 text-(length:--text-caption) text-label-secondary">
-                        AI Hint: <strong>5 điểm/lần</strong> • Ước tính tối đa{" "}
-                        <strong>~{(estimatedHints ?? 0).toLocaleString("vi-VN")} lần</strong>
-                      </p>
-                    )}
-                    <div className="mt-2">
-                      <Link
-                        to="/debater/payments?tab=rewards"
-                        onClick={() => setResourceOpen(false)}
-                        className="inline-flex min-h-9 items-center gap-1 text-(length:--text-caption) font-medium text-ap-success hover:underline"
-                      >
-                        <History size={12} />
-                        <span>Xem lịch sử điểm thưởng</span>
-                      </Link>
-                    </div>
-                  </div>
+                          <Trophy size={13} />
+                          <span>{hasOrganizerAccess ? "Chuyển sang Khu vực Người tổ chức" : "Trở thành Người tổ chức"}</span>
+                        </Link>
+                      </div>
+                    </>
+                  )}
 
-                  {/* Nhóm 3: Quyền tổ chức */}
-                  <div className="rounded-ap-lg bg-ap-warning/10 p-3">
-                    <div className="flex items-center justify-between gap-2">
-                      <div className="flex items-center gap-2">
-                        <Trophy size={15} className="text-ap-warning" />
-                        <span className="font-semibold text-label">Quyền tổ chức</span>
+                  {isOrganizerWorkspace && (
+                    /* Nhóm Organizer: Quyền tổ chức */
+                    <div className="rounded-ap-lg bg-ap-warning/10 p-3">
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-2">
+                          <Trophy size={15} className="text-ap-warning" />
+                          <span className="font-semibold text-label">Quyền tổ chức</span>
+                        </div>
+                        {organizerLoading && totalOrgRights === null ? (
+                          <Loader2 size={14} className="animate-spin text-ap-warning" />
+                        ) : organizerError && totalOrgRights === null ? (
+                          <button
+                            type="button"
+                            onClick={() => void refreshEntitlements()}
+                            className="inline-flex items-center gap-1 text-(length:--text-caption) font-medium text-ap-danger hover:underline"
+                          >
+                            <AlertCircle size={12} /> Không tải được • Thử lại
+                          </button>
+                        ) : (
+                          <span className="text-(length:--text-callout) font-semibold tabular-nums text-ap-warning">
+                            {totalOrgRights !== null ? `${totalOrgRights} quyền` : "Không tải được"}
+                          </span>
+                        )}
                       </div>
-                      {organizerLoading && totalOrgRights === null ? (
-                        <Loader2 size={14} className="animate-spin text-ap-warning" />
-                      ) : organizerError && totalOrgRights === null ? (
-                        <button
-                          type="button"
-                          onClick={() => void refreshEntitlements()}
-                          className="inline-flex items-center gap-1 text-(length:--text-caption) font-medium text-ap-danger hover:underline"
-                        >
-                          <AlertCircle size={12} /> Không tải được • Thử lại
-                        </button>
-                      ) : (
-                        <span className="text-(length:--text-callout) font-semibold tabular-nums text-ap-warning">
-                          {totalOrgRights !== null ? `${totalOrgRights} quyền` : "Không tải được"}
-                        </span>
+                      {totalOrgRights !== null && (
+                        <div className="mt-1.5 flex items-center justify-between text-(length:--text-caption) text-label-secondary">
+                          <span>SMALL: <strong>{scaleCounts.SMALL ?? 0}</strong></span>
+                          <span>MEDIUM: <strong>{scaleCounts.MEDIUM ?? 0}</strong></span>
+                          <span>LARGE: <strong>{scaleCounts.LARGE ?? 0}</strong></span>
+                        </div>
                       )}
-                    </div>
-                    {totalOrgRights !== null && (
-                      <div className="mt-1.5 flex items-center justify-between text-(length:--text-caption) text-label-secondary">
-                        <span>SMALL: <strong>{scaleCounts.SMALL ?? 0}</strong></span>
-                        <span>MEDIUM: <strong>{scaleCounts.MEDIUM ?? 0}</strong></span>
-                        <span>LARGE: <strong>{scaleCounts.LARGE ?? 0}</strong></span>
+                      <div className="mt-2">
+                        <Link
+                          to="/organizer/payments"
+                          onClick={() => setResourceOpen(false)}
+                          className="inline-flex min-h-9 items-center gap-1 text-(length:--text-caption) font-medium text-ap-warning hover:underline"
+                        >
+                          <PlusCircle size={12} />
+                          <span>Mua gói Organizer</span>
+                        </Link>
                       </div>
-                    )}
-                    <div className="mt-2">
-                      <Link
-                        to="/debater/payments?tab=organizer"
-                        onClick={() => setResourceOpen(false)}
-                        className="inline-flex min-h-9 items-center gap-1 text-(length:--text-caption) font-medium text-ap-warning hover:underline"
-                      >
-                        <PlusCircle size={12} />
-                        <span>Mua gói Organizer</span>
-                      </Link>
                     </div>
-                  </div>
+                  )}
                 </div>
 
                 <div className="mt-3 grid grid-cols-2 gap-2 border-t border-separator pt-3">
                   <Link
-                    to="/debater/payments?tab=debater"
+                    to={isOrganizerWorkspace ? "/organizer/payments" : "/debater/payments?tab=debater"}
                     onClick={() => setResourceOpen(false)}
                     className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-ap-pill bg-accent px-3 text-(length:--text-callout) font-medium text-accent-contrast transition-colors hover:bg-accent-hover focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-accent/40"
                   >
                     <CreditCard size={13} />
-                    <span>Mua thêm</span>
+                    <span>{isOrganizerWorkspace ? "Mua thêm quyền" : "Mua thêm"}</span>
                   </Link>
                   <Link
-                    to="/debater/payments?tab=payment-history"
+                    to={isOrganizerWorkspace ? "/organizer/payments?tab=payment-history" : "/debater/payments?tab=payment-history"}
                     onClick={() => setResourceOpen(false)}
                     className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-ap-pill bg-canvas-secondary px-3 text-(length:--text-callout) font-medium text-label transition-colors hover:bg-accent-soft focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-accent/30"
                   >

@@ -12,6 +12,7 @@ import { useAuth } from "../hooks/useAuth";
 import Home from "../pages/public/Home/Home";
 import Login from "../pages/public/Login/Login";
 import Register from "../pages/public/Register/Register";
+import RegisterRoleSelect from "../pages/public/Register/RegisterRoleSelect";
 import ForgotPassword from "../pages/public/ForgotPassword/ForgotPassword";
 import ResetPassword from "../pages/public/ResetPassword/ResetPassword";
 import VerifyOtp from "../pages/public/VerifyOtp/VerifyOtp";
@@ -53,8 +54,17 @@ const ProfileRedirect: React.FC = () => {
 const PaymentReturnRedirect: React.FC<{ defaultRoute?: "success" | "cancel" }> = ({ defaultRoute }) => {
   const [searchParams] = useSearchParams();
   const { role } = useAuth();
-  // Organizers have no /debater access, so their wallet page lives under /organizer
-  const paymentsPath = role === ROLES.ORGANIZER ? "/organizer/payments" : "/debater/payments";
+  const savedWorkspace =
+    typeof sessionStorage !== "undefined"
+      ? sessionStorage.getItem("adpp_payos_return_workspace")
+      : null;
+  if (typeof sessionStorage !== "undefined" && savedWorkspace) {
+    sessionStorage.removeItem("adpp_payos_return_workspace");
+  }
+  const paymentsPath =
+    savedWorkspace === "organizer" || (!savedWorkspace && role === ROLES.ORGANIZER)
+      ? "/organizer/payments"
+      : "/debater/payments";
   const nextParams = new URLSearchParams(searchParams);
   if (defaultRoute === "cancel") {
     nextParams.set("cancel", "true");
@@ -92,7 +102,9 @@ const AppRoutes: React.FC = () => {
         {/* Guest Only Routes (Redirects to role dashboard if already authenticated) */}
         <Route element={<GuestRoute />}>
           <Route path="/login" element={<Login />} />
-          <Route path="/register" element={<Register />} />
+          <Route path="/register" element={<RegisterRoleSelect />} />
+          <Route path="/register/debater" element={<Register accountType="Debater" />} />
+          <Route path="/register/organizer" element={<Register accountType="Organizer" />} />
           <Route path="/forgot-password" element={<ForgotPassword />} />
           <Route path="/reset-password" element={<ResetPassword />} />
           <Route path="/verify-otp" element={<VerifyOtp />} />

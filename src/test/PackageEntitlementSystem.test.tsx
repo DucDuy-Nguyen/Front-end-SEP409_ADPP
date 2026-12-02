@@ -140,9 +140,9 @@ describe("Package Entitlement System (Organizer, SignalR, No Legacy Endpoints)",
     });
 
     render(
-      <MemoryRouter initialEntries={["/debater/payments?tab=organizer"]}>
+      <MemoryRouter initialEntries={["/organizer/payments"]}>
         <CreditProvider>
-          <Payments />
+          <Payments workspace="organizer" />
         </CreditProvider>
       </MemoryRouter>
     );
@@ -154,7 +154,7 @@ describe("Package Entitlement System (Organizer, SignalR, No Legacy Endpoints)",
     expect(screen.getByText(/Tối đa 8 cá nhân hoặc 4 đội/i)).toBeInTheDocument();
     expect(screen.getByText(/Tối đa 16 cá nhân hoặc 8 đội/i)).toBeInTheDocument();
     expect(screen.getByText(/Tối đa 32 cá nhân hoặc 16 đội/i)).toBeInTheDocument();
-    expect(screen.getByText(/Không phải tiền thật/i)).toBeInTheDocument();
+    expect(screen.queryByTestId("resource-card-reward-points")).not.toBeInTheDocument();
   });
 
   it("CompetitionFormModal checks scale-specific Organizer entitlement for normal Member and shows Buy Organizer CTA when missing", async () => {
@@ -170,7 +170,10 @@ describe("Package Entitlement System (Organizer, SignalR, No Legacy Endpoints)",
     expect(await screen.findByText(/1 quyền MEDIUM/i)).toBeInTheDocument();
     expect(await screen.findByText(/Bạn chưa có quyền Organizer quy mô MEDIUM/i)).toBeInTheDocument();
     const buyOrgLink = screen.getByRole("link", { name: /Mua gói Organizer/i });
-    expect(buyOrgLink).toHaveAttribute("href", "/debater/payments?tab=organizer");
+    expect(buyOrgLink).toHaveAttribute(
+      "href",
+      "/organizer/payments?highlight=MEDIUM&returnTo=%2Forganizer%2Fcompetitions"
+    );
   });
 
   it("refetches Debate Passes and Organizer Entitlements when SignalR EntitlementUpdated fires", async () => {

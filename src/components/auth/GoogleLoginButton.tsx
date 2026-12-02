@@ -6,6 +6,7 @@ interface GoogleLoginButtonProps {
   onError?: (error: string) => void;
   disabled?: boolean;
   text?: string;
+  buttonText?: "signin_with" | "signup_with" | "continue_with" | "signin";
   className?: string;
 }
 
@@ -59,16 +60,14 @@ const GoogleLoginButton: React.FC<GoogleLoginButtonProps> = ({
   onError,
   disabled = false,
   text = "Đăng nhập với Google",
+  buttonText = "signin_with",
   className = "",
 }) => {
   const buttonRef = useRef<HTMLDivElement>(null);
   const [loading, setLoading] = useState(false);
   const [isGisReady, setIsGisReady] = useState(false);
 
-  const envClientId = import.meta.env.VITE_GOOGLE_CLIENT_ID;
-  const clientId =
-    envClientId ||
-    "582447735073-2rjo6gt13ghq946aoobigrs9h9vca90s.apps.googleusercontent.com";
+  const clientId = (import.meta.env.VITE_GOOGLE_CLIENT_ID || "").trim();
 
   const onSuccessRef = useRef(onSuccess);
   onSuccessRef.current = onSuccess;
@@ -91,9 +90,9 @@ const GoogleLoginButton: React.FC<GoogleLoginButtonProps> = ({
   };
 
   useEffect(() => {
-    if (!envClientId) {
+    if (!clientId) {
       console.warn(
-        "[ADPP Google Auth] VITE_GOOGLE_CLIENT_ID is not configured in environment variables. Using fallback Client ID."
+        "[ADPP Google Auth] VITE_GOOGLE_CLIENT_ID is missing in environment variables."
       );
     }
 
@@ -118,9 +117,10 @@ const GoogleLoginButton: React.FC<GoogleLoginButtonProps> = ({
       activeSuccessCallback = null;
       activeErrorCallback = null;
     };
-  }, [envClientId]);
+  }, [clientId]);
 
   useEffect(() => {
+    if (!clientId) return;
     let checkInterval: ReturnType<typeof setInterval> | null = null;
     let isMounted = true;
 
@@ -154,7 +154,7 @@ const GoogleLoginButton: React.FC<GoogleLoginButtonProps> = ({
             theme: "outline",
             size: "large",
             type: "standard",
-            text: "signin_with",
+            text: buttonText,
             shape: "rectangular",
             logo_alignment: "left",
             width: buttonRef.current.offsetWidth || 340,
@@ -183,10 +183,14 @@ const GoogleLoginButton: React.FC<GoogleLoginButtonProps> = ({
       isMounted = false;
       if (checkInterval) clearInterval(checkInterval);
     };
-  }, [clientId]);
+  }, [clientId, buttonText]);
 
   const handleManualClick = () => {
     if (disabled || loading) return;
+    if (!clientId) {
+      onErrorRef.current?.("Chưa cấu hình VITE_GOOGLE_CLIENT_ID trong môi trường.");
+      return;
+    }
 
     if (window.google?.accounts?.id) {
       try {

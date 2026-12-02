@@ -227,6 +227,7 @@ export interface PaymentHistoryFilterParams {
   toDate?: string;
   page?: number;
   pageSize?: number;
+  workspace?: "debater" | "organizer";
 }
 
 export interface RewardStatusResponse {
