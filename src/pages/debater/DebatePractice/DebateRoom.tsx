@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import { UserCodeTag } from "../../../components/common/UserCode";
 import { useParams, useNavigate, useSearchParams } from "react-router-dom";
+import { matchesTabPath } from "../../../constants/matchesRoutes";
 import {
   AlertCircle,
   Shield,
@@ -39,6 +40,7 @@ import AiCameraPanel from "../../../components/debate/room/AiCameraPanel";
 import P2pCameraPanel, { type P2pPeerInfo } from "../../../components/debate/room/P2pCameraPanel";
 import type { P2pVideoCallState } from "../../../services/p2pVideoCall";
 import DebateSidebar from "../../../components/debate/DebateSidebar";
+import { clearEvidenceSuggestionsCache } from "../../../components/evidence/EvidenceSuggestionsPanel";
 import { CoachingAdvice } from "../../../components/debate/AICoachingPanel";
 import LeaveDebateConfirmModal from "../../../components/debate/LeaveDebateConfirmModal";
 import { aiApi, debateApi } from "../../../api";
@@ -1081,6 +1083,13 @@ const DebateRoom: React.FC = () => {
     isCompetition &&
     isParticipant &&
     (sessionDetails?.status === 2 || String(sessionDetails?.status) === "InProgress");
+  // "Dẫn chứng" tab: players of a Backend practice session, never in a competition (the Backend refuses it too)
+  const evidenceSessionId = isBackendSession && !isCompetition && userRoleInRoom === "Debater" ? numSessionId : null;
+  // Suggestions are kept while in the room, then forgotten
+  useEffect(() => {
+    if (evidenceSessionId === null) return;
+    return () => clearEvidenceSuggestionsCache(evidenceSessionId);
+  }, [evidenceSessionId]);
   const roomMode: DebateRoomMode = isCompetition
     ? "competition"
     : is2v2
@@ -4350,10 +4359,10 @@ const DebateRoom: React.FC = () => {
   // non-host players in P2P/2v2 go directly to the public rooms list ("Danh sách các trận đấu").
   const cancelledExitPath = isP2pOr2v2
     ? !isHost
-      ? "/debater/public-rooms"
+      ? matchesTabPath("rooms")
       : is2v2
-        ? "/debater/debate-2v2"
-        : "/debater/debate-1v1"
+        ? matchesTabPath("2v2")
+        : matchesTabPath("1v1")
     : "/debater/dashboard";
 
   useEffect(() => {
@@ -4525,7 +4534,7 @@ const DebateRoom: React.FC = () => {
             </button>
             <button
               type="button"
-              onClick={() => navigate("/debater/public-rooms")}
+              onClick={() => navigate(matchesTabPath("rooms"))}
               className="w-full sm:flex-1 py-2.5 rounded-xl bg-[#0B5ED7] hover:bg-[#0a4fb4] text-white text-xs sm:text-sm font-bold transition-colors cursor-pointer"
             >
               Danh sách trận đấu
@@ -4565,7 +4574,7 @@ const DebateRoom: React.FC = () => {
             </button>
             <button
               type="button"
-              onClick={() => navigate("/debater/public-rooms")}
+              onClick={() => navigate(matchesTabPath("rooms"))}
               className="w-full sm:flex-1 py-2.5 rounded-xl bg-[#0B5ED7] hover:bg-[#0a4fb4] text-white text-xs sm:text-sm font-bold transition-colors cursor-pointer"
             >
               Danh sách trận đấu
@@ -4603,7 +4612,7 @@ const DebateRoom: React.FC = () => {
         isEvaluating={isEvaluating}
         isDebateCompleted={EffectiveDebateCompleted}
         canSubmitDebate={EffectiveDebateCompleted}
-        onExit={() => requestExit(isP2pOr2v2 ? "/debater/public-rooms" : "/debater/dashboard")}
+        onExit={() => requestExit(isP2pOr2v2 ? matchesTabPath("rooms") : "/debater/dashboard")}
         onSubmitDebate={handleFinishDebate}
         onOpenGuide={briefingApplies && sessionDetails ? () => setBriefingReopened(true) : undefined}
       />
@@ -5096,7 +5105,7 @@ const DebateRoom: React.FC = () => {
               <button
                 type="button"
                 data-testid="lobby-leave-room-btn"
-                onClick={() => requestExit(isP2pOr2v2 ? "/debater/public-rooms" : "/debater/dashboard")}
+                onClick={() => requestExit(isP2pOr2v2 ? matchesTabPath("rooms") : "/debater/dashboard")}
                 className="px-4 py-2.5 bg-rose-50 hover:bg-rose-100 dark:bg-rose-950/40 dark:hover:bg-rose-950/70 border border-rose-200 dark:border-rose-800/70 text-rose-700 dark:text-rose-300 rounded-xl text-xs sm:text-sm font-bold transition-colors cursor-pointer flex items-center gap-1.5"
               >
                 <LogOut size={14} />
@@ -5511,6 +5520,7 @@ const DebateRoom: React.FC = () => {
             onRequestCoaching={handleRequestEvaluation}
             onRequestHint={handleOpenHintConfirmation}
             isHintLoading={isHintLoading}
+            evidenceSessionId={evidenceSessionId}
           />
         </div>
       )}
@@ -5792,7 +5802,7 @@ const DebateRoom: React.FC = () => {
             </div>
             <button
               type="button"
-              onClick={() => navigate(is2v2 ? "/debater/debate-2v2" : "/debater/debate-1v1")}
+              onClick={() => navigate(matchesTabPath(is2v2 ? "2v2" : "1v1"))}
               className="w-full py-2.5 rounded-xl bg-[#0B5ED7] hover:bg-[#0a4fb4] text-white text-xs sm:text-sm font-bold transition-colors cursor-pointer"
             >
               Quay lại danh sách phòng

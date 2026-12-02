@@ -159,7 +159,7 @@ const renderRoom = async (entry: string) => {
     <MemoryRouter initialEntries={[entry]}>
       <Routes>
         <Route path="/debater/dashboard" element={<div data-testid="dashboard-page" />} />
-        <Route path="/debater/public-rooms" element={<div data-testid="public-rooms-page" />} />
+        <Route path="/debater/matches" element={<div data-testid="public-rooms-page" />} />
         <Route path="/debater/debate/:sessionId" element={<DebateRoom />} />
       </Routes>
     </MemoryRouter>

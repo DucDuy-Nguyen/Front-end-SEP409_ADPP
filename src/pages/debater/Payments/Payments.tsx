@@ -162,6 +162,12 @@ const Payments: React.FC = () => {
     normalizeTab(searchParams.get("tab"))
   );
 
+  // A notification link ("?tab=payment-history") while already on this page: follow the URL
+  const urlTab = searchParams.get("tab");
+  useEffect(() => {
+    if (urlTab !== null) setActiveTab(normalizeTab(urlTab));
+  }, [urlTab]);
+
   // Packages from Backend
   const [debaterPackages, setDebaterPackages] = useState<ServicePackageResponse[]>([]);
   const [organizerPackages, setOrganizerPackages] = useState<ServicePackageResponse[]>([]);

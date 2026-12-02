@@ -239,15 +239,15 @@ describe("my competitions: published results", () => {
 });
 
 describe("realtime: result published", () => {
-  it("a Completed status shows 'Kết quả trận đã được công bố' with a link to the result", () => {
+  it("a Completed status shows no toast any more (it is a notification now)", () => {
     render(
       <MemoryRouter>
         <CompetitionStartedToast />
       </MemoryRouter>
     );
     act(() => creditHub.emitMatchStatusChanged({ competitionId: 5, matchId: 11, status: "Completed" }));
-    expect(screen.getByText("Kết quả trận đã được công bố")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Xem kết quả" })).toHaveAttribute("href", "/debater/competitions/5/matches/11/result");
+    expect(screen.queryByText("Kết quả trận đã được công bố")).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Xem kết quả" })).not.toBeInTheDocument();
   });
 
   it("a Completed status reloads my competitions", async () => {

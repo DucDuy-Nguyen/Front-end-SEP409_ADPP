@@ -19,6 +19,7 @@ import { debateHubService } from "../../../services/debateHub";
 import { PublicDebateRoomDto, SystemDebateSide } from "../../../types/debate.types";
 import { useAuth } from "../../../hooks/useAuth";
 import { isSameUserId } from "../../../utils/debateSpeaker";
+import { matchesTabPath } from "../../../constants/matchesRoutes";
 
 type ModeFilter = "all" | "1v1" | "2v2";
 
@@ -218,7 +219,7 @@ const PublicDebateRooms: React.FC = () => {
           </button>
           <button
             type="button"
-            onClick={() => navigate("/debater/debate-1v1")}
+            onClick={() => navigate(matchesTabPath("1v1"))}
             className="inline-flex items-center gap-1.5 rounded-xl bg-[#0B5ED7] hover:bg-[#0a4fb4] px-3.5 py-2 text-xs font-bold text-white transition-colors cursor-pointer"
           >
             <Swords size={14} />
@@ -226,7 +227,7 @@ const PublicDebateRooms: React.FC = () => {
           </button>
           <button
             type="button"
-            onClick={() => navigate("/debater/debate-2v2")}
+            onClick={() => navigate(matchesTabPath("2v2"))}
             className="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 dark:bg-slate-100 dark:hover:bg-white dark:text-slate-900 px-3.5 py-2 text-xs font-bold text-white transition-colors cursor-pointer"
           >
             <Users size={14} />

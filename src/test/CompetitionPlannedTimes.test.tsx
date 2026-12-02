@@ -146,7 +146,7 @@ describe("CompetitionStarted from the hub", () => {
     auth.role = "Debater";
   });
 
-  it("shows a toast with a link to the bracket", async () => {
+  it("no toast of its own any more: the Backend sends a notification instead", async () => {
     render(
       <MemoryRouter>
         <CompetitionStartedToast />
@@ -155,8 +155,8 @@ describe("CompetitionStarted from the hub", () => {
     act(() =>
       creditHub.emitCompetitionStarted({ competitionId: 5, title: "Giải mùa đông", startedAt: PAST, plannedStartDate: FUTURE, startedEarly: true })
     );
-    expect(await screen.findByText("🏁 Giải mùa đông đã bắt đầu sớm hơn dự kiến")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Xem sơ đồ" })).toHaveAttribute("href", "/debater/competitions/5?tab=bracket");
+    expect(screen.queryByText(/đã bắt đầu/)).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Xem sơ đồ" })).not.toBeInTheDocument();
   });
 
   it("reloads the competition page it is about, not others; the handler goes away on unmount", async () => {

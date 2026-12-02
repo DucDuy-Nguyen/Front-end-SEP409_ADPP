@@ -9,6 +9,7 @@ import MatchReview from "../pages/organizer/Review/MatchReview";
 import MatchWatch from "../pages/organizer/Sessions/MatchWatch";
 import Payments from "../pages/debater/Payments/Payments";
 import DebaterSettings from "../pages/debater/Settings/Settings";
+import Notifications from "../pages/shared/Notifications/Notifications";
 import KnowledgeBaseManagement from "../pages/shared/KnowledgeBase/KnowledgeBaseManagement";
 import RoleProtectedRoute from "./RoleProtectedRoute";
 import { ROLES } from "../utils/constants";
@@ -28,6 +29,7 @@ const OrganizerRoutes: React.FC = () => {
       <Route path="sessions/:sessionId/watch" element={<MatchWatch />} />
       {/* "Chấm điểm": waiting matches and the history of graded ones (?view=done) */}
       <Route path="judging" element={<JudgingQueue />} />
+      <Route path="notifications" element={<Notifications />} />
 
       {/* Organizer only. Payments and settings: an Organizer has no /debater access,
           but still tops up credit to create competitions. */}

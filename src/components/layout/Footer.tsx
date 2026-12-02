@@ -43,7 +43,7 @@ const Footer: React.FC = () => {
                 </Link>
               </li>
               <li>
-                <Link to="/debater/1v1" className="hover:text-cyan-300 transition-colors">
+                <Link to="/debater/matches" className="hover:text-cyan-300 transition-colors">
                   Tranh biện trực tuyến 1v1 &amp; 2v2
                 </Link>
               </li>
