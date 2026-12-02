@@ -9,6 +9,10 @@ import {
   CreditPackageAdminItem,
   CreateCreditPackageRequest,
   PatchCreditPackageRequest,
+  AuditLogItem,
+  MonitoringEventItem,
+  AdminGetAuditLogsParams,
+  AdminGetMonitoringEventsParams,
 } from "../types";
 
 const adminApi = {
@@ -77,6 +81,16 @@ const adminApi = {
     data: PatchCreditPackageRequest
   ): Promise<ApiResponse<CreditPackageAdminItem>> =>
     axiosClient.patch(`/admin/credit-packages/${packageId}`, data),
+
+  getAuditLogs: (
+    params?: AdminGetAuditLogsParams
+  ): Promise<ApiResponse<PaginatedResponse<AuditLogItem>>> =>
+    axiosClient.get("/admin/audit-logs", { params }),
+
+  getMonitoringEvents: (
+    params?: AdminGetMonitoringEventsParams
+  ): Promise<ApiResponse<PaginatedResponse<MonitoringEventItem>>> =>
+    axiosClient.get("/admin/monitoring-events", { params }),
 };
 
 export default adminApi;

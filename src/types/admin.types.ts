@@ -70,3 +70,39 @@ export interface PatchCreditPackageRequest {
   bonusCredit?: number;
   isActive?: boolean;
 }
+
+export interface AuditLogItem {
+  auditLogId: number;
+  actorUserId?: number | null;
+  actorEmail?: string | null;
+  actorRole?: string | null;
+  action: string;
+  entityType: string;
+  entityId: string;
+  summary: string;
+  detailsJson?: string | null;
+  createdAt: string;
+}
+
+export interface MonitoringEventItem {
+  monitoringEventId: number;
+  source: string;
+  eventType: string;
+  errorCode: string;
+  httpStatus?: number | null;
+  correlationId?: string | null;
+  message: string;
+  createdAt: string;
+}
+
+export interface AdminGetAuditLogsParams {
+  pageNumber?: number;
+  pageSize?: number;
+  action?: string;
+}
+
+export interface AdminGetMonitoringEventsParams {
+  pageNumber?: number;
+  pageSize?: number;
+  source?: string;
+}

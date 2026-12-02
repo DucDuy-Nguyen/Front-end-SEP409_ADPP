@@ -10,6 +10,7 @@ import AdminEventManagement from "../pages/admin/EventManagement/EventManagement
 import AdminCompetitionManagement from "../pages/admin/CompetitionManagement/CompetitionManagement";
 import PaymentManagement from "../pages/admin/PaymentManagement/PaymentManagement";
 import SystemManagement from "../pages/admin/SystemManagement/SystemManagement";
+import AuditMonitoring from "../pages/admin/AuditMonitoring/AuditMonitoring";
 import KnowledgeBaseManagement from "../pages/shared/KnowledgeBase/KnowledgeBaseManagement";
 import DebaterProfile from "../pages/debater/Profile/Profile";
 import DebaterSettings from "../pages/debater/Settings/Settings";
@@ -29,6 +30,7 @@ const AdminRoutes: React.FC = () => {
       <Route path="reports" element={<ReportManagement />} />
       <Route path="events" element={<AdminEventManagement />} />
       <Route path="competitions" element={<AdminCompetitionManagement />} />
+      <Route path="audit-monitoring" element={<AuditMonitoring />} />
       <Route path="system" element={<SystemManagement />} />
       <Route path="*" element={<Navigate to="dashboard" replace />} />
     </Routes>

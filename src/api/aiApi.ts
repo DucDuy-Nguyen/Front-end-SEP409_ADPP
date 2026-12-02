@@ -47,6 +47,35 @@ const aiOpponentClient = axios.create({
 aiOpponentClient.interceptors.response.use(
   (response) => response.data,
   (error) => {
+    const status = error.response?.status as number | undefined;
+    const isTimeout =
+      error.code === "ECONNABORTED" ||
+      error.name === "AbortError" ||
+      status === 504;
+    // Report operational failures/timeouts (never 409 planning or 4xx client validation)
+    if (isTimeout || !status || status >= 500) {
+      const token =
+        typeof window !== "undefined" ? localStorage.getItem("accessToken") : null;
+      if (token) {
+        const errorCode = isTimeout
+          ? "AI_TIMEOUT"
+          : status && status >= 500
+            ? "AI_HTTP_ERROR"
+            : "AI_UNAVAILABLE";
+        fetch("/api/monitoring/ai-client-error", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify({
+            source: "AI_OPPONENT",
+            errorCode,
+            httpStatus: status ?? (isTimeout ? 504 : 502),
+          }),
+        }).catch(() => {});
+      }
+    }
     if (error.response?.data) {
       const data = error.response.data;
       // Keep the HTTP status: callers distinguish a temporary 409 (still planning) from real failures

@@ -12,6 +12,7 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   Database,
+  Activity,
   LucideIcon,
 } from "lucide-react";
 
@@ -65,6 +66,7 @@ const AdminSidebar: React.FC<AdminSidebarProps> = ({
         { label: "Quản lý chủ đề", path: "/admin/topics", icon: BookOpen },
         { label: "Kho tri thức & Dẫn chứng", path: "/admin/knowledge-base", icon: Database },
         { label: "Quản lý gói Credit", path: "/admin/payments", icon: CreditCard },
+        { label: "Audit & Monitoring", path: "/admin/audit-monitoring", icon: Activity },
       ],
     },
   ];

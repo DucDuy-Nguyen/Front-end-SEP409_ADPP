@@ -29,6 +29,7 @@ import {
   Gavel,
   ChevronDown,
   Library,
+  Activity,
   LucideIcon,
 } from "lucide-react";
 
@@ -158,6 +159,7 @@ const Sidebar: React.FC<SidebarProps> = ({
             { label: "Quản lý sự kiện", path: "/admin/events", icon: Calendar },
             { label: "Quản lý cuộc thi", path: "/admin/competitions", icon: Trophy },
             { label: "Quản lý giao dịch", path: "/admin/payments", icon: CreditCard },
+            { label: "Audit & Monitoring", path: "/admin/audit-monitoring", icon: Activity },
             { label: "Cấu hình hệ thống", path: "/admin/system", icon: Sliders },
           ],
         },
