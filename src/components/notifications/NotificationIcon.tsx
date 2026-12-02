@@ -4,6 +4,13 @@ import {
   CalendarClock,
   CircleCheck,
   CircleX,
+  FileCheck2,
+  FileClock,
+  FileX2,
+  Eye,
+  EyeOff,
+  Lock,
+  LockOpen,
   ClipboardCheck,
   ClipboardList,
   LogOut,
@@ -46,6 +53,17 @@ const SPECS: Record<string, IconSpec> = {
   COMPETITION_REGISTRATION_WITHDRAWN: { Icon: UserMinus, tone: "warning" },
   TEAM_REGISTRATION_SUBMITTED: { Icon: Users, tone: "accent" },
   COMPETITION_MATCH_AI_REVIEW_READY: { Icon: Sparkles, tone: "accent" },
+  // Approval of a competition
+  COMPETITION_REVIEW_SUBMITTED: { Icon: FileClock, tone: "warning" },
+  COMPETITION_APPROVED: { Icon: FileCheck2, tone: "success" },
+  COMPETITION_REVIEW_REJECTED: { Icon: FileX2, tone: "danger" },
+  // An admin hid or blocked a competition (or undid it)
+  COMPETITION_BLOCKED: { Icon: Lock, tone: "danger" },
+  COMPETITION_UNBLOCKED: { Icon: LockOpen, tone: "success" },
+  COMPETITION_HIDDEN: { Icon: EyeOff, tone: "warning" },
+  COMPETITION_UNHIDDEN: { Icon: Eye, tone: "success" },
+  // An admin blocked one topic of the competition
+  COMPETITION_TOPIC_BLOCKED: { Icon: Lock, tone: "danger" },
   // 2v2 teams
   TEAM_INVITATION_RECEIVED: { Icon: Mail, tone: "accent" },
   TEAM_INVITATION_ACCEPTED: { Icon: UserCheck, tone: "success" },

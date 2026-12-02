@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Link, useSearchParams } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { AlertCircle, ClipboardCheck, Gavel, Plus, RefreshCw, Trophy, UserCheck, Users } from "lucide-react";
 import organizerApi from "../../../api/organizerApi";
 import CompetitionFormModal from "../../../components/competition/management/CompetitionFormModal";
@@ -7,6 +7,8 @@ import CompetitionTime from "../../../components/competition/common/CompetitionT
 import { OrganizerCompetitionItem } from "../../../types";
 import { useAuth } from "../../../hooks/useAuth";
 import { ROLES } from "../../../utils/constants";
+import { approvalLabel, approvalTone } from "../../../utils/competitionReview";
+import { formatLocalDateTime } from "../../../utils/competitionTime";
 import { badge, errorMessage, primaryBtn, roleLabel, secondaryBtn, statusLabel, surface, typeLabel } from "../shared/organizerUi";
 
 /**
@@ -59,6 +61,7 @@ const OrganizerCompetitions: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [createOpen, setCreateOpen] = useState(false);
+  const navigate = useNavigate();
   // Only Organizers (Lecturer maps to Organizer) create competitions; others just judge or own existing ones
   const { role } = useAuth();
   const canCreate = role === ROLES.ORGANIZER;
@@ -146,6 +149,12 @@ const OrganizerCompetitions: React.FC = () => {
             >
               {statusLabel(c.status)}
             </span>
+            {c.approvalStatus && c.approvalStatus !== "Approved" && (
+              <span data-testid="approval-badge" className={`${badge} ${approvalTone(c.approvalStatus)}`}>
+                {approvalLabel(c.approvalStatus)}
+                {c.approvalStatus === "Pending" && c.expectedReviewBy ? ` · dự kiến ${formatLocalDateTime(c.expectedReviewBy).slice(0, 10)}` : ""}
+              </span>
+            )}
             {awaiting > 0 && (
               <span className={`${badge} bg-ap-danger text-white`} aria-label={`${awaiting} trận chờ chấm`}>
                 {awaiting} chờ chấm
@@ -322,7 +331,15 @@ const OrganizerCompetitions: React.FC = () => {
         </div>
       )}
 
-      {canCreate && <CompetitionFormModal isOpen={createOpen} onClose={() => setCreateOpen(false)} onSuccess={() => void load()} />}
+      {canCreate && <CompetitionFormModal isOpen={createOpen} onClose={() => setCreateOpen(false)} onSuccess={(created) => {
+            // A new competition must be approved: straight to the papers
+            if (created?.competitionId) {
+              navigate(`/organizer/competitions/${created.competitionId}/review`, {
+                state: { notice: "Đã tạo giải. Tải giấy tờ và gửi duyệt để mở đăng ký." },
+              });
+            } else void load();
+          }}
+        />}
     </div>
   );
 };

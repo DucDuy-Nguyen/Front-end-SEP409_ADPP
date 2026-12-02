@@ -241,6 +241,8 @@ const SessionsBoard: React.FC<Props> = ({ competitionId, embedded = false }) => 
 
       {preparing && (
         <PrepareSessionSheet
+          competitionId={competitionId}
+          roundNumber={preparing.roundNumber}
           matchId={preparing.matchId}
           title={`Trận ${preparing.bracketPosition}`}
           onDone={(message) => {

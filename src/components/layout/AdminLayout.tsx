@@ -2,6 +2,8 @@ import React, { useState } from "react";
 import { Outlet } from "react-router-dom";
 import AdminSidebar from "../admin/AdminSidebar";
 import DashboardHeader from "./DashboardHeader";
+import NotificationToaster from "../notifications/NotificationToaster";
+import { NotificationProvider } from "../../context/NotificationContext";
 
 const AdminLayout: React.FC = () => {
   const [sidebarOpen, setSidebarOpen] = useState(false);
@@ -26,6 +28,7 @@ const AdminLayout: React.FC = () => {
   };
 
   return (
+    <NotificationProvider>
     <div className="min-h-screen flex bg-[#F5F8FD] dark:bg-[#050A15] text-slate-800 dark:text-slate-100 selection:bg-[#0B5ED7] selection:text-white transition-colors duration-200">
       <AdminSidebar
         isOpen={sidebarOpen}
@@ -47,7 +50,9 @@ const AdminLayout: React.FC = () => {
           <Outlet />
         </main>
       </div>
+      <NotificationToaster />
     </div>
+    </NotificationProvider>
   );
 };
 

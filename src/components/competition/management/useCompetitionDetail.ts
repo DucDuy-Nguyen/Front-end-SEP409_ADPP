@@ -19,10 +19,15 @@ interface Options {
   currentUser: User | null;
   initialTab?: CompetitionDetailTab;
   onStatusChanged?: () => void;
+  /**
+   * Registering, creating a team and accepting an invitation need the participant terms:
+   * `ensure` accepts them first (false: stop), `onRequired` reacts to PARTICIPANT_TERMS_REQUIRED.
+   */
+  termsGuard?: { ensure: () => Promise<boolean>; onRequired: () => void; isRequired: (err: unknown) => boolean };
 }
 
 /** Data and actions of one competition for a participant: registration, teams, judges. */
-export const useCompetitionDetail = ({ competitionId, isOpen, currentUser, initialTab, onStatusChanged }: Options) => {
+export const useCompetitionDetail = ({ competitionId, isOpen, currentUser, initialTab, onStatusChanged, termsGuard }: Options) => {
   const [activeTab, setActiveTab] = useState<CompetitionDetailTab>(initialTab || "overview");
   const [competition, setCompetition] = useState<CompetitionDetail | null>(null);
   const [loading, setLoading] = useState(false);
@@ -193,6 +198,7 @@ export const useCompetitionDetail = ({ competitionId, isOpen, currentUser, initi
     setActionLoading(true);
     setErrorMsg(null);
     try {
+      if (termsGuard && !(await termsGuard.ensure())) return;
       const res = await competitionApi.registerIndividual(competitionId);
       if (res.success) {
         showNotification("Đăng ký cá nhân thành công! Trạng thái: Đang chờ duyệt.");
@@ -202,6 +208,7 @@ export const useCompetitionDetail = ({ competitionId, isOpen, currentUser, initi
         showNotification(res.message || "Đăng ký không thành công.", true);
       }
     } catch (err: unknown) {
+      if (termsGuard?.isRequired(err)) return termsGuard.onRequired();
       const e = err as { message?: string };
       showNotification(e.message || "Đăng ký thất bại.", true);
     } finally {
@@ -244,6 +251,7 @@ export const useCompetitionDetail = ({ competitionId, isOpen, currentUser, initi
     if (!competitionId || !newTeamName.trim()) return;
     setActionLoading(true);
     try {
+      if (termsGuard && !(await termsGuard.ensure())) return;
       const res = await competitionApi.createTeam(competitionId, { teamName: newTeamName.trim() });
       if (res.success) {
         showNotification(`Tạo đội "${newTeamName}" thành công! Bạn là Đội trưởng.`);
@@ -255,6 +263,7 @@ export const useCompetitionDetail = ({ competitionId, isOpen, currentUser, initi
         showNotification(res.message || "Không thể tạo đội.", true);
       }
     } catch (err: unknown) {
+      if (termsGuard?.isRequired(err)) return termsGuard.onRequired();
       const e = err as { message?: string };
       showNotification(e.message || "Không thể tạo đội.", true);
     } finally {
@@ -371,6 +380,7 @@ export const useCompetitionDetail = ({ competitionId, isOpen, currentUser, initi
     if (!competitionId) return;
     setActionLoading(true);
     try {
+      if (termsGuard && !(await termsGuard.ensure())) return;
       const res = await competitionApi.acceptInvitation(competitionId, invitationId);
       if (res.success) {
         showNotification("Đã tham gia đội thành công!");
@@ -380,6 +390,7 @@ export const useCompetitionDetail = ({ competitionId, isOpen, currentUser, initi
         showNotification(res.message || "Chấp nhận lời mời thất bại.", true);
       }
     } catch (err: unknown) {
+      if (termsGuard?.isRequired(err)) return termsGuard.onRequired();
       const e = err as { message?: string };
       showNotification(e.message || "Chấp nhận lời mời thất bại.", true);
     } finally {

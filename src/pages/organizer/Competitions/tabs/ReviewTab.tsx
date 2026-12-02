@@ -1,0 +1,455 @@
+import React, { useCallback, useEffect, useRef, useState } from "react";
+import { AlertCircle, Loader2, RefreshCw, UploadCloud } from "lucide-react";
+import competitionApi from "../../../../api/competitionApi";
+import AppToast from "../../../../components/common/AppToast";
+import ReviewStatusCard from "../../../../components/competition/review/ReviewStatusCard";
+import ReviewDocumentList from "../../../../components/competition/review/ReviewDocumentList";
+import { useNotificationCreated } from "../../../../hooks/useNotificationCreated";
+import { useOrganizerTerms, TERMS_UPDATED_NOTICE } from "../../../../components/terms/OrganizerTermsGate";
+import TermsModal from "../../../../components/terms/TermsModal";
+import termsApi from "../../../../api/termsApi";
+import { useTermsDocument } from "../../../../hooks/useTermsDocument";
+import { TERMS_CODES, errorCode } from "../../../../types/terms.types";
+import type { CompetitionDetail } from "../../../../types";
+import type { CompetitionDocumentDto, CompetitionReviewResponse } from "../../../../types/competitionReview.types";
+import { DOCUMENT_ACCEPT, formatBytes, validateDocumentFile } from "../../../../utils/competitionReview";
+import ConfirmSheet from "../../shared/ConfirmSheet";
+import { openRegistrationConfirm } from "../../shared/competitionActions";
+import { errorMessage, fieldClass, primaryBtn, secondaryBtn, surface } from "../../shared/organizerUi";
+
+interface Props {
+  competition: CompetitionDetail;
+  /** Reload the competition (its approvalStatus changed) */
+  onChanged: () => Promise<void> | void;
+  /** A toast to show on arrival ("Đã tạo giải. …") */
+  initialNotice?: string;
+}
+
+const NOTE_MAX = 1000;
+const REVIEW_NOTIFICATIONS = ["COMPETITION_APPROVED", "COMPETITION_REVIEW_REJECTED"];
+
+type Confirm = "submit" | "withdraw" | "open" | { kind: "delete"; doc: CompetitionDocumentDto };
+
+/** "Duyệt giải": the papers of a competition, sending them to an admin, and what the admin answered. */
+const ReviewTab: React.FC<Props> = ({ competition, onChanged, initialNotice }) => {
+  const id = competition.competitionId;
+  const [review, setReview] = useState<CompetitionReviewResponse | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [toast, setToast] = useState(initialNotice ?? "");
+
+  // Upload
+  const [file, setFile] = useState<File | null>(null);
+  const [fileError, setFileError] = useState("");
+  const [docType, setDocType] = useState("");
+  const [docNote, setDocNote] = useState("");
+  const [progress, setProgress] = useState<number | null>(null);
+  const [dragging, setDragging] = useState(false);
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  // Submit / withdraw / delete / open
+  const [requestNote, setRequestNote] = useState("");
+  const [confirm, setConfirm] = useState<Confirm | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [dialogError, setDialogError] = useState("");
+  const [deletingId, setDeletingId] = useState<number | null>(null);
+
+  const load = useCallback(
+    async (silent = false) => {
+      if (!silent) setLoading(true);
+      setError("");
+      try {
+        const res = await competitionApi.getReview(id);
+        if (res?.success && res.data) setReview(res.data);
+        else setError(res?.message || "Không tải được thông tin duyệt giải.");
+      } catch (err) {
+        setError(errorMessage(err, "Không tải được thông tin duyệt giải."));
+      } finally {
+        setLoading(false);
+      }
+    },
+    [id]
+  );
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  // The admin answered while this tab is open
+  useNotificationCreated((n) => {
+    if (!REVIEW_NOTIFICATIONS.includes(n.type)) return;
+    if (Number((n.data as { competitionId?: unknown } | null)?.competitionId) !== Number(id)) return;
+    void load(true);
+    void onChanged();
+  });
+
+  // The type to offer first: a required one that is still missing
+  useEffect(() => {
+    if (!review || docType) return;
+    const first = review.documentTypes.find((t) => review.missingDocumentTypes.includes(t.code)) ?? review.documentTypes[0];
+    if (first) setDocType(first.code);
+  }, [review, docType]);
+
+  const pickFile = (f: File | null | undefined) => {
+    if (!f || !review) return;
+    setFile(f);
+    setFileError(validateDocumentFile(f, review.maxDocumentBytes) ?? "");
+  };
+
+  const clearFile = () => {
+    setFile(null);
+    setFileError("");
+    setProgress(null);
+    if (inputRef.current) inputRef.current.value = "";
+  };
+
+  const upload = async () => {
+    if (!file || !review || !docType || fileError || progress !== null) return;
+    const invalid = validateDocumentFile(file, review.maxDocumentBytes);
+    if (invalid) return setFileError(invalid);
+    setProgress(0);
+    setFileError("");
+    try {
+      await competitionApi.uploadDocument(id, file, docType, docNote, setProgress);
+      clearFile();
+      setDocNote("");
+      setToast("Đã tải giấy tờ lên");
+      await load(true);
+    } catch (err) {
+      // The Backend also reads the real content: its message belongs to this file
+      setFileError(errorMessage(err, "Không tải được file."));
+      setProgress(null);
+    }
+  };
+
+  const terms = useOrganizerTerms();
+  // Sending for review: the organizer ticks the terms (read in a dialog) and the version read is recorded first
+  const orgTerms = useTermsDocument("organizer", confirm === "submit");
+  const [termsAgreed, setTermsAgreed] = useState(false);
+  const [termsOpen, setTermsOpen] = useState(false);
+  const [termsNotice, setTermsNotice] = useState("");
+  useEffect(() => {
+    if (confirm !== "submit") {
+      setTermsAgreed(false);
+      setTermsOpen(false);
+    }
+  }, [confirm]);
+
+  const run = async (action: () => Promise<unknown>, done: string) => {
+    setBusy(true);
+    setDialogError("");
+    try {
+      await action();
+    } catch (err) {
+      setBusy(false);
+      if (terms.isRequiredError(err)) {
+        // Sending for review needs the organizer terms: the reading screen opens
+        terms.openGate();
+        setDialogError("Bạn cần đọc và đồng ý Quy định dành cho ban tổ chức trước khi gửi duyệt.");
+        return;
+      }
+      setDialogError(errorMessage(err));
+      // 409: someone changed it meanwhile
+      if ((err as { status?: number })?.status === 409) void load(true);
+      return;
+    }
+    setConfirm(null);
+    setToast(done);
+    try {
+      await load(true);
+      await onChanged();
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const onConfirm = () => {
+    if (confirm === "submit") {
+      return void run(async () => {
+        const doc = orgTerms.terms ?? (await orgTerms.reload());
+        if (!doc) throw { message: "Không tải được quy định. Vui lòng thử lại." };
+        try {
+          await termsApi.acceptOrganizer(doc.version);
+        } catch (err) {
+          if (errorCode(err) === TERMS_CODES.versionOutdated) {
+            // The terms changed meanwhile: fetch the new text and read again
+            await orgTerms.reload();
+            setTermsAgreed(false);
+            setTermsNotice(TERMS_UPDATED_NOTICE);
+            setTermsOpen(true);
+            throw { message: TERMS_UPDATED_NOTICE };
+          }
+          throw err;
+        }
+        return competitionApi.submitReview(id, requestNote);
+      }, "Đã gửi duyệt");
+    }
+    if (confirm === "withdraw") return void run(() => competitionApi.withdrawReview(id), "Đã rút lại yêu cầu duyệt");
+    if (confirm === "open") return void run(() => competitionApi.openRegistration(id), "Đã mở đăng ký");
+    if (confirm && typeof confirm === "object") {
+      const doc = confirm.doc;
+      setDeletingId(doc.documentId);
+      void run(() => competitionApi.deleteDocument(id, doc.documentId), "Đã xóa giấy tờ").finally(() => setDeletingId(null));
+    }
+  };
+
+  if (loading && !review) {
+    return (
+      <div role="status" className={`${surface} flex items-center justify-center gap-(--s-2) py-(--s-8) text-label-secondary`}>
+        <Loader2 size={18} className="animate-spin motion-reduce:animate-none" aria-hidden="true" />
+        Đang tải...
+      </div>
+    );
+  }
+
+  if (!review) {
+    return (
+      <div role="alert" className="flex flex-wrap items-center gap-(--s-2) rounded-ap-md bg-ap-danger/10 p-(--s-3) text-(length:--text-callout)">
+        <AlertCircle size={16} className="shrink-0 text-ap-danger" aria-hidden="true" />
+        <span className="min-w-0 flex-1">{error || "Không tải được thông tin duyệt giải."}</span>
+        <button type="button" onClick={() => void load()} className={secondaryBtn}>
+          <RefreshCw size={14} aria-hidden="true" /> Thử lại
+        </button>
+      </div>
+    );
+  }
+
+  const status = review.approvalStatus;
+  const full = review.documents.length >= review.maxDocuments;
+  const missing = review.missingDocumentTypes.map((code) => review.documentTypes.find((t) => t.code === code)?.label ?? code);
+  const canOpen = status === "Approved" && String(competition.status) === "Draft";
+  const showSubmit = status === "NotSubmitted" || status === "Rejected";
+  const uploading = progress !== null;
+
+  const confirmCopy =
+    confirm === "submit"
+      ? {
+          title: status === "Rejected" ? "Gửi lại để duyệt?" : "Gửi duyệt giải?",
+          message: `Sau khi gửi, giải và giấy tờ sẽ bị khóa đến khi admin xử lý. Thời gian duyệt dự kiến ${review.expectedWorkingDays} ngày làm việc.`,
+          confirmLabel: status === "Rejected" ? "Gửi lại" : "Gửi duyệt",
+        }
+      : confirm === "withdraw"
+        ? { title: "Rút lại yêu cầu?", message: "Giải và giấy tờ được mở khóa để bạn chỉnh sửa. Bạn có thể gửi duyệt lại sau.", confirmLabel: "Rút lại" }
+        : confirm === "open"
+          ? { title: "Mở đăng ký?", message: openRegistrationConfirm(competition) ?? "Mở đăng ký cho giải này?", confirmLabel: "Mở đăng ký" }
+          : confirm && typeof confirm === "object"
+            ? { title: "Xóa giấy tờ?", message: `Xóa "${confirm.doc.fileName}"? Thao tác này không hoàn tác được.`, confirmLabel: "Xóa", destructive: true }
+            : null;
+
+  return (
+    <div className="space-y-(--s-5)">
+      {error && (
+        <div role="alert" className="flex items-center gap-(--s-2) rounded-ap-md bg-ap-danger/10 p-(--s-3) text-(length:--text-callout)">
+          <AlertCircle size={16} className="shrink-0 text-ap-danger" aria-hidden="true" />
+          {error}
+        </div>
+      )}
+
+      <ReviewStatusCard
+        review={review}
+        action={
+          canOpen ? (
+            <button type="button" onClick={() => { setDialogError(""); setConfirm("open"); }} className={primaryBtn}>
+              Mở đăng ký
+            </button>
+          ) : status === "Pending" ? (
+            <button type="button" onClick={() => { setDialogError(""); setConfirm("withdraw"); }} className={secondaryBtn}>
+              Rút lại yêu cầu
+            </button>
+          ) : undefined
+        }
+      />
+
+      <section className={`${surface} space-y-(--s-4) p-(--s-5)`} aria-labelledby="review-docs-title">
+        <div className="flex items-baseline justify-between gap-(--s-3)">
+          <h2 id="review-docs-title" className="text-(length:--text-headline) font-semibold">
+            Giấy tờ
+          </h2>
+          <span className="text-(length:--text-caption) text-label-secondary tabular-nums">
+            {review.documents.length}/{review.maxDocuments}
+          </span>
+        </div>
+
+        {missing.length > 0 && status !== "Approved" && (
+          <p data-testid="review-missing" role="note" className="rounded-ap-md bg-ap-warning/15 p-(--s-3) text-(length:--text-callout) text-label">
+            Còn thiếu giấy tờ bắt buộc: <strong className="font-semibold">{missing.join(", ")}</strong>
+          </p>
+        )}
+
+        <ReviewDocumentList
+          competitionId={id}
+          documents={review.documents}
+          onDelete={review.canEdit ? (doc) => { setDialogError(""); setConfirm({ kind: "delete", doc }); } : undefined}
+          deletingId={deletingId}
+        />
+
+        {review.canEdit && (
+          <div data-testid="review-upload" className="space-y-(--s-3) border-t border-separator pt-(--s-4)">
+            {full ? (
+              <p className="text-(length:--text-callout) text-label-secondary">Tối đa {review.maxDocuments} giấy tờ</p>
+            ) : (
+              <>
+                <div
+                  onDragOver={(e) => {
+                    e.preventDefault();
+                    setDragging(true);
+                  }}
+                  onDragLeave={() => setDragging(false)}
+                  onDrop={(e) => {
+                    e.preventDefault();
+                    setDragging(false);
+                    pickFile(e.dataTransfer.files?.[0]);
+                  }}
+                  className={`flex flex-col items-center gap-(--s-2) rounded-ap-lg border-2 border-dashed p-(--s-5) text-center transition-colors duration-(--t-fast) ${
+                    dragging ? "border-accent bg-accent-soft" : "border-separator bg-canvas-secondary"
+                  }`}
+                >
+                  <UploadCloud size={22} className="text-accent" aria-hidden="true" />
+                  <p className="text-(length:--text-callout) text-label-secondary">Kéo thả file vào đây, hoặc</p>
+                  <button type="button" onClick={() => inputRef.current?.click()} disabled={uploading} className={secondaryBtn}>
+                    Chọn file
+                  </button>
+                  <p className="text-(length:--text-caption) text-label-tertiary">
+                    PDF, DOC, DOCX, PNG, JPG · tối đa {formatBytes(review.maxDocumentBytes)}
+                  </p>
+                  <input
+                    ref={inputRef}
+                    type="file"
+                    accept={DOCUMENT_ACCEPT}
+                    aria-label="Chọn file giấy tờ"
+                    className="sr-only"
+                    onChange={(e) => pickFile(e.target.files?.[0])}
+                  />
+                </div>
+
+                {file && (
+                  <div data-testid="review-selected-file" className="space-y-(--s-3) rounded-ap-lg bg-canvas-secondary p-(--s-4)">
+                    <div className="flex items-center justify-between gap-(--s-3)">
+                      <p className="min-w-0 truncate text-(length:--text-callout) font-medium">
+                        {file.name} <span className="font-normal text-label-secondary">· {formatBytes(file.size)}</span>
+                      </p>
+                      <button type="button" onClick={clearFile} disabled={uploading} className="cursor-pointer text-(length:--text-caption) font-medium text-accent hover:underline disabled:opacity-50">
+                        Bỏ chọn
+                      </button>
+                    </div>
+                    {fileError && (
+                      <p role="alert" className="text-(length:--text-caption) text-ap-danger">
+                        {fileError}
+                      </p>
+                    )}
+                    <div className="grid gap-(--s-3) sm:grid-cols-2">
+                      <label className="space-y-1 text-(length:--text-caption) font-medium text-label-secondary">
+                        Loại giấy tờ
+                        <select value={docType} onChange={(e) => setDocType(e.target.value)} disabled={uploading} className={fieldClass}>
+                          {review.documentTypes.map((t) => (
+                            <option key={t.code} value={t.code}>
+                              {t.label}
+                              {t.required ? " *" : ""}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                      <label className="space-y-1 text-(length:--text-caption) font-medium text-label-secondary">
+                        Ghi chú (không bắt buộc)
+                        <input value={docNote} onChange={(e) => setDocNote(e.target.value)} maxLength={500} disabled={uploading} className={fieldClass} />
+                      </label>
+                    </div>
+                    {uploading && (
+                      <div
+                        role="progressbar"
+                        aria-label="Đang tải lên"
+                        aria-valuemin={0}
+                        aria-valuemax={100}
+                        aria-valuenow={progress ?? 0}
+                        className="h-1.5 overflow-hidden rounded-full bg-separator"
+                      >
+                        <div className="h-full rounded-full bg-accent transition-[width] duration-(--t-fast)" style={{ width: `${progress}%` }} />
+                      </div>
+                    )}
+                    <button type="button" onClick={() => void upload()} disabled={uploading || Boolean(fileError) || !docType} className={primaryBtn}>
+                      {uploading && <Loader2 size={16} className="animate-spin motion-reduce:animate-none" aria-hidden="true" />}
+                      {uploading ? `Đang tải ${progress}%` : "Tải lên"}
+                    </button>
+                  </div>
+                )}
+              </>
+            )}
+          </div>
+        )}
+      </section>
+
+      {showSubmit && (
+        <section className={`${surface} space-y-(--s-3) p-(--s-5)`} aria-labelledby="review-submit-title">
+          <h2 id="review-submit-title" className="text-(length:--text-headline) font-semibold">
+            {status === "Rejected" ? "Sửa xong, gửi lại" : "Gửi duyệt"}
+          </h2>
+          <label className="block space-y-1 text-(length:--text-caption) font-medium text-label-secondary">
+            Lời nhắn cho admin (không bắt buộc)
+            <textarea
+              value={requestNote}
+              onChange={(e) => setRequestNote(e.target.value.slice(0, NOTE_MAX))}
+              rows={3}
+              maxLength={NOTE_MAX}
+              className={`${fieldClass} h-auto py-(--s-3)`}
+            />
+            <span className="block text-right tabular-nums text-label-tertiary">
+              {requestNote.length}/{NOTE_MAX}
+            </span>
+          </label>
+          <button
+            type="button"
+            disabled={!review.canSubmit}
+            onClick={() => {
+              setDialogError("");
+              setConfirm("submit");
+            }}
+            className={primaryBtn}
+          >
+            {status === "Rejected" ? "Gửi lại" : "Gửi duyệt"}
+          </button>
+        </section>
+      )}
+
+      {confirm && confirmCopy && (
+        <ConfirmSheet
+          title={confirmCopy.title}
+          message={confirmCopy.message}
+          confirmLabel={confirmCopy.confirmLabel}
+          destructive={"destructive" in confirmCopy ? confirmCopy.destructive : undefined}
+          busy={busy}
+          error={dialogError}
+          confirmDisabled={confirm === "submit" && !termsAgreed}
+          onConfirm={onConfirm}
+          onCancel={() => setConfirm(null)}
+        >
+          {confirm === "submit" && (
+            <label className="flex cursor-pointer items-start gap-(--s-3) rounded-ap-md bg-canvas-secondary p-(--s-3) text-(length:--text-callout)">
+              <input type="checkbox" checked={termsAgreed} onChange={(e) => setTermsAgreed(e.target.checked)} className="mt-1 h-5 w-5 shrink-0 cursor-pointer" />
+              <span className="min-w-0">
+                Tôi đã đọc và đồng ý{" "}
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.preventDefault();
+                    setTermsNotice("");
+                    setTermsOpen(true);
+                  }}
+                  className="cursor-pointer text-accent hover:underline"
+                >
+                  Quy định dành cho ban tổ chức
+                </button>
+              </span>
+            </label>
+          )}
+        </ConfirmSheet>
+      )}
+      {termsOpen && (
+        <TermsModal terms={orgTerms.terms} loading={orgTerms.loading} error={orgTerms.error} notice={termsNotice} onRetry={() => void orgTerms.reload()} onClose={() => setTermsOpen(false)} />
+      )}
+
+      {toast && <AppToast message={toast} onClose={() => setToast("")} />}
+    </div>
+  );
+};
+
+export default ReviewTab;

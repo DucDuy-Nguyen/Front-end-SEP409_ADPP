@@ -22,6 +22,8 @@ export interface OrganizerCompetitionItem {
   endDate?: string | null;
   startedAt?: string | null;
   completedAt?: string | null;
+  approvalStatus?: "NotSubmitted" | "Pending" | "Approved" | "Rejected";
+  expectedReviewBy?: string | null;
 }
 
 /** GET /api/organizer/matches */

@@ -1,6 +1,8 @@
-import React from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import AppLogo from "../common/AppLogo";
-import { NavLink } from "react-router-dom";
+import { NavLink, useLocation } from "react-router-dom";
+import adminApi from "../../api/adminApi";
+import { useNotificationCreated } from "../../hooks/useNotificationCreated";
 import { useAuth } from "../../hooks/useAuth";
 import {
   LayoutDashboard,
@@ -13,6 +15,8 @@ import {
   PanelLeftOpen,
   Database,
   Activity,
+  Trophy,
+  ClipboardCheck,
   LucideIcon,
 } from "lucide-react";
 
@@ -27,7 +31,8 @@ interface NavItem {
   label: string;
   path: string;
   icon: LucideIcon;
-  badge?: string;
+  /** A count next to the label (red when something is overdue) */
+  badge?: { count: number; urgent: boolean };
 }
 
 interface NavSection {
@@ -42,6 +47,24 @@ const AdminSidebar: React.FC<AdminSidebarProps> = ({
   onToggleCollapse,
 }) => {
   const { user } = useAuth();
+  const location = useLocation();
+
+  // Competitions waiting for approval (and whether one is overdue); a new submission refreshes it
+  const [queue, setQueue] = useState({ pending: 0, overdue: 0 });
+  const refreshQueue = useCallback(() => {
+    adminApi
+      .getCompetitionReviews({ status: "Pending", page: 1, pageSize: 1 })
+      .then((res) => {
+        if (res?.success && res.data) setQueue({ pending: res.data.pendingCount ?? 0, overdue: res.data.overdueCount ?? 0 });
+      })
+      .catch(() => {});
+  }, []);
+  useEffect(() => {
+    refreshQueue();
+  }, [refreshQueue, location.pathname]);
+  useNotificationCreated((n) => {
+    if (n.type === "COMPETITION_REVIEW_SUBMITTED") refreshQueue();
+  });
 
   // Tinh gọn danh mục Sidebar Admin theo yêu cầu:
   // GIỮ: Bảng điều khiển, Quản lý người dùng, Phân quyền vai trò, Quản lý chủ đề, Quản lý gói Credit.
@@ -58,6 +81,18 @@ const AdminSidebar: React.FC<AdminSidebarProps> = ({
       items: [
         { label: "Quản lý người dùng", path: "/admin/users", icon: Users },
         { label: "Phân quyền vai trò", path: "/admin/roles", icon: ShieldCheck },
+      ],
+    },
+    {
+      title: "GIẢI ĐẤU",
+      items: [
+        { label: "Quản lý cuộc thi", path: "/admin/competitions", icon: Trophy },
+        {
+          label: "Duyệt giải đấu",
+          path: "/admin/competition-reviews",
+          icon: ClipboardCheck,
+          badge: queue.pending > 0 ? { count: queue.pending, urgent: queue.overdue > 0 } : undefined,
+        },
       ],
     },
     {
@@ -208,6 +243,19 @@ const AdminSidebar: React.FC<AdminSidebarProps> = ({
                           {!isCollapsed && (
                             <span className="text-[13px] truncate ml-2.5">
                               {item.label}
+                            </span>
+                          )}
+
+                          {item.badge && (
+                            <span
+                              data-testid="nav-badge"
+                              data-urgent={item.badge.urgent ? "true" : "false"}
+                              aria-label={`${item.badge.count} đang chờ${item.badge.urgent ? ", có giải quá hạn" : ""}`}
+                              className={`flex h-5 min-w-5 items-center justify-center rounded-full px-1.5 text-[11px] font-semibold tabular-nums text-white ${
+                                isCollapsed ? "absolute right-1 top-1" : "ml-auto"
+                              } ${item.badge.urgent ? "bg-rose-600" : isActive ? "bg-white/25" : "bg-[#0B5ED7]"}`}
+                            >
+                              {item.badge.count > 99 ? "99+" : item.badge.count}
                             </span>
                           )}
 

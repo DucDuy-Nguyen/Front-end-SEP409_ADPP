@@ -18,6 +18,8 @@ interface Props {
   competitionId?: number;
   /** After a check-in, to reload. */
   onChanged?: () => void;
+  /** The competition is blocked: nobody can check in */
+  checkInDisabled?: boolean;
 }
 
 /** "Thắng do đối thủ vắng mặt" / "Thua do vắng mặt" for a forfeit result. */
@@ -31,7 +33,7 @@ const secondaryLink =
   "inline-flex min-h-11 items-center gap-(--s-2) rounded-ap-pill bg-elevated px-(--s-5) text-(length:--text-callout) font-medium text-label shadow-ap-sm transition-colors duration-(--t-fast) hover:text-accent focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-accent/30";
 
 /** The learner's current match: when, who is here, check-in, and the way into the room. */
-const MyMatchCard: React.FC<Props> = ({ match, title, competitionId, onChanged }) => {
+const MyMatchCard: React.FC<Props> = ({ match, title, competitionId, onChanged, checkInDisabled }) => {
   const now = useNow();
   const [checking, setChecking] = useState(false);
   const [error, setError] = useState("");
@@ -116,7 +118,7 @@ const MyMatchCard: React.FC<Props> = ({ match, title, competitionId, onChanged }
               </button>
               <p className="text-(length:--text-callout) text-label-secondary">Mở check-in lúc {formatMatchTime(ci.opensAt)}</p>
             </div>
-          ) : ci.canCheckIn ? (
+          ) : ci.canCheckIn && !checkInDisabled ? (
             <button type="button" onClick={() => void checkIn()} disabled={checking || competitionId == null} className={primaryLink}>
               {checking && <Loader2 size={16} className="animate-spin" aria-hidden="true" />}
               Tôi có mặt

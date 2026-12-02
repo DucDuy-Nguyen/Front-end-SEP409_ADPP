@@ -13,12 +13,16 @@ interface Props {
   error?: string;
   /** A fix next to the error (e.g. "Sửa hạn đăng ký"). */
   errorAction?: React.ReactNode;
+  /** Extra content under the message (e.g. a consent checkbox) */
+  children?: React.ReactNode;
+  /** Keeps the confirm button off (e.g. until a box is ticked) */
+  confirmDisabled?: boolean;
   onConfirm: () => void;
   onCancel: () => void;
 }
 
 /** A small confirm dialog: a sheet from the bottom on phones, centred on wider screens. */
-const ConfirmSheet: React.FC<Props> = ({ title, message, confirmLabel, destructive, busy, error, errorAction, onConfirm, onCancel }) => {
+const ConfirmSheet: React.FC<Props> = ({ title, message, confirmLabel, destructive, busy, error, errorAction, children, confirmDisabled, onConfirm, onCancel }) => {
   const cancelRef = useRef<HTMLButtonElement>(null);
   const cancel = useRef(onCancel);
   cancel.current = () => {
@@ -52,12 +56,13 @@ const ConfirmSheet: React.FC<Props> = ({ title, message, confirmLabel, destructi
         <p id="confirm-message" className="text-(length:--text-callout) leading-(--leading-body) text-label-secondary">
           {message}
         </p>
+        {children}
         {error && <DialogError message={error} action={errorAction} />}
         <div className="flex flex-col-reverse gap-(--s-2) sm:flex-row sm:justify-end">
           <button ref={cancelRef} type="button" onClick={() => cancel.current()} disabled={busy} className={secondaryBtn}>
             Hủy
           </button>
-          <button type="button" onClick={onConfirm} disabled={busy} className={destructive ? dangerBtn : primaryBtn}>
+          <button type="button" onClick={onConfirm} disabled={busy || confirmDisabled} className={destructive ? dangerBtn : primaryBtn}>
             {busy && <Loader2 size={16} className="animate-spin" aria-hidden="true" />}
             {confirmLabel}
           </button>

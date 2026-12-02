@@ -14,14 +14,12 @@ import {
 } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import competitionApi from "../../../api/competitionApi";
-import topicApi from "../../../api/topicApi";
+import CompetitionTopicPicker from "./CompetitionTopicPicker";
 import {
   TournamentMatch,
   CompetitionJudge,
-  Topic,
   PrepareDebateRequest,
 } from "../../../types";
-import { topicCategoryLabel } from "../../../constants/topicCategories";
 
 interface Props {
   isOpen: boolean;
@@ -55,10 +53,8 @@ const MatchDetailModal: React.FC<Props> = ({
   const [assigningJudge, setAssigningJudge] = useState<boolean>(false);
 
   // Prepare Debate state
-  const [availableTopics, setAvailableTopics] = useState<Topic[]>([]);
   const [selectedTopicId, setSelectedTopicId] = useState<number | "">("");
   const [preparingDebate, setPreparingDebate] = useState<boolean>(false);
-  const [loadingTopics, setLoadingTopics] = useState<boolean>(false);
 
   // Status messages
   const [actionMsg, setActionMsg] = useState<{ text: string; isError: boolean } | null>(null);
@@ -67,27 +63,7 @@ const MatchDetailModal: React.FC<Props> = ({
     if (!isOpen || !match) return;
     setActionMsg(null);
     setSelectedJudgeId(match.assignedJudgeUserId || "");
-
-    // Load topics catalog for prepare debate if needed
-    if (!match.debateSessionId) {
-      setLoadingTopics(true);
-      topicApi
-        .getAll({ isActive: true, pageSize: 50 })
-        .then((res) => {
-          if (res?.success && res?.data?.items) {
-            setAvailableTopics(res.data.items);
-            if (res.data.items.length > 0) {
-              const first = res.data.items[0];
-              const topicId = first.topicId ?? (typeof first.id === "number" ? first.id : undefined);
-              if (topicId !== undefined) {
-                setSelectedTopicId(topicId);
-              }
-            }
-          }
-        })
-        .catch(() => {})
-        .finally(() => setLoadingTopics(false));
-    }
+    setSelectedTopicId("");
   }, [isOpen, match]);
 
   if (!isOpen || !match) return null;
@@ -135,7 +111,7 @@ const MatchDetailModal: React.FC<Props> = ({
   // Handle prepare debate session
   const handlePrepareDebate = async () => {
     if (!selectedTopicId) {
-      setActionMsg({ text: "Vui lòng chọn một chủ đề từ ngân hàng đề.", isError: true });
+      setActionMsg({ text: "Vui lòng chọn một đề thi của giải.", isError: true });
       return;
     }
     setPreparingDebate(true);
@@ -302,31 +278,18 @@ const MatchDetailModal: React.FC<Props> = ({
             {!match.debateSessionId && (isOrganizer || isAssignedJudge) && (
               <div className="pt-2 border-t border-slate-100 dark:border-slate-800 space-y-2">
                 <p className="text-[11px] text-slate-400">
-                  Chọn chủ đề tranh biện từ ngân hàng đề thi để kích hoạt phòng đấu:
+                  Chọn một đề trong bộ đề của giải để kích hoạt phòng đấu:
                 </p>
+                <CompetitionTopicPicker
+                  id="match-detail-topic"
+                  competitionId={competitionId}
+                  roundNumber={match.roundNumber}
+                  value={selectedTopicId === "" ? "" : String(selectedTopicId)}
+                  onChange={(v) => setSelectedTopicId(v ? Number(v) : "")}
+                  label="Đề thi của trận"
+                  onError={(m) => setActionMsg({ text: m, isError: true })}
+                />
                 <div className="flex items-center gap-2">
-                  <select
-                    value={selectedTopicId}
-                    onChange={(e) => setSelectedTopicId(e.target.value ? Number(e.target.value) : "")}
-                    disabled={loadingTopics}
-                    className="flex-1 px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#090E19] text-xs font-semibold focus:ring-2 focus:ring-[#0B5ED7] focus:outline-hidden"
-                  >
-                    {loadingTopics ? (
-                      <option>Đang tải danh mục chủ đề...</option>
-                    ) : availableTopics.length === 0 ? (
-                      <option>Không có chủ đề khả dụng</option>
-                    ) : (
-                      availableTopics.map((t) => {
-                        const val = t.topicId ?? t.id;
-                        return (
-                          <option key={val} value={val}>
-                            [{topicCategoryLabel(t.category)}] {t.title}
-                          </option>
-                        );
-                      })
-                    )}
-                  </select>
-
                   <button
                     type="button"
                     onClick={handlePrepareDebate}

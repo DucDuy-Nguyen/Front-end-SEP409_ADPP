@@ -63,6 +63,16 @@ export interface CompetitionDetail {
   completedAt?: string | null;
   /** A side not here this many minutes after the match time forfeits. */
   forfeitAfterMinutes?: number | null;
+  /** Older competitions are all "Approved". */
+  approvalStatus?: "NotSubmitted" | "Pending" | "Approved" | "Rejected";
+  /** UTC ISO; null when nothing is waiting for review */
+  expectedReviewBy?: string | null;
+  /** Gone from the main page (the organizer still runs it) */
+  isHidden?: boolean;
+  /** Hidden and frozen by an admin until unblocked */
+  isBlocked?: boolean;
+  /** Only for the owner, the judges and admins; null for everyone else */
+  blockReason?: string | null;
 }
 
 export interface CreateCompetitionDto {

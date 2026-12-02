@@ -32,6 +32,11 @@ import DebateManagement from "../pages/admin/DebateManagement/DebateManagement";
 import ReportManagement from "../pages/admin/ReportManagement/ReportManagement";
 import AdminEventManagement from "../pages/admin/EventManagement/EventManagement";
 import AdminCompetitionManagement from "../pages/admin/CompetitionManagement/CompetitionManagement";
+import AdminCompetitionDetail from "../pages/admin/CompetitionManagement/AdminCompetitionDetail";
+import AdminCompetitionReviews from "../pages/admin/CompetitionReviews/AdminCompetitionReviews";
+import AdminCompetitionReviewDetail from "../pages/admin/CompetitionReviews/AdminCompetitionReviewDetail";
+import TermsPage from "../pages/public/Terms/TermsPage";
+import OrganizerTermsGate from "../components/terms/OrganizerTermsGate";
 import SystemManagement from "../pages/admin/SystemManagement/SystemManagement";
 import AuditMonitoring from "../pages/admin/AuditMonitoring/AuditMonitoring";
 import KnowledgeBaseManagement from "../pages/shared/KnowledgeBase/KnowledgeBaseManagement";
@@ -89,6 +94,7 @@ const AppRoutes: React.FC = () => {
         <Route path="/" element={<Home />} />
         <Route path="/unauthorized" element={<Unauthorized />} />
         <Route path="/403" element={<Unauthorized />} />
+        <Route path="/terms/:type" element={<TermsPage />} />
 
         {/* Guest Only Routes (Redirects to role dashboard if already authenticated) */}
         <Route element={<GuestRoute />}>
@@ -118,7 +124,9 @@ const AppRoutes: React.FC = () => {
         path="/organizer/*"
         element={
           <RoleProtectedRoute>
-            <DashboardLayout />
+            <OrganizerTermsGate>
+              <DashboardLayout />
+            </OrganizerTermsGate>
           </RoleProtectedRoute>
         }
       >
@@ -150,7 +158,11 @@ const AppRoutes: React.FC = () => {
         <Route path="debates" element={<DebateManagement />} />
         <Route path="reports" element={<ReportManagement />} />
         <Route path="events" element={<AdminEventManagement />} />
+        {/* Every competition: look, hide, block. The approval queue is its own page */}
         <Route path="competitions" element={<AdminCompetitionManagement />} />
+        <Route path="competitions/:id" element={<AdminCompetitionDetail />} />
+        <Route path="competition-reviews" element={<AdminCompetitionReviews />} />
+        <Route path="competition-reviews/:id" element={<AdminCompetitionReviewDetail />} />
         <Route path="audit-monitoring" element={<AuditMonitoring />} />
         <Route path="system" element={<SystemManagement />} />
 
