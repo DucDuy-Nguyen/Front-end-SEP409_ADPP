@@ -4128,7 +4128,7 @@ const DebateRoom: React.FC = () => {
     if (autoHintRequestedRef.current.has(hintKey)) return;
 
     try {
-      if (sessionStorage.getItem(AI_HINT_STORAGE_PREFIX + "requested_" + hintKey) === "1") {
+      if (sessionStorage.getItem(AI_HINT_STORAGE_PREFIX + "requested_" + hintKey) === "1" && (aiHintText || aiHintEvidence.length > 0)) {
         autoHintRequestedRef.current.add(hintKey);
         return;
       }
@@ -4137,14 +4137,10 @@ const DebateRoom: React.FC = () => {
     }
 
     autoHintRequestedRef.current.add(hintKey);
-    try {
-      sessionStorage.setItem(AI_HINT_STORAGE_PREFIX + "requested_" + hintKey, "1");
-    } catch {
-      // Ignore storage errors
-    }
-
-    let cancelled = false;
+    setSidebarTab("coach");
+    setIsSidebarOpen(true);
     setIsHintLoading(true);
+
     void paymentApi
       .requestArgumentHint({
         sessionId: numSessionId,
@@ -4152,7 +4148,7 @@ const DebateRoom: React.FC = () => {
         requestId: hintKey,
       })
       .then((res) => {
-        if (cancelled) return;
+        if (unmountedRef.current) return;
         if (res?.success && res.data) {
           const extractedEvidence = extractSuggestedEvidence(res.data.hint);
           setAiHintEvidence(extractedEvidence);
@@ -4161,19 +4157,21 @@ const DebateRoom: React.FC = () => {
           );
           setSidebarTab("coach");
           setIsSidebarOpen(true);
+          try {
+            sessionStorage.setItem(AI_HINT_STORAGE_PREFIX + "requested_" + hintKey, "1");
+          } catch {
+            // Ignore storage errors
+          }
         }
       })
       .catch(() => {
-        // Silent fallback: auto-hint is non-blocking
+        // Allow retry on reload if request failed transiently
+        autoHintRequestedRef.current.delete(hintKey);
       })
       .finally(() => {
-        if (!cancelled) setIsHintLoading(false);
+        if (!unmountedRef.current) setIsHintLoading(false);
       });
-
-    return () => {
-      cancelled = true;
-    };
-  }, [isBackendSession, isCompetition, userRoleInRoom, currentRound, EffectiveDebateCompleted, numSessionId]);
+  }, [isBackendSession, isCompetition, userRoleInRoom, currentRound, EffectiveDebateCompleted, numSessionId, aiHintText, aiHintEvidence.length]);
 
   // Convert evaluation suggestions & AI Coaching result (/coaching/argument) to coaching advice cards
   const showRebuttalHint = currentRound === 2 && !isCompetition && (Boolean(aiHintText) || aiHintEvidence.length > 0);
