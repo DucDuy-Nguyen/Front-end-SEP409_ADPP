@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
+import { Link } from "react-router-dom";
 import { Award, Download, Eye, FileText, Image as ImageIcon, Loader2, X } from "lucide-react";
 import competitionApi from "../../../api/competitionApi";
 import type { CompetitionDocumentDto } from "../../../types";
@@ -141,12 +142,18 @@ const ChampionCertificateViewer: React.FC<Props> = ({ competitionId, championNam
         <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-ap-md bg-amber-500/15 text-amber-600">
           <Award size={20} aria-hidden="true" />
         </span>
-        <div className="min-w-0">
+        <div className="min-w-0 flex-1">
           <p className="text-(length:--text-callout) font-semibold text-label">Giấy chứng nhận nhà vô địch</p>
           <p className="text-(length:--text-caption) text-label-secondary">
-            Chúc mừng bạn đã vô địch! Ban tổ chức chưa tải lên giấy chứng nhận cho giải đấu này.
+            Chúc mừng bạn đã vô địch! Bạn có thể xem giấy chứng nhận chính thức tại mục Chứng nhận của tôi ngay khi Ban tổ chức phát hành.
           </p>
         </div>
+        <Link
+          to="/debater/certificates"
+          className="inline-flex min-h-9 shrink-0 items-center rounded-ap-pill bg-accent px-4 text-(length:--text-caption) font-medium text-accent-contrast hover:bg-accent-hover"
+        >
+          Xem chứng nhận của tôi
+        </Link>
       </div>
     );
   }

@@ -11,6 +11,7 @@ import AdminCompetitionManagement from "../pages/admin/CompetitionManagement/Com
 import AdminCompetitionDetail from "../pages/admin/CompetitionManagement/AdminCompetitionDetail";
 import AdminCompetitionReviews from "../pages/admin/CompetitionReviews/AdminCompetitionReviews";
 import AdminCompetitionReviewDetail from "../pages/admin/CompetitionReviews/AdminCompetitionReviewDetail";
+import AdminCertificateManagement from "../pages/admin/CertificateManagement/CertificateManagement";
 import PaymentManagement from "../pages/admin/PaymentManagement/PaymentManagement";
 import SystemManagement from "../pages/admin/SystemManagement/SystemManagement";
 import AuditMonitoring from "../pages/admin/AuditMonitoring/AuditMonitoring";
@@ -36,6 +37,7 @@ const AdminRoutes: React.FC = () => {
       <Route path="competitions/:id" element={<AdminCompetitionDetail />} />
       <Route path="competition-reviews" element={<AdminCompetitionReviews />} />
       <Route path="competition-reviews/:id" element={<AdminCompetitionReviewDetail />} />
+      <Route path="certificates" element={<AdminCertificateManagement />} />
       <Route path="audit-monitoring" element={<AuditMonitoring />} />
       <Route path="system" element={<SystemManagement />} />
       <Route path="*" element={<Navigate to="dashboard" replace />} />

@@ -19,6 +19,7 @@ import CompetitionDetailPage from "../pages/debater/Competitions/CompetitionDeta
 import Competitions from "../pages/debater/Competitions/Competitions";
 import MatchResultPage from "../pages/debater/Competitions/MatchResultPage";
 import Payments from "../pages/debater/Payments/Payments";
+import MyCertificatesPage from "../pages/debater/Certificates/MyCertificatesPage";
 import DebaterProfile from "../pages/debater/Profile/Profile";
 import DebaterSettings from "../pages/debater/Settings/Settings";
 
@@ -56,6 +57,7 @@ const DebaterRoutes: React.FC = () => {
       <Route path="competitions" element={<Competitions />} />
       <Route path="competitions/:id" element={<CompetitionDetailPage />} />
       <Route path="competitions/:id/matches/:matchId/result" element={<MatchResultPage />} />
+      <Route path="certificates" element={<MyCertificatesPage />} />
       <Route path="payments" element={<Payments />} />
       <Route path="profile" element={<DebaterProfile />} />
       <Route path="settings" element={<DebaterSettings />} />

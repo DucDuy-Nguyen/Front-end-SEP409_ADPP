@@ -16,6 +16,7 @@ import {
   Database,
   Activity,
   Trophy,
+  Award,
   ClipboardCheck,
   LucideIcon,
 } from "lucide-react";
@@ -93,6 +94,7 @@ const AdminSidebar: React.FC<AdminSidebarProps> = ({
           icon: ClipboardCheck,
           badge: queue.pending > 0 ? { count: queue.pending, urgent: queue.overdue > 0 } : undefined,
         },
+        { label: "Quản lý chứng nhận", path: "/admin/certificates", icon: Award },
       ],
     },
     {

@@ -37,6 +37,8 @@ import AdminCompetitionDetail from "../pages/admin/CompetitionManagement/AdminCo
 import AdminCompetitionReviews from "../pages/admin/CompetitionReviews/AdminCompetitionReviews";
 import AdminCompetitionReviewDetail from "../pages/admin/CompetitionReviews/AdminCompetitionReviewDetail";
 import TermsPage from "../pages/public/Terms/TermsPage";
+import VerifyCertificatePage from "../pages/public/VerifyCertificate/VerifyCertificatePage";
+import AdminCertificateManagement from "../pages/admin/CertificateManagement/CertificateManagement";
 import OrganizerTermsGate from "../components/terms/OrganizerTermsGate";
 import SystemManagement from "../pages/admin/SystemManagement/SystemManagement";
 import AuditMonitoring from "../pages/admin/AuditMonitoring/AuditMonitoring";
@@ -105,6 +107,8 @@ const AppRoutes: React.FC = () => {
         <Route path="/unauthorized" element={<Unauthorized />} />
         <Route path="/403" element={<Unauthorized />} />
         <Route path="/terms/:type" element={<TermsPage />} />
+        <Route path="/verify-certificate" element={<VerifyCertificatePage />} />
+        <Route path="/verify-certificate/:certificateCode" element={<VerifyCertificatePage />} />
 
         {/* Guest Only Routes (Redirects to role dashboard if already authenticated) */}
         <Route element={<GuestRoute />}>
@@ -175,6 +179,7 @@ const AppRoutes: React.FC = () => {
         <Route path="competitions/:id" element={<AdminCompetitionDetail />} />
         <Route path="competition-reviews" element={<AdminCompetitionReviews />} />
         <Route path="competition-reviews/:id" element={<AdminCompetitionReviewDetail />} />
+        <Route path="certificates" element={<AdminCertificateManagement />} />
         <Route path="audit-monitoring" element={<AuditMonitoring />} />
         <Route path="system" element={<SystemManagement />} />
 
