@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { Link, NavLink, useLocation } from "react-router-dom";
 import { useAuth } from "../../hooks/useAuth";
+import { ROLES } from "../../utils/constants";
 import {
   ACTIVE_DEBATE_CHANGED_EVENT,
   readActiveDebateSession,
