@@ -333,9 +333,8 @@ const UserManagement: React.FC = () => {
           >
             <option value="ALL">Tất cả vai trò</option>
             <option value="Admin">Quản trị viên</option>
-            <option value="Lecturer">Giảng viên</option>
-            <option value="Member">Học viên</option>
-            <option value="Moderator">Kiểm duyệt viên</option>
+            <option value="Organizer">Người tổ chức</option>
+            <option value="Debater">Người tranh biện</option>
           </select>
 
           <select

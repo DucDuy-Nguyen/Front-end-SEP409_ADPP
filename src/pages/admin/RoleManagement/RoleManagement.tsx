@@ -28,13 +28,11 @@ const getRoleDisplayName = (roleName: string) => {
     case "lecturer":
     case "educator":
     case "organizer":
-      return "Giảng viên";
+      return "Người tổ chức";
     case "member":
     case "learner":
     case "debater":
-      return "Học viên";
-    case "moderator":
-      return "Kiểm duyệt viên";
+      return "Người tranh biện";
     default:
       return roleName;
   }
@@ -46,13 +44,10 @@ const getRoleDescription = (role: AdminRoleItem) => {
     return "Quản trị viên có toàn quyền quản lý hệ thống, kiểm soát người dùng và thiết lập bảo mật nền tảng.";
   }
   if (name === "lecturer" || name === "educator" || name === "organizer") {
-    return "Giảng viên có quyền tạo đề tài, tổ chức và chấm điểm các giải đấu, cuộc thi tranh biện.";
+    return "Người tổ chức có quyền tạo đề tài, tổ chức và chấm điểm các giải đấu, cuộc thi tranh biện.";
   }
   if (name === "member" || name === "learner" || name === "debater") {
-    return "Học viên tiêu chuẩn có quyền tham gia luyện tập với AI, thi đấu 1v1, 2v2 và tích lũy điểm số.";
-  }
-  if (name === "moderator") {
-    return "Kiểm duyệt viên có quyền giám sát nội dung, kiểm duyệt các chủ đề và báo cáo vi phạm.";
+    return "Người tranh biện có quyền tham gia luyện tập với AI, thi đấu 1v1, 2v2 và tích lũy điểm số.";
   }
   return role.description || `Vai trò ${role.roleName} trong hệ thống tranh biện trực tuyến ADPP.`;
 };
