@@ -3,6 +3,11 @@ import { Outlet, useLocation } from "react-router-dom";
 import Sidebar from "./Sidebar";
 import DashboardHeader from "./DashboardHeader";
 import CompetitionStartedToast from "../competition/common/CompetitionStartedToast";
+import NotificationToaster from "../notifications/NotificationToaster";
+import { NotificationProvider } from "../../context/NotificationContext";
+
+// v2: everyone starts with the labelled sidebar again (the old icon-only choice is not carried over)
+const COLLAPSED_KEY = "adpp_sidebar_collapsed_v2";
 
 const DashboardLayout: React.FC = () => {
   const location = useLocation();
@@ -10,7 +15,7 @@ const DashboardLayout: React.FC = () => {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [isCollapsed, setIsCollapsed] = useState<boolean>(() => {
     try {
-      return localStorage.getItem("adpp_sidebar_collapsed") === "true";
+      return localStorage.getItem(COLLAPSED_KEY) === "true";
     } catch {
       return false;
     }
@@ -20,7 +25,7 @@ const DashboardLayout: React.FC = () => {
     setIsCollapsed((prev) => {
       const next = !prev;
       try {
-        localStorage.setItem("adpp_sidebar_collapsed", String(next));
+        localStorage.setItem(COLLAPSED_KEY, String(next));
       } catch {
         // Ignore storage errors
       }
@@ -29,6 +34,7 @@ const DashboardLayout: React.FC = () => {
   };
 
   return (
+    <NotificationProvider>
     <div className="page-modern relative min-h-screen flex bg-canvas font-apple text-label selection:bg-accent selection:text-accent-contrast">
       <Sidebar
         isOpen={sidebarOpen}
@@ -63,7 +69,9 @@ const DashboardLayout: React.FC = () => {
           <CompetitionStartedToast />
         </main>
       </div>
+      <NotificationToaster />
     </div>
+    </NotificationProvider>
   );
 };
 

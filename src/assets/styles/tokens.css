@@ -175,6 +175,26 @@
 /* ==========================================================================
    MICRO-INTERACTIONS & LANDING ANIMATIONS (Respects prefers-reduced-motion)
    ========================================================================== */
+@keyframes adpp-toast-in {
+  from {
+    opacity: 0;
+    transform: translateX(24px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes adpp-bell-ring {
+  0%, 100% { transform: rotate(0); }
+  15% { transform: rotate(14deg); }
+  30% { transform: rotate(-12deg); }
+  45% { transform: rotate(9deg); }
+  60% { transform: rotate(-6deg); }
+  75% { transform: rotate(3deg); }
+}
+
 @keyframes adpp-fade-up {
   from {
     opacity: 0;

@@ -5,7 +5,7 @@ import Sidebar from "../components/layout/Sidebar";
 
 vi.mock("../hooks/useAuth", () => ({
   useAuth: () => ({
-    user: { userId: 1, fullName: "U", email: "u@x.vn", role: "Debater", roles: ["Debater"] },
+    user: { userId: 1, userCode: "47th5", fullName: "U", email: "u@x.vn", role: "Debater", roles: ["Debater"] },
     role: "Debater",
     isAuthenticated: true,
     loading: false,
@@ -84,6 +84,63 @@ describe("Sidebar: 'Thi đấu trực tuyến' with its three links", () => {
     fireEvent.click(header());
     const id = header().getAttribute("aria-controls");
     expect(id && document.getElementById(id)).toBeTruthy();
+  });
+
+  it("labelled by default: each icon has its name beside it", () => {
+    renderAt("/debater/dashboard");
+    for (const name of ["Bảng điều khiển", "Chủ đề tranh biện", "Ngân hàng dẫn chứng", "Tranh biện với AI", "Giải đấu & Cuộc thi"]) {
+      expect(screen.getByRole("link", { name })).toHaveTextContent(name);
+    }
+  });
+
+  it("icon-only: the expand button is always there (not only on hover) and expands", () => {
+    const onToggle = vi.fn();
+    render(
+      <MemoryRouter initialEntries={["/debater/dashboard"]}>
+        <Sidebar isCollapsed onToggleCollapse={onToggle} />
+      </MemoryRouter>
+    );
+    const expand = screen.getByRole("button", { name: "Mở rộng thanh bên" });
+    expect(expand.querySelector("svg")).not.toHaveClass("hidden");
+    fireEvent.click(expand);
+    expect(onToggle).toHaveBeenCalled();
+  });
+
+  it("phone (below lg): the drawer is labelled and closable even if icon-only was chosen on a desktop", () => {
+    const original = window.matchMedia;
+    window.matchMedia = ((query: string) => ({
+      matches: false,
+      media: query,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    })) as unknown as typeof window.matchMedia;
+    try {
+      render(
+        <MemoryRouter initialEntries={["/debater/dashboard"]}>
+          <Sidebar isOpen isCollapsed onClose={() => {}} onToggleCollapse={() => {}} />
+        </MemoryRouter>
+      );
+      expect(screen.getByRole("button", { name: "Đóng menu" })).toBeInTheDocument();
+      expect(screen.getByRole("link", { name: "Chủ đề tranh biện" })).toHaveTextContent("Chủ đề tranh biện");
+      expect(screen.queryByRole("button", { name: "Mở rộng thanh bên" })).not.toBeInTheDocument();
+    } finally {
+      window.matchMedia = original;
+    }
+  });
+
+  it("the user card shows the public ID (upper case), not the numeric userId", () => {
+    renderAt("/debater/dashboard");
+    expect(screen.getByTestId("user-code")).toHaveTextContent("ID: 47TH5");
+  });
+
+  it("icon-only: the ID is in the card's tooltip too", () => {
+    render(
+      <MemoryRouter initialEntries={["/debater/dashboard"]}>
+        <Sidebar isCollapsed onToggleCollapse={() => {}} />
+      </MemoryRouter>
+    );
+    expect(screen.getAllByTestId("user-code")).toHaveLength(1);
+    expect(screen.getByTestId("user-code")).toHaveTextContent("ID: 47TH5");
   });
 
   it("the collapse/expand button of the whole sidebar is still there", () => {

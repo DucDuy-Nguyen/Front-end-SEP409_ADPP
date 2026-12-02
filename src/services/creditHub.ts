@@ -1,5 +1,6 @@
 import * as signalR from "@microsoft/signalr";
 import { getToken } from "../utils/token";
+import type { NotificationDto } from "../types/notification.types";
 
 export interface CreditBalanceUpdatedEvent {
   userId: number;
@@ -125,6 +126,7 @@ class CreditHubService {
   private matchPresenceListeners = new Set<(event: CompetitionMatchPresenceEvent) => void>();
   private matchBothReadyListeners = new Set<(event: CompetitionMatchBothReadyEvent) => void>();
   private matchStatusListeners = new Set<(event: CompetitionMatchStatusChangedEvent) => void>();
+  private notificationListeners = new Set<(event: NotificationDto) => void>();
   private startPromise: Promise<void> | null = null;
   private opQueue: Promise<void> = Promise.resolve();
 
@@ -203,6 +205,8 @@ class CreditHubService {
     conn.on("CompetitionMatchPresence", (data: CompetitionMatchPresenceEvent) => this.emitMatchPresence(data));
     conn.on("CompetitionMatchBothReady", (data: CompetitionMatchBothReadyEvent) => this.emitMatchBothReady(data));
     conn.on("CompetitionMatchStatusChanged", (data: CompetitionMatchStatusChangedEvent) => this.emitMatchStatusChanged(data));
+
+    conn.on("NotificationCreated", (data: NotificationDto) => this.emitNotificationCreated(data));
 
     conn.onreconnected(() => {
       this.reconnectListeners.forEach((listener) => {
@@ -285,6 +289,18 @@ class CreditHubService {
         console.error(`Error in ${name} listener:`, e);
       }
     });
+  }
+
+  /** A notification was stored for me. Also called by tests. */
+  public emitNotificationCreated(event: NotificationDto) {
+    this.emit(this.notificationListeners, event, "NotificationCreated");
+  }
+
+  public onNotificationCreated(listener: (event: NotificationDto) => void): () => void {
+    this.notificationListeners.add(listener);
+    return () => {
+      this.notificationListeners.delete(listener);
+    };
   }
 
   public emitMatchReady(event: CompetitionMatchReadyEvent) {

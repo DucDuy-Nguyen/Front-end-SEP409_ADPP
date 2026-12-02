@@ -40,6 +40,7 @@ import AiCameraPanel from "../../../components/debate/room/AiCameraPanel";
 import P2pCameraPanel, { type P2pPeerInfo } from "../../../components/debate/room/P2pCameraPanel";
 import type { P2pVideoCallState } from "../../../services/p2pVideoCall";
 import DebateSidebar from "../../../components/debate/DebateSidebar";
+import { clearEvidenceSuggestionsCache } from "../../../components/evidence/EvidenceSuggestionsPanel";
 import { CoachingAdvice } from "../../../components/debate/AICoachingPanel";
 import LeaveDebateConfirmModal from "../../../components/debate/LeaveDebateConfirmModal";
 import { aiApi, debateApi } from "../../../api";
@@ -1082,6 +1083,13 @@ const DebateRoom: React.FC = () => {
     isCompetition &&
     isParticipant &&
     (sessionDetails?.status === 2 || String(sessionDetails?.status) === "InProgress");
+  // "Dẫn chứng" tab: players of a Backend practice session, never in a competition (the Backend refuses it too)
+  const evidenceSessionId = isBackendSession && !isCompetition && userRoleInRoom === "Debater" ? numSessionId : null;
+  // Suggestions are kept while in the room, then forgotten
+  useEffect(() => {
+    if (evidenceSessionId === null) return;
+    return () => clearEvidenceSuggestionsCache(evidenceSessionId);
+  }, [evidenceSessionId]);
   const roomMode: DebateRoomMode = isCompetition
     ? "competition"
     : is2v2
@@ -5512,6 +5520,7 @@ const DebateRoom: React.FC = () => {
             onRequestCoaching={handleRequestEvaluation}
             onRequestHint={handleOpenHintConfirmation}
             isHintLoading={isHintLoading}
+            evidenceSessionId={evidenceSessionId}
           />
         </div>
       )}

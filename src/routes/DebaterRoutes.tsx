@@ -8,6 +8,8 @@ import DebateRoomEntry from "../pages/debater/DebatePractice/DebateRoomEntry";
 import DebateResult from "../pages/debater/DebatePractice/DebateResult";
 import Debate1v1Result from "../pages/debater/Debate1v1/Debate1v1Result";
 import Matches from "../pages/debater/Matches/Matches";
+import EvidenceBank from "../pages/debater/Evidence/EvidenceBank";
+import Notifications from "../pages/shared/Notifications/Notifications";
 import { MATCHES_PATH, type MatchTab } from "../constants/matchesRoutes";
 import DebateHistory from "../pages/debater/DebateHistory/DebateHistory";
 import Feedback from "../pages/debater/Feedback/Feedback";
@@ -34,6 +36,8 @@ const DebaterRoutes: React.FC = () => {
       <Route path="dashboard" element={<DebaterDashboard />} />
       <Route path="topics" element={<Topics />} />
       <Route path="topics/:id" element={<TopicDetail />} />
+      <Route path="evidence" element={<EvidenceBank />} />
+      <Route path="notifications" element={<Notifications />} />
       <Route path="debate" element={<DebatePractice />} />
       <Route path="debate-practice" element={<DebatePractice />} />
       <Route path="debate/:sessionId" element={<DebateRoomEntry />} />

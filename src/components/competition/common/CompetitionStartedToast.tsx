@@ -2,9 +2,8 @@ import React, { useRef, useState } from "react";
 import organizerApi from "../../../api/organizerApi";
 import AppToast from "../../common/AppToast";
 import { useAuth } from "../../../hooks/useAuth";
-import { useCompetitionStarted, useMyMatchEvents } from "../../../hooks/useCompetitionStarted";
+import { useMyMatchEvents } from "../../../hooks/useCompetitionStarted";
 import { ROLES } from "../../../utils/constants";
-import { formatMatchTime } from "../../../utils/competitionTime";
 
 interface ToastState {
   message: string;
@@ -13,8 +12,8 @@ interface ToastState {
 }
 
 /**
- * Toasts for competition events from the hub:
- * a competition started, my match room is ready, my match got a time, my match result is published.
+ * Toasts that the Backend does not send as notifications: a side was declared absent, and the AI grading of a
+ * match failed (for its judges). Started / room ready / scheduled / result are notifications now (see the bell).
  */
 const CompetitionStartedToast: React.FC = () => {
   const { role } = useAuth();
@@ -22,13 +21,6 @@ const CompetitionStartedToast: React.FC = () => {
   const isOrganizer = role === ROLES.ORGANIZER;
   const competitionLink = (id: number, tab: "bracket" | "schedule") =>
     isOrganizer ? `/organizer/competitions/${id}/${tab}` : `/debater/competitions/${id}?tab=${tab}`;
-
-  useCompetitionStarted((e) =>
-    setToast({
-      message: `🏁 ${e.title} đã bắt đầu${e.startedEarly ? " sớm hơn dự kiến" : ""}`,
-      action: { label: "Xem sơ đồ", to: competitionLink(e.competitionId, "bracket") },
-    })
-  );
 
   // Staff only (owner/judge of that competition): a finished match waits for grading, or the AI grading failed
   const staffOf = useRef<Promise<Set<number>> | null>(null);
@@ -57,37 +49,15 @@ const CompetitionStartedToast: React.FC = () => {
 
   useMyMatchEvents({
     onStatusChanged: (e) => {
-      // Players: the organizer published the result of my match
-      if (e.status === "Completed" && !isOrganizer) {
-        setToast({
-          message: "Kết quả trận đã được công bố",
-          action: { label: "Xem kết quả", to: `/debater/competitions/${e.competitionId}/matches/${e.matchId}/result` },
-        });
-        return;
-      }
       const failed = e.evaluationStatus === "Failed" || e.evaluationStatus === "TimedOut";
-      if (e.status !== "Evaluating" && !failed) return;
+      if (!failed) return;
       void (async () => {
         if (!(await isStaffOf(e.competitionId))) return;
         const k = await matchNumber(e.competitionId, e.matchId);
         const review = { label: "Chấm điểm", to: `/organizer/competitions/${e.competitionId}/matches/${e.matchId}/review` };
-        setToast(
-          failed
-            ? { message: `Trận ${k}: AI chấm lỗi – cần chấm tay`, action: review, tone: "warning" }
-            : { message: `Trận ${k} đã kết thúc – chờ chấm`, action: review }
-        );
+        setToast({ message: `Trận ${k}: AI chấm lỗi – cần chấm tay`, action: review, tone: "warning" });
       })();
     },
-    onReady: (e) =>
-      setToast({
-        message: `Phòng đấu đã sẵn sàng · ${e.topicTitle}`,
-        action: { label: "Vào phòng", to: `/debater/debate/${e.debateSessionId}` },
-      }),
-    onScheduled: (e) =>
-      setToast({
-        message: e.scheduledAt ? `Trận ${e.roundName} của bạn lúc ${formatMatchTime(e.scheduledAt)}` : `Trận ${e.roundName} của bạn chưa có lịch mới`,
-        action: { label: "Xem lịch", to: competitionLink(e.competitionId, "schedule") },
-      }),
     onForfeited: (e) =>
       setToast({
         message: `${e.roundName ? `Trận ${e.roundName}` : "Một trận"}${e.competitionTitle ? ` · ${e.competitionTitle}` : ""}: ${e.forfeitSide} bị xử thua do vắng mặt`,

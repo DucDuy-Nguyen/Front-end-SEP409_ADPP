@@ -11,3 +11,5 @@ export { default as adminApi } from "./adminApi";
 export { default as learnerApi } from "./learnerApi";
 export { default as knowledgeBaseApi } from "./knowledgeBaseApi";
 export { default as organizerApi } from "./organizerApi";
+export { default as evidenceBankApi } from "./evidenceBankApi";
+export { default as notificationApi } from "./notificationApi";

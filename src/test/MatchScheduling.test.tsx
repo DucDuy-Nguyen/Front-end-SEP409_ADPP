@@ -217,18 +217,18 @@ describe("player side", () => {
     expect(screen.getByText("Chờ Ban tổ chức bắt đầu")).toBeInTheDocument();
   });
 
-  it("CompetitionMatchReady shows a toast with the room link; CompetitionMatchScheduled shows the time", async () => {
+  it("CompetitionMatchReady and CompetitionMatchScheduled show no toast (they are notifications now)", async () => {
     render(
       <MemoryRouter>
         <CompetitionStartedToast />
       </MemoryRouter>
     );
     act(() => creditHub.emitMatchReady({ competitionId: 5, matchId: 101, debateSessionId: 88, topicTitle: "AI và việc làm" }));
-    expect(await screen.findByText("Phòng đấu đã sẵn sàng · AI và việc làm")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Vào phòng" })).toHaveAttribute("href", "/debater/debate/88");
+    expect(screen.queryByText("Phòng đấu đã sẵn sàng · AI và việc làm")).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Vào phòng" })).not.toBeInTheDocument();
 
     act(() => creditHub.emitMatchScheduled({ competitionId: 5, competitionTitle: "Giải", matchId: 101, roundName: "Bán kết", scheduledAt: FUTURE }));
-    expect(await screen.findByText(`Trận Bán kết của bạn lúc ${formatMatchTime(FUTURE)}`)).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Xem lịch" })).toHaveAttribute("href", "/debater/competitions/5?tab=schedule");
+    expect(screen.queryByText(/Trận Bán kết của bạn/)).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Xem lịch" })).not.toBeInTheDocument();
   });
 });

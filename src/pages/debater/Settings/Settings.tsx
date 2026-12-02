@@ -14,6 +14,7 @@ import {
 import { useAuth } from "../../../hooks/useAuth";
 import { useTheme, ThemeMode } from "../../../hooks/useTheme";
 import userApi from "../../../api/userApi";
+import { CopyUserCodeButton, UserCodeTag } from "../../../components/common/UserCode";
 import authApi from "../../../api/authApi";
 import PasswordInput from "../../../components/auth/PasswordInput";
 import PasswordStrength from "../../../components/auth/PasswordStrength";
@@ -44,6 +45,7 @@ const Settings: React.FC = () => {
   // Account form
   const [fullName, setFullName] = useState(user?.fullName || "");
   const [email, setEmail] = useState(user?.email || "");
+  const [userCode, setUserCode] = useState<string | null>(user?.userCode ?? null);
   const [phoneNumber, setPhoneNumber] = useState("");
   const [dateOfBirth, setDateOfBirth] = useState("");
   const [gender, setGender] = useState<"Male" | "Female" | "Other">("Male");
@@ -63,6 +65,7 @@ const Settings: React.FC = () => {
       if (res && res.success && res.data) {
         if (res.data.fullName) setFullName(res.data.fullName);
         if (res.data.email) setEmail(res.data.email);
+        if (res.data.userCode) setUserCode(res.data.userCode);
         if (res.data.phoneNumber) setPhoneNumber(res.data.phoneNumber);
         if (res.data.gender) setGender(normalizeGender(res.data.gender));
         if (res.data.dateOfBirth) {
@@ -378,6 +381,19 @@ const Settings: React.FC = () => {
                   className="w-full px-4 py-2.5 bg-white dark:bg-[#0D1422] border border-slate-200 dark:border-[rgba(148,163,184,0.2)] hover:border-slate-300 dark:hover:border-[rgba(148,163,184,0.35)] rounded-xl text-xs sm:text-sm text-slate-900 dark:text-[#F8FAFC] focus:outline-none focus:border-[#0B5ED7] focus:ring-2 focus:ring-[#0B5ED7]/15 transition-all placeholder:text-slate-400 dark:placeholder:text-slate-600"
                 />
               </div>
+
+              {userCode && (
+                <div>
+                  <span className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5">
+                    ID người dùng
+                  </span>
+                  <div className="flex items-center justify-between gap-2 px-4 py-1.5 bg-slate-50 dark:bg-[#070c17] border border-slate-200 dark:border-[rgba(148,163,184,0.15)] rounded-xl text-xs sm:text-sm text-slate-700 dark:text-slate-300">
+                    <UserCodeTag code={userCode} prefix="" />
+                    <CopyUserCodeButton code={userCode} onCopied={(message) => setSuccess(message)} />
+                  </div>
+                  <p className="mt-1 text-[11px] text-slate-500">Dùng ID này để người khác mời bạn vào đội hoặc thách đấu.</p>
+                </div>
+              )}
 
               <div>
                 <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5">

@@ -6,6 +6,7 @@ import {
   readActiveDebateSession,
 } from "../../hooks/useDebateNavigationGuard";
 import AppLogo from "../common/AppLogo";
+import { UserCodeTag } from "../common/UserCode";
 import { ROLES } from "../../utils/constants";
 import organizerApi from "../../api/organizerApi";
 import { MATCHES_PATH, matchesTabPath, parseMatchTab } from "../../constants/matchesRoutes";
@@ -27,6 +28,7 @@ import {
   Database,
   Gavel,
   ChevronDown,
+  Library,
   LucideIcon,
 } from "lucide-react";
 
@@ -60,12 +62,32 @@ interface NavSection {
   items: NavItem[];
 }
 
+const DESKTOP_QUERY = "(min-width: 1024px)";
+/** lg and up: where the icon-only sidebar exists (on a phone the menu is a drawer, always labelled). */
+const useIsDesktop = () => {
+  const [isDesktop, setIsDesktop] = useState(() =>
+    typeof window === "undefined" || typeof window.matchMedia !== "function" ? true : window.matchMedia(DESKTOP_QUERY).matches
+  );
+  useEffect(() => {
+    if (typeof window.matchMedia !== "function") return;
+    const mq = window.matchMedia(DESKTOP_QUERY);
+    const onChange = () => setIsDesktop(mq.matches);
+    onChange();
+    mq.addEventListener?.("change", onChange);
+    return () => mq.removeEventListener?.("change", onChange);
+  }, []);
+  return isDesktop;
+};
+
 const Sidebar: React.FC<SidebarProps> = ({
   isOpen = false,
   onClose,
-  isCollapsed = false,
+  isCollapsed: collapsedChoice = false,
   onToggleCollapse,
 }) => {
+  const isDesktop = useIsDesktop();
+  // The mobile drawer always shows the names (and its close button), whatever was chosen on a desktop
+  const isCollapsed = collapsedChoice && isDesktop;
   const { user, role } = useAuth();
   const location = useLocation();
   const [activeDebateVersion, setActiveDebateVersion] = useState(0);
@@ -162,6 +184,7 @@ const Sidebar: React.FC<SidebarProps> = ({
         items: [
           { label: "Bảng điều khiển", path: "/debater/dashboard", icon: LayoutDashboard },
           { label: "Chủ đề tranh biện", path: "/debater/topics", icon: BookOpen },
+          { label: "Ngân hàng dẫn chứng", path: "/debater/evidence", icon: Library },
           { label: "Tranh biện với AI", path: "/debater/debate", icon: Bot },
           {
             label: "Thi đấu trực tuyến",
@@ -364,21 +387,30 @@ const Sidebar: React.FC<SidebarProps> = ({
         <div className="flex min-h-0 flex-1 flex-col">
           {/* Brand header */}
           <div
-            className={`flex h-16 shrink-0 items-center ${isCollapsed ? "justify-center px-2" : "justify-between px-(--s-5)"}`}
+            className={`flex shrink-0 items-center ${isCollapsed ? "flex-col gap-0.5 px-2 py-(--s-2)" : "h-16 justify-between px-(--s-5)"}`}
           >
             {isCollapsed ? (
-              <button
-                type="button"
-                onClick={onToggleCollapse}
-                aria-label="Mở rộng thanh bên"
-                className="group relative flex h-10 w-10 cursor-pointer items-center justify-center rounded-ap-md transition-transform duration-(--t-fast) hover:scale-105 hover:bg-canvas-secondary focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-accent/40"
-              >
-                <AppLogo size={22} className="group-hover:hidden" />
-                <PanelLeftOpen size={18} className="hidden text-label-secondary group-hover:block" aria-hidden="true" />
-                <span className="pointer-events-none absolute left-full z-50 ml-3 whitespace-nowrap rounded-ap-sm bg-slate-900 px-2.5 py-1.5 text-(length:--text-caption) font-medium text-white opacity-0 shadow-ap-md transition-opacity duration-(--t-fast) group-hover:opacity-100">
-                  Mở rộng thanh bên
-                </span>
-              </button>
+              <>
+                <NavLink
+                  to="/"
+                  aria-label="ADPP – Trang chủ"
+                  className="flex h-10 w-10 items-center justify-center rounded-ap-md focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-accent/30"
+                >
+                  <AppLogo size={22} />
+                </NavLink>
+                {/* Always visible: the way back to the labelled sidebar */}
+                <button
+                  type="button"
+                  onClick={onToggleCollapse}
+                  aria-label="Mở rộng thanh bên"
+                  className="group relative flex h-10 w-10 cursor-pointer items-center justify-center rounded-ap-md text-label-secondary transition-colors duration-(--t-fast) hover:bg-canvas-secondary hover:text-label focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-accent/40"
+                >
+                  <PanelLeftOpen size={18} aria-hidden="true" />
+                  <span className="pointer-events-none absolute left-full z-50 ml-3 whitespace-nowrap rounded-ap-sm bg-slate-900 px-2.5 py-1.5 text-(length:--text-caption) font-medium text-white opacity-0 shadow-ap-md transition-opacity duration-(--t-fast) group-hover:opacity-100 group-focus-visible:opacity-100">
+                    Mở rộng thanh bên
+                  </span>
+                </button>
+              </>
             ) : (
               <>
                 <NavLink
@@ -464,6 +496,10 @@ const Sidebar: React.FC<SidebarProps> = ({
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-(length:--text-callout) font-medium leading-tight">{displayName}</p>
                     <p className="truncate text-(length:--text-caption) text-label-secondary">{user?.email || ""}</p>
+                    {/* Not copyable here: the whole card is a link to the profile (the profile has the copy button) */}
+                    <div className="min-w-0 overflow-hidden text-ellipsis whitespace-nowrap text-(length:--text-caption) text-label-secondary">
+                      <UserCodeTag code={user?.userCode} />
+                    </div>
                   </div>
                 )}
 
@@ -471,6 +507,9 @@ const Sidebar: React.FC<SidebarProps> = ({
                   <span className="pointer-events-none absolute left-full z-50 ml-3 whitespace-nowrap rounded-ap-sm bg-slate-900 px-3 py-2 text-(length:--text-caption) text-white opacity-0 shadow-ap-md transition-opacity duration-(--t-fast) group-hover:opacity-100">
                     <span className="block font-medium">{displayName}</span>
                     <span className="block text-slate-300">{user?.email || ""}</span>
+                    <span className="block text-slate-300">
+                      <UserCodeTag code={user?.userCode} />
+                    </span>
                   </span>
                 )}
               </NavLink>

@@ -2,7 +2,6 @@ import React, { useEffect, useRef, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
 import {
   AlertCircle,
-  Bell,
   ChevronDown,
   ChevronRight,
   Coins,
@@ -18,6 +17,7 @@ import {
   Trophy,
 } from "lucide-react";
 import UserAvatarDropdown from "./UserAvatarDropdown";
+import NotificationBell from "../notifications/NotificationBell";
 import { useTheme } from "../../hooks/useTheme";
 import { useAuth } from "../../hooks/useAuth";
 import { useCredit } from "../../hooks/useCredit";
@@ -36,6 +36,8 @@ const ROUTE_TITLES: Array<{ match: RegExp; section: string; label: string }> = [
   { match: /^\/debater\/debate\/[^/]+\/result/, section: "Luyện tập", label: "Kết quả & Đánh giá AI" },
   { match: /^\/debater\/debate\/[^/]+/, section: "Phòng thi", label: "Phòng tranh biện" },
   { match: /^\/debater\/debate/, section: "Luyện tập", label: "Tranh biện với AI" },
+  { match: /^\/(debater|organizer)\/notifications/, section: "Tài khoản", label: "Thông báo" },
+  { match: /^\/debater\/evidence/, section: "Học viên", label: "Ngân hàng dẫn chứng" },
   { match: /^\/debater\/matches/, section: "Thi đấu", label: "Thi đấu trực tuyến" },
   { match: /^\/debater\/competitions/, section: "Giải đấu", label: "Cuộc thi & Giải đấu" },
   { match: /^\/debater\/history/, section: "Học tập", label: "Lịch sử luyện tập" },
@@ -58,7 +60,7 @@ const ROUTE_TITLES: Array<{ match: RegExp; section: string; label: string }> = [
 ];
 
 const iconButton =
-  "relative flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-full text-slate-600 dark:text-slate-300 transition-all hover:bg-slate-100 dark:hover:bg-slate-800 active:scale-95 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-indigo-500/30";
+  "relative flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-full text-label-secondary transition-[background-color,color,transform] duration-(--t-fast) ease-ap hover:bg-canvas-secondary hover:text-label active:scale-95 motion-reduce:active:scale-100 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-accent/30";
 
 const DashboardHeader: React.FC<DashboardHeaderProps> = ({
   title,
@@ -125,7 +127,7 @@ const DashboardHeader: React.FC<DashboardHeaderProps> = ({
   const matchedRoute = ROUTE_TITLES.find((r) => r.match.test(location.pathname));
 
   return (
-    <header className="sticky top-0 z-30 flex h-16 items-center justify-between gap-3 border-b border-slate-200/80 dark:border-slate-800/80 bg-white/85 dark:bg-slate-950/85 px-4 backdrop-blur-xl sm:px-6 lg:px-8">
+    <header className="sticky top-0 z-30 flex h-16 items-center justify-between gap-3 border-b border-separator bg-canvas/80 px-4 backdrop-blur-xl backdrop-saturate-150 sm:px-6 lg:px-8">
       <div className="flex min-w-0 items-center gap-3">
         {onMenuClick && (
           <button
@@ -141,27 +143,27 @@ const DashboardHeader: React.FC<DashboardHeaderProps> = ({
 
         {title ? (
           <div className="min-w-0">
-            <h1 className="truncate text-base sm:text-lg font-semibold text-slate-900 dark:text-white">
+            <h1 className="truncate text-(length:--text-headline) font-semibold text-label">
               {title}
             </h1>
             {subtitle && (
-              <p className="truncate text-xs text-slate-500 dark:text-slate-400">
+              <p className="truncate text-(length:--text-caption) text-label-secondary">
                 {subtitle}
               </p>
             )}
           </div>
         ) : matchedRoute ? (
-          <nav aria-label="Breadcrumb" className="hidden sm:flex items-center gap-1.5 text-xs sm:text-sm min-w-0">
-            <span className="font-medium text-slate-500 dark:text-slate-400">
+          <nav aria-label="Breadcrumb" className="hidden sm:flex items-center gap-1.5 text-(length:--text-callout) min-w-0">
+            <span className="font-medium text-label-secondary">
               {matchedRoute.section}
             </span>
-            <ChevronRight className="h-3.5 w-3.5 text-slate-400 shrink-0" aria-hidden="true" />
-            <span className="truncate font-semibold text-slate-900 dark:text-white">
+            <ChevronRight className="h-3.5 w-3.5 text-label-tertiary shrink-0" aria-hidden="true" />
+            <span className="truncate font-semibold text-label">
               {matchedRoute.label}
             </span>
           </nav>
         ) : (
-          <p className="hidden truncate text-sm font-medium text-slate-500 dark:text-slate-400 sm:block">
+          <p className="hidden truncate text-(length:--text-callout) font-medium text-label-secondary sm:block">
             Nền tảng luyện tập tranh biện AI
           </p>
         )}
@@ -178,21 +180,21 @@ const DashboardHeader: React.FC<DashboardHeaderProps> = ({
               aria-expanded={resourceOpen}
               aria-haspopup="dialog"
               onClick={() => setResourceOpen((prev) => !prev)}
-              className="group inline-flex h-9 sm:h-10 items-center gap-2 rounded-full border border-indigo-200/80 bg-indigo-50/85 dark:border-indigo-800/60 dark:bg-indigo-950/40 px-2.5 sm:px-3.5 text-xs font-semibold text-indigo-950 dark:text-indigo-100 transition-colors hover:bg-indigo-100/80 dark:hover:bg-indigo-900/50"
+              className="group inline-flex h-11 cursor-pointer items-center gap-2 rounded-ap-pill bg-canvas-secondary px-3 sm:px-4 text-(length:--text-callout) font-medium text-label transition-colors duration-(--t-fast) ease-ap hover:bg-accent-soft focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-accent/30"
               title="Xem chi tiết tài nguyên tài khoản"
             >
               <span className="inline-flex items-center gap-1 sm:hidden">
-                <Swords size={14} className="text-indigo-600 dark:text-cyan-400" aria-hidden="true" />
+                <Swords size={14} className="text-accent" aria-hidden="true" />
                 <span>Tài nguyên</span>
               </span>
 
               <span className="hidden sm:inline-flex items-center gap-1">
-                <Swords size={14} className="text-indigo-600 dark:text-cyan-400" aria-hidden="true" />
+                <Swords size={14} className="text-accent" aria-hidden="true" />
                 <span className="tabular-nums">
                   {passesLoading && remainingPasses === null ? (
                     <Loader2 size={13} className="inline animate-spin" aria-label="Đang tải lượt AI" />
                   ) : passesError && remainingPasses === null ? (
-                    <span className="text-rose-600 dark:text-rose-400">Không tải được</span>
+                    <span className="text-ap-danger">Không tải được</span>
                   ) : remainingPasses !== null ? (
                     `${remainingPasses} lượt`
                   ) : (
@@ -201,15 +203,15 @@ const DashboardHeader: React.FC<DashboardHeaderProps> = ({
                 </span>
               </span>
 
-              <span className="hidden h-3.5 w-px bg-indigo-200 dark:bg-indigo-800 sm:inline-block" />
+              <span className="hidden h-3.5 w-px bg-separator sm:inline-block" />
 
-              <span className="hidden sm:inline-flex items-center gap-1 text-teal-800 dark:text-teal-300">
-                <Coins size={13} className="text-teal-600 dark:text-teal-400" aria-hidden="true" />
+              <span className="hidden sm:inline-flex items-center gap-1 text-label">
+                <Coins size={13} className="text-ap-success" aria-hidden="true" />
                 <span className="tabular-nums">
                   {walletLoading && rewardPoints === null ? (
                     <Loader2 size={13} className="inline animate-spin" aria-label="Đang tải điểm thưởng" />
                   ) : walletError && rewardPoints === null ? (
-                    <span className="text-rose-600 dark:text-rose-400">Lỗi điểm</span>
+                    <span className="text-ap-danger">Lỗi điểm</span>
                   ) : rewardPoints !== null ? (
                     `${rewardPoints.toLocaleString("vi-VN")} điểm`
                   ) : (
@@ -218,15 +220,15 @@ const DashboardHeader: React.FC<DashboardHeaderProps> = ({
                 </span>
               </span>
 
-              <span className="hidden xl:inline-block h-3.5 w-px bg-indigo-200 dark:bg-indigo-800" />
+              <span className="hidden xl:inline-block h-3.5 w-px bg-separator" />
 
-              <span className="hidden xl:inline-flex items-center gap-1 text-amber-800 dark:text-amber-300">
-                <Trophy size={13} className="text-amber-600 dark:text-amber-400" aria-hidden="true" />
+              <span className="hidden xl:inline-flex items-center gap-1 text-label">
+                <Trophy size={13} className="text-ap-warning" aria-hidden="true" />
                 <span className="tabular-nums">
                   {organizerLoading && totalOrgRights === null ? (
                     <Loader2 size={13} className="inline animate-spin" aria-label="Đang tải quyền tổ chức" />
                   ) : organizerError && totalOrgRights === null ? (
-                    <span className="text-rose-600 dark:text-rose-400">Lỗi quyền</span>
+                    <span className="text-ap-danger">Lỗi quyền</span>
                   ) : totalOrgRights !== null ? (
                     `${totalOrgRights} quyền`
                   ) : (
@@ -237,16 +239,16 @@ const DashboardHeader: React.FC<DashboardHeaderProps> = ({
 
               <ChevronDown
                 size={14}
-                className={`text-slate-500 transition-transform ${resourceOpen ? "rotate-180" : ""}`}
+                className={`text-label-tertiary transition-transform ${resourceOpen ? "rotate-180" : ""}`}
                 aria-hidden="true"
               />
             </button>
 
             <Link
               to="/debater/payments?tab=debater"
-              className="hidden md:inline-flex h-9 items-center gap-1 rounded-full bg-[#172554] dark:bg-indigo-600 px-3 text-xs font-semibold text-white shadow-xs transition hover:bg-indigo-700"
+              className="hidden sm:inline-flex h-11 items-center gap-1.5 rounded-ap-pill bg-accent px-(--s-4) text-(length:--text-callout) font-medium text-accent-contrast transition-[background-color,transform] duration-(--t-fast) ease-ap hover:bg-accent-hover active:scale-[0.97] motion-reduce:active:scale-100 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-accent/40"
             >
-              <PlusCircle size={13} aria-hidden="true" />
+              <PlusCircle size={15} aria-hidden="true" />
               <span>Mua thêm</span>
             </Link>
 
@@ -255,10 +257,10 @@ const DashboardHeader: React.FC<DashboardHeaderProps> = ({
                 role="dialog"
                 aria-label="Chi tiết tài nguyên tài khoản"
                 data-testid="header-resource-popover"
-                className="fixed left-3 right-3 top-16 z-50 sm:absolute sm:left-auto sm:right-0 sm:top-12 sm:w-96 rounded-3xl border border-slate-200/90 bg-white p-4 shadow-2xl dark:border-slate-800 dark:bg-slate-900"
+                className="fixed left-3 right-3 top-16 z-50 sm:absolute sm:left-auto sm:right-0 sm:top-12 sm:w-96 rounded-ap-xl bg-elevated p-4 shadow-ap-lg ring-1 ring-separator"
               >
-                <div className="flex items-center justify-between border-b border-slate-100 pb-2.5 dark:border-slate-800">
-                  <span className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                <div className="flex items-center justify-between border-b border-separator pb-2.5">
+                  <span className="text-(length:--text-caption) font-medium uppercase tracking-wider text-label-tertiary">
                     Tài nguyên tài khoản
                   </span>
                   <button
@@ -267,40 +269,40 @@ const DashboardHeader: React.FC<DashboardHeaderProps> = ({
                       void refreshEntitlements();
                       void refreshBalance();
                     }}
-                    className="inline-flex items-center gap-1 text-[11px] font-semibold text-indigo-600 hover:underline dark:text-cyan-400"
+                    className="inline-flex min-h-9 cursor-pointer items-center gap-1 text-(length:--text-caption) font-medium text-accent hover:underline"
                   >
                     <RefreshCw size={12} className={passesLoading || walletLoading ? "animate-spin" : ""} />
                     <span>Làm mới</span>
                   </button>
                 </div>
 
-                <div className="mt-3 space-y-2.5 text-xs">
+                <div className="mt-3 space-y-2.5 text-(length:--text-callout)">
                   {/* Nhóm 1: AI Debate */}
-                  <div className="rounded-2xl bg-indigo-50/80 p-3 dark:bg-indigo-950/35">
+                  <div className="rounded-ap-lg bg-accent-soft p-3">
                     <div className="flex items-center justify-between gap-2">
                       <div className="flex items-center gap-2">
-                        <Swords size={15} className="text-indigo-600 dark:text-cyan-400" />
-                        <span className="font-bold text-slate-900 dark:text-white">AI Debate</span>
+                        <Swords size={15} className="text-accent" />
+                        <span className="font-semibold text-label">AI Debate</span>
                       </div>
                       {passesLoading && remainingPasses === null ? (
-                        <Loader2 size={14} className="animate-spin text-indigo-600" />
+                        <Loader2 size={14} className="animate-spin text-accent" />
                       ) : passesError && remainingPasses === null ? (
                         <button
                           type="button"
                           onClick={() => void refreshEntitlements()}
-                          className="inline-flex items-center gap-1 text-[11px] font-semibold text-rose-600 hover:underline"
+                          className="inline-flex items-center gap-1 text-(length:--text-caption) font-medium text-ap-danger hover:underline"
                         >
                           <AlertCircle size={12} /> Không tải được • Thử lại
                         </button>
                       ) : (
-                        <span className="text-sm font-bold tabular-nums text-indigo-700 dark:text-cyan-300">
+                        <span className="text-(length:--text-callout) font-semibold tabular-nums text-accent">
                           {remainingPasses} lượt còn lại
                         </span>
                       )}
                     </div>
 
                     {remainingPasses !== null && (
-                      <div className="mt-1.5 space-y-1 text-[11px] text-slate-600 dark:text-slate-300">
+                      <div className="mt-1.5 space-y-1 text-(length:--text-caption) text-label-secondary">
                         <div className="flex flex-wrap gap-x-3 gap-y-0.5">
                           {totalPurchasedPasses !== null ? (
                             <span>Đã mua: <strong>{totalPurchasedPasses}</strong></span>
@@ -315,7 +317,7 @@ const DashboardHeader: React.FC<DashboardHeaderProps> = ({
                           )}
                         </div>
                         {activeDebatePkg && (
-                          <p className="truncate text-indigo-700 dark:text-indigo-300">
+                          <p className="truncate text-label-secondary">
                             Gói: <strong>{activeDebatePkg.packageName || activeDebatePkg.packageCode}</strong>
                             {activeDebatePkg.expiresAt
                               ? ` • HSD ${new Date(activeDebatePkg.expiresAt).toLocaleDateString("vi-VN")}`
@@ -329,7 +331,7 @@ const DashboardHeader: React.FC<DashboardHeaderProps> = ({
                       <Link
                         to="/debater/payments?tab=debater"
                         onClick={() => setResourceOpen(false)}
-                        className="inline-flex items-center gap-1 text-[11px] font-semibold text-indigo-700 hover:underline dark:text-cyan-400"
+                        className="inline-flex min-h-9 items-center gap-1 text-(length:--text-caption) font-medium text-accent hover:underline"
                       >
                         <CreditCard size={12} />
                         <span>Mua thêm lượt</span>
@@ -338,30 +340,30 @@ const DashboardHeader: React.FC<DashboardHeaderProps> = ({
                   </div>
 
                   {/* Nhóm 2: Reward Points */}
-                  <div className="rounded-2xl bg-emerald-50/80 p-3 dark:bg-emerald-950/30">
+                  <div className="rounded-ap-lg bg-ap-success/10 p-3">
                     <div className="flex items-center justify-between gap-2">
                       <div className="flex items-center gap-2">
-                        <Coins size={15} className="text-emerald-600 dark:text-emerald-400" />
-                        <span className="font-bold text-slate-900 dark:text-white">Reward Points</span>
+                        <Coins size={15} className="text-ap-success" />
+                        <span className="font-semibold text-label">Reward Points</span>
                       </div>
                       {walletLoading && rewardPoints === null ? (
-                        <Loader2 size={14} className="animate-spin text-emerald-600" />
+                        <Loader2 size={14} className="animate-spin text-ap-success" />
                       ) : walletError && rewardPoints === null ? (
                         <button
                           type="button"
                           onClick={() => void refreshBalance()}
-                          className="inline-flex items-center gap-1 text-[11px] font-semibold text-rose-600 hover:underline"
+                          className="inline-flex items-center gap-1 text-(length:--text-caption) font-medium text-ap-danger hover:underline"
                         >
                           <AlertCircle size={12} /> Không tải được • Thử lại
                         </button>
                       ) : (
-                        <span className="text-sm font-bold tabular-nums text-emerald-700 dark:text-emerald-300">
+                        <span className="text-(length:--text-callout) font-semibold tabular-nums text-ap-success">
                           {rewardPoints !== null ? `${rewardPoints.toLocaleString("vi-VN")} điểm khả dụng` : "Không tải được"}
                         </span>
                       )}
                     </div>
                     {rewardPoints !== null && (
-                      <p className="mt-1 text-[11px] text-slate-600 dark:text-slate-300">
+                      <p className="mt-1 text-(length:--text-caption) text-label-secondary">
                         AI Hint: <strong>5 điểm/lần</strong> • Ước tính tối đa{" "}
                         <strong>~{(estimatedHints ?? 0).toLocaleString("vi-VN")} lần</strong>
                       </p>
@@ -370,7 +372,7 @@ const DashboardHeader: React.FC<DashboardHeaderProps> = ({
                       <Link
                         to="/debater/payments?tab=rewards"
                         onClick={() => setResourceOpen(false)}
-                        className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-700 hover:underline dark:text-emerald-300"
+                        className="inline-flex min-h-9 items-center gap-1 text-(length:--text-caption) font-medium text-ap-success hover:underline"
                       >
                         <History size={12} />
                         <span>Xem lịch sử điểm thưởng</span>
@@ -379,30 +381,30 @@ const DashboardHeader: React.FC<DashboardHeaderProps> = ({
                   </div>
 
                   {/* Nhóm 3: Quyền tổ chức */}
-                  <div className="rounded-2xl bg-amber-50/80 p-3 dark:bg-amber-950/30">
+                  <div className="rounded-ap-lg bg-ap-warning/10 p-3">
                     <div className="flex items-center justify-between gap-2">
                       <div className="flex items-center gap-2">
-                        <Trophy size={15} className="text-amber-600 dark:text-amber-400" />
-                        <span className="font-bold text-slate-900 dark:text-white">Quyền tổ chức</span>
+                        <Trophy size={15} className="text-ap-warning" />
+                        <span className="font-semibold text-label">Quyền tổ chức</span>
                       </div>
                       {organizerLoading && totalOrgRights === null ? (
-                        <Loader2 size={14} className="animate-spin text-amber-600" />
+                        <Loader2 size={14} className="animate-spin text-ap-warning" />
                       ) : organizerError && totalOrgRights === null ? (
                         <button
                           type="button"
                           onClick={() => void refreshEntitlements()}
-                          className="inline-flex items-center gap-1 text-[11px] font-semibold text-rose-600 hover:underline"
+                          className="inline-flex items-center gap-1 text-(length:--text-caption) font-medium text-ap-danger hover:underline"
                         >
                           <AlertCircle size={12} /> Không tải được • Thử lại
                         </button>
                       ) : (
-                        <span className="text-sm font-bold tabular-nums text-amber-700 dark:text-amber-300">
+                        <span className="text-(length:--text-callout) font-semibold tabular-nums text-ap-warning">
                           {totalOrgRights !== null ? `${totalOrgRights} quyền` : "Không tải được"}
                         </span>
                       )}
                     </div>
                     {totalOrgRights !== null && (
-                      <div className="mt-1.5 flex items-center justify-between text-[11px] text-slate-600 dark:text-slate-300">
+                      <div className="mt-1.5 flex items-center justify-between text-(length:--text-caption) text-label-secondary">
                         <span>SMALL: <strong>{scaleCounts.SMALL ?? 0}</strong></span>
                         <span>MEDIUM: <strong>{scaleCounts.MEDIUM ?? 0}</strong></span>
                         <span>LARGE: <strong>{scaleCounts.LARGE ?? 0}</strong></span>
@@ -412,7 +414,7 @@ const DashboardHeader: React.FC<DashboardHeaderProps> = ({
                       <Link
                         to="/debater/payments?tab=organizer"
                         onClick={() => setResourceOpen(false)}
-                        className="inline-flex items-center gap-1 text-[11px] font-semibold text-amber-700 hover:underline dark:text-amber-300"
+                        className="inline-flex min-h-9 items-center gap-1 text-(length:--text-caption) font-medium text-ap-warning hover:underline"
                       >
                         <PlusCircle size={12} />
                         <span>Mua gói Organizer</span>
@@ -421,11 +423,11 @@ const DashboardHeader: React.FC<DashboardHeaderProps> = ({
                   </div>
                 </div>
 
-                <div className="mt-3 grid grid-cols-2 gap-2 border-t border-slate-100 pt-3 dark:border-slate-800">
+                <div className="mt-3 grid grid-cols-2 gap-2 border-t border-separator pt-3">
                   <Link
                     to="/debater/payments?tab=debater"
                     onClick={() => setResourceOpen(false)}
-                    className="inline-flex items-center justify-center gap-1.5 rounded-full bg-[#172554] px-3 py-2 text-xs font-semibold text-white hover:bg-indigo-700 dark:bg-indigo-600"
+                    className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-ap-pill bg-accent px-3 text-(length:--text-callout) font-medium text-accent-contrast transition-colors hover:bg-accent-hover focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-accent/40"
                   >
                     <CreditCard size={13} />
                     <span>Mua thêm</span>
@@ -433,7 +435,7 @@ const DashboardHeader: React.FC<DashboardHeaderProps> = ({
                   <Link
                     to="/debater/payments?tab=payment-history"
                     onClick={() => setResourceOpen(false)}
-                    className="inline-flex items-center justify-center gap-1.5 rounded-full border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
+                    className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-ap-pill bg-canvas-secondary px-3 text-(length:--text-callout) font-medium text-label transition-colors hover:bg-accent-soft focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-accent/30"
                   >
                     <History size={13} />
                     <span>Lịch sử thanh toán</span>
@@ -452,16 +454,13 @@ const DashboardHeader: React.FC<DashboardHeaderProps> = ({
           aria-label={resolvedTheme === "dark" ? "Chuyển sang chế độ sáng" : "Chuyển sang chế độ tối"}
         >
           {resolvedTheme === "dark" ? (
-            <Sun size={18} className="text-amber-400" aria-hidden="true" />
+            <Sun size={19} className="text-ap-warning" aria-hidden="true" />
           ) : (
-            <Moon size={18} aria-hidden="true" />
+            <Moon size={19} aria-hidden="true" />
           )}
         </button>
 
-        <button type="button" className={iconButton} title="Thông báo" aria-label="Thông báo">
-          <Bell size={18} aria-hidden="true" />
-          <span className="absolute right-2.5 top-2.5 h-2 w-2 rounded-full bg-indigo-600 ring-2 ring-white dark:ring-slate-950" />
-        </button>
+        <NotificationBell />
 
         <div className="pl-1">
           <UserAvatarDropdown />

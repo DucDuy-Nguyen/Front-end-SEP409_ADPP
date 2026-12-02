@@ -87,7 +87,7 @@ const UserAvatarDropdown: React.FC<UserAvatarDropdownProps> = ({ className = "" 
       <button
         type="button"
         onClick={() => setIsOpen(!isOpen)}
-        className="flex items-center gap-2.5 p-1.5 sm:px-3 sm:py-2 rounded-2xl hover:bg-slate-100 dark:hover:bg-slate-800 transition-all duration-200 cursor-pointer focus:outline-none"
+        className="flex min-h-11 items-center gap-2.5 p-1.5 sm:px-3 rounded-ap-pill hover:bg-canvas-secondary transition-colors duration-(--t-fast) cursor-pointer focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-accent/30"
         aria-expanded={isOpen}
         aria-haspopup="true"
       >
@@ -96,57 +96,57 @@ const UserAvatarDropdown: React.FC<UserAvatarDropdownProps> = ({ className = "" 
             <img
               src={effectiveAvatar}
               alt={displayName}
-              className="w-8 h-8 rounded-full object-cover border border-[#0B5ED7]/30 shadow-xs"
+              className="w-8 h-8 rounded-full object-cover ring-1 ring-separator"
             />
           ) : (
-            <div className="w-8 h-8 rounded-full bg-[#0B5ED7] text-white font-bold text-xs flex items-center justify-center shadow-xs">
+            <div className="w-8 h-8 rounded-full bg-accent text-accent-contrast font-semibold text-xs flex items-center justify-center">
               {displayName.charAt(0).toUpperCase()}
             </div>
           )}
-          <span className="absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-[#3B82F6] ring-2 ring-white dark:ring-slate-900" />
+          <span className="absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-ap-success ring-2 ring-canvas" />
         </div>
 
         <div className="hidden sm:flex flex-col text-left">
-          <span className="text-xs font-bold text-slate-900 dark:text-slate-100 leading-tight max-w-[120px] truncate">
+          <span className="text-(length:--text-callout) font-semibold text-label leading-tight max-w-[120px] truncate">
             {displayName}
           </span>
-          <span className="text-[10px] text-[#0B5ED7] dark:text-blue-400 font-semibold leading-tight">
+          <span className="text-(length:--text-caption) text-accent font-medium leading-tight">
             {getRoleLabel()}
           </span>
         </div>
 
         <ChevronDown
           size={14}
-          className={`text-slate-400 transition-transform duration-200 ${isOpen ? "rotate-180" : ""}`}
+          className={`text-label-tertiary transition-transform duration-(--t-fast) ${isOpen ? "rotate-180" : ""}`}
         />
       </button>
 
       {/* Dropdown Menu */}
       {isOpen && (
-        <div className="absolute right-0 mt-2 w-64 origin-top-right rounded-2xl bg-white dark:bg-[#0C131F] border border-slate-200 dark:border-[rgba(148,163,184,0.18)] shadow-xl shadow-slate-900/10 dark:shadow-black/50 py-2 z-50 animate-fade-in divide-y divide-slate-100 dark:divide-[rgba(148,163,184,0.15)] transition-all duration-200">
+        <div className="absolute right-0 mt-2 w-72 origin-top-right rounded-ap-xl bg-elevated ring-1 ring-separator shadow-ap-lg py-2 z-50 animate-fade-in motion-reduce:animate-none divide-y divide-separator">
           {/* Top User Info */}
           <div className="px-4 py-3 flex items-center gap-3">
             {effectiveAvatar ? (
               <img
                 src={effectiveAvatar}
                 alt={displayName}
-                className="w-10 h-10 rounded-full object-cover border border-[#0B5ED7]/40 shrink-0"
+                className="w-10 h-10 rounded-full object-cover ring-1 ring-separator shrink-0"
               />
             ) : (
-              <div className="w-10 h-10 rounded-full bg-[#0B5ED7] text-white font-black text-sm flex items-center justify-center shrink-0 shadow-xs">
+              <div className="w-10 h-10 rounded-full bg-accent text-accent-contrast font-semibold text-sm flex items-center justify-center shrink-0">
                 {displayName.charAt(0).toUpperCase()}
               </div>
             )}
 
             <div className="flex-1 min-w-0">
-              <p className="text-xs font-bold text-slate-900 dark:text-[#F8FAFC] truncate">
+              <p className="text-(length:--text-callout) font-semibold text-label truncate">
                 {displayName}
               </p>
-              <p className="text-[11px] text-slate-500 dark:text-[#94A3B8] truncate">
+              <p className="text-(length:--text-caption) text-label-secondary truncate">
                 {displayEmail}
               </p>
-              <UserCodeTag code={user?.userCode} className="block text-[11px] text-slate-500 dark:text-[#94A3B8]" />
-              <div className="mt-1 inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[#EAF2FF] dark:bg-[rgba(59,130,246,0.12)] text-[10px] font-bold text-[#0B5ED7] dark:text-[#60A5FA] border border-[#0B5ED7]/20 dark:border-[rgba(59,130,246,0.25)]">
+              <UserCodeTag code={user?.userCode} className="block text-(length:--text-caption) text-label-secondary" />
+              <div className="mt-1 inline-flex items-center gap-1 px-2 py-0.5 rounded-ap-pill bg-accent-soft text-(length:--text-caption) font-medium text-accent">
                 <ShieldCheck size={11} />
                 <span>{getRoleLabel()}</span>
               </div>
@@ -159,9 +159,9 @@ const UserAvatarDropdown: React.FC<UserAvatarDropdownProps> = ({ className = "" 
               <Link
                 to="/admin/dashboard"
                 onClick={() => setIsOpen(false)}
-                className="flex items-center gap-2.5 px-4 py-2.5 text-xs sm:text-sm font-semibold text-blue-700 dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-950/30 transition-colors"
+                className="flex min-h-11 items-center gap-2.5 px-4 text-(length:--text-callout) font-medium text-accent hover:bg-accent-soft transition-colors"
               >
-                <ShieldCheck size={16} className="text-[#0B5ED7]" />
+                <ShieldCheck size={16} className="text-accent" />
                 <span>Cổng Quản trị (Admin)</span>
               </Link>
             )}
@@ -169,27 +169,27 @@ const UserAvatarDropdown: React.FC<UserAvatarDropdownProps> = ({ className = "" 
             <Link
               to={String(role) === ROLES.ORGANIZER ? "/organizer/payments" : "/debater/payments"}
               onClick={() => setIsOpen(false)}
-              className="flex items-center gap-2.5 px-4 py-2.5 text-xs sm:text-sm font-semibold text-slate-700 dark:text-[#F8FAFC] hover:bg-slate-50 dark:hover:bg-[#131D30] hover:text-[#0B5ED7] dark:hover:text-[#60A5FA] transition-colors"
+              className="flex min-h-11 items-center gap-2.5 px-4 text-(length:--text-callout) font-medium text-label hover:bg-canvas-secondary transition-colors focus-visible:outline-none focus-visible:bg-canvas-secondary"
             >
-              <Coins size={16} className="text-amber-500" />
+              <Coins size={16} className="text-ap-warning" />
               <span>Nạp điểm tín chỉ</span>
             </Link>
 
             <Link
               to={getProfilePath()}
               onClick={() => setIsOpen(false)}
-              className="flex items-center gap-2.5 px-4 py-2.5 text-xs sm:text-sm font-semibold text-slate-700 dark:text-[#F8FAFC] hover:bg-slate-50 dark:hover:bg-[#131D30] hover:text-[#0B5ED7] dark:hover:text-[#60A5FA] transition-colors"
+              className="flex min-h-11 items-center gap-2.5 px-4 text-(length:--text-callout) font-medium text-label hover:bg-canvas-secondary transition-colors focus-visible:outline-none focus-visible:bg-canvas-secondary"
             >
-              <User size={16} className="text-slate-400" />
+              <User size={16} className="text-label-tertiary" />
               <span>Hồ sơ cá nhân</span>
             </Link>
 
             <Link
               to={getSettingsPath()}
               onClick={() => setIsOpen(false)}
-              className="flex items-center gap-2.5 px-4 py-2.5 text-xs sm:text-sm font-semibold text-slate-700 dark:text-[#F8FAFC] hover:bg-slate-50 dark:hover:bg-[#131D30] hover:text-[#0B5ED7] dark:hover:text-[#60A5FA] transition-colors"
+              className="flex min-h-11 items-center gap-2.5 px-4 text-(length:--text-callout) font-medium text-label hover:bg-canvas-secondary transition-colors focus-visible:outline-none focus-visible:bg-canvas-secondary"
             >
-              <Settings size={16} className="text-slate-400" />
+              <Settings size={16} className="text-label-tertiary" />
               <span>Cài đặt & Tùy chọn</span>
             </Link>
           </div>
@@ -200,16 +200,16 @@ const UserAvatarDropdown: React.FC<UserAvatarDropdownProps> = ({ className = "" 
               type="button"
               onClick={handleDirectLogout}
               disabled={loggingOut}
-              className="w-full flex items-center gap-2.5 px-4 py-2.5 text-xs sm:text-sm font-semibold text-slate-700 dark:text-[#F8FAFC] hover:bg-slate-50 dark:hover:bg-[#131D30] hover:text-[#0B5ED7] dark:hover:text-[#60A5FA] transition-colors cursor-pointer text-left disabled:opacity-50"
+              className="w-full flex min-h-11 items-center gap-2.5 px-4 text-(length:--text-callout) font-medium text-label hover:bg-canvas-secondary transition-colors cursor-pointer text-left disabled:opacity-50 focus-visible:outline-none focus-visible:bg-canvas-secondary"
             >
               {loggingOut ? (
                 <>
-                  <Loader2 size={16} className="text-slate-400 animate-spin" />
-                  <span className="text-slate-500">Đang đăng xuất...</span>
+                  <Loader2 size={16} className="text-label-tertiary animate-spin" />
+                  <span className="text-label-secondary">Đang đăng xuất...</span>
                 </>
               ) : (
                 <>
-                  <LogOut size={16} className="text-slate-400" />
+                  <LogOut size={16} className="text-label-tertiary" />
                   <span>Đăng xuất</span>
                 </>
               )}
