@@ -15,6 +15,7 @@ import TeamsTab from "./tabs/TeamsTab";
 import RegistrationsTab from "./tabs/RegistrationsTab";
 import JudgesTab from "./tabs/JudgesTab";
 import BracketTab from "./tabs/BracketTab";
+import CertificateTab from "./tabs/CertificateTab";
 import MatchScheduleList from "../../../components/competition/bracket/MatchScheduleList";
 import SessionsBoard from "../Sessions/SessionsBoard";
 import { COMPETITIONS_PATH, COMPETITION_TABS, competitionPath, isCompetitionTab, type CompetitionTab } from "../shared/organizerNav";
@@ -122,9 +123,11 @@ const OrganizerCompetitionDetail: React.FC = () => {
             ? isTeamCompetition && role != null
             : t.id === "judges"
               ? isOwner
-              : t.id === "sessions"
-                ? role != null
-                : true
+              : t.id === "certificate"
+                ? isOwner
+                : t.id === "sessions"
+                  ? role != null
+                  : true
       ),
     [isOwner, role, isTeamCompetition]
   );
@@ -229,6 +232,7 @@ const OrganizerCompetitionDetail: React.FC = () => {
         {activeTab === "bracket" && (
           <BracketTab competition={competition} judges={judges} isOwner={isOwner} isJudge={role === "Judge"} onChanged={loadCompetition} />
         )}
+        {activeTab === "certificate" && <CertificateTab competition={competition} />}
       </div>
     </div>
   );

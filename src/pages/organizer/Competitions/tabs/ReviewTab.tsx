@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { AlertCircle, Loader2, RefreshCw, UploadCloud } from "lucide-react";
+import { AlertCircle, ChevronDown, ChevronUp, FileText, Loader2, RefreshCw, UploadCloud } from "lucide-react";
 import competitionApi from "../../../../api/competitionApi";
 import AppToast from "../../../../components/common/AppToast";
 import ReviewStatusCard from "../../../../components/competition/review/ReviewStatusCard";
@@ -28,6 +28,24 @@ interface Props {
 const NOTE_MAX = 1000;
 const REVIEW_NOTIFICATIONS = ["COMPETITION_APPROVED", "COMPETITION_REVIEW_REJECTED"];
 
+interface RequiredDocumentGuide {
+  nameVi: string;
+  nameEn: string;
+  requirement: string;
+  required?: boolean;
+}
+
+const REQUIRED_DOCUMENT_GUIDES: RequiredDocumentGuide[] = [
+  { nameVi: "Kế hoạch tổ chức giải đấu", nameEn: "Tournament Proposal", requirement: "Bắt buộc", required: true },
+  { nameVi: "Điều lệ giải đấu", nameEn: "Tournament Regulations", requirement: "Bắt buộc", required: true },
+  { nameVi: "Danh sách ban tổ chức", nameEn: "Organizing Committee List", requirement: "Bắt buộc", required: true },
+  { nameVi: "Danh sách ban giám khảo", nameEn: "Adjudicator List", requirement: "Trước khi khai mạc" },
+  { nameVi: "Văn bản chấp thuận tổ chức", nameEn: "Tournament Approval Letter", requirement: "Nếu tổ chức dưới danh nghĩa trường hoặc đơn vị khác" },
+  { nameVi: "Chính sách hoàn phí", nameEn: "Refund Policy", requirement: "Nếu có thu phí" },
+  { nameVi: "Minh chứng nguồn tiền giải thưởng", nameEn: "Prize Funding Evidence", requirement: "Nếu có giải thưởng bằng tiền" },
+  { nameVi: "Poster giải đấu", nameEn: "Tournament Poster", requirement: "Không bắt buộc" },
+];
+
 type Confirm = "submit" | "withdraw" | "open" | { kind: "delete"; doc: CompetitionDocumentDto };
 
 /** "Duyệt giải": the papers of a competition, sending them to an admin, and what the admin answered. */
@@ -42,6 +60,7 @@ const ReviewTab: React.FC<Props> = ({ competition, onChanged, initialNotice }) =
   const [file, setFile] = useState<File | null>(null);
   const [fileError, setFileError] = useState("");
   const [docType, setDocType] = useState("");
+  const [customDocName, setCustomDocName] = useState("");
   const [docNote, setDocNote] = useState("");
   const [progress, setProgress] = useState<number | null>(null);
   const [dragging, setDragging] = useState(false);
@@ -53,6 +72,7 @@ const ReviewTab: React.FC<Props> = ({ competition, onChanged, initialNotice }) =
   const [busy, setBusy] = useState(false);
   const [dialogError, setDialogError] = useState("");
   const [deletingId, setDeletingId] = useState<number | null>(null);
+  const [guideOpen, setGuideOpen] = useState(true);
 
   const load = useCallback(
     async (silent = false) => {
@@ -110,8 +130,16 @@ const ReviewTab: React.FC<Props> = ({ competition, onChanged, initialNotice }) =
     setProgress(0);
     setFileError("");
     try {
-      await competitionApi.uploadDocument(id, file, docType, docNote, setProgress);
+      const trimmedCustomName = docType.toUpperCase() === "OTHER" ? customDocName.trim() : "";
+      const trimmedNote = docNote.trim();
+      const combinedNote = trimmedCustomName
+        ? trimmedNote
+          ? `[${trimmedCustomName}] ${trimmedNote}`
+          : `[${trimmedCustomName}]`
+        : trimmedNote;
+      await competitionApi.uploadDocument(id, file, docType, combinedNote, setProgress);
       clearFile();
+      setCustomDocName("");
       setDocNote("");
       setToast("Đã tải giấy tờ lên");
       await load(true);
@@ -270,6 +298,64 @@ const ReviewTab: React.FC<Props> = ({ competition, onChanged, initialNotice }) =
           </span>
         </div>
 
+        <div className="overflow-hidden rounded-ap-md border border-separator bg-canvas-secondary/60">
+          <button
+            type="button"
+            onClick={() => setGuideOpen((v) => !v)}
+            aria-expanded={guideOpen}
+            className="flex w-full cursor-pointer items-center justify-between gap-(--s-2) px-(--s-4) py-(--s-3) text-left text-(length:--text-callout) font-medium text-label transition-colors hover:bg-canvas-secondary"
+          >
+            <span className="flex items-center gap-(--s-2)">
+              <FileText size={16} className="shrink-0 text-accent" aria-hidden="true" />
+              <span>Hồ sơ đăng ký tổ chức giải đấu (tài liệu cần nộp)</span>
+            </span>
+            {guideOpen ? (
+              <ChevronUp size={16} className="shrink-0 text-label-secondary" aria-hidden="true" />
+            ) : (
+              <ChevronDown size={16} className="shrink-0 text-label-secondary" aria-hidden="true" />
+            )}
+          </button>
+
+          {guideOpen && (
+            <div className="space-y-(--s-3) border-t border-separator px-(--s-4) py-(--s-3)">
+              <p className="text-(length:--text-caption) text-label-secondary">
+                Mỗi lần tạo giải đấu chính thức, Ban tổ chức nên cung cấp đầy đủ các tài liệu sau để Admin xem xét và phê duyệt nhanh chóng:
+              </p>
+              <div className="overflow-x-auto">
+                <table className="w-full border-collapse text-left text-(length:--text-caption)">
+                  <thead>
+                    <tr className="border-b border-separator text-label-secondary">
+                      <th className="py-2 pr-3 font-semibold">Tên tài liệu</th>
+                      <th className="py-2 pr-3 font-semibold">Tên tiếng Anh</th>
+                      <th className="py-2 font-semibold">Yêu cầu đề xuất</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-separator/70">
+                    {REQUIRED_DOCUMENT_GUIDES.map((item) => (
+                      <tr key={item.nameEn}>
+                        <td className="py-2 pr-3 font-medium text-label">{item.nameVi}</td>
+                        <td className="py-2 pr-3 text-label-secondary">{item.nameEn}</td>
+                        <td className="py-2">
+                          {item.required ? (
+                            <span className="inline-flex items-center rounded-full bg-ap-danger/10 px-2 py-0.5 text-[11px] font-semibold text-ap-danger">
+                              {item.requirement}
+                            </span>
+                          ) : (
+                            <span className="text-label-secondary">{item.requirement}</span>
+                          )}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              <p className="text-[11px] text-label-tertiary">
+                Lưu ý: Tối đa {review.maxDocuments} tệp (PDF, DOC, DOCX, PNG, JPG · tối đa {formatBytes(review.maxDocumentBytes)}/tệp). Bạn có thể ghi chú tên từng tài liệu khi tải lên để Admin dễ đối chiếu.
+              </p>
+            </div>
+          )}
+        </div>
+
         {missing.length > 0 && status !== "Approved" && (
           <p data-testid="review-missing" role="note" className="rounded-ap-md bg-ap-warning/15 p-(--s-3) text-(length:--text-callout) text-label">
             Còn thiếu giấy tờ bắt buộc: <strong className="font-semibold">{missing.join(", ")}</strong>
@@ -340,7 +426,16 @@ const ReviewTab: React.FC<Props> = ({ competition, onChanged, initialNotice }) =
                     <div className="grid gap-(--s-3) sm:grid-cols-2">
                       <label className="space-y-1 text-(length:--text-caption) font-medium text-label-secondary">
                         Loại giấy tờ
-                        <select value={docType} onChange={(e) => setDocType(e.target.value)} disabled={uploading} className={fieldClass}>
+                        <select
+                          value={docType}
+                          onChange={(e) => {
+                            const next = e.target.value;
+                            setDocType(next);
+                            if (next.toUpperCase() !== "OTHER") setCustomDocName("");
+                          }}
+                          disabled={uploading}
+                          className={`${fieldClass} border-separator bg-elevated`}
+                        >
                           {review.documentTypes.map((t) => (
                             <option key={t.code} value={t.code}>
                               {t.label}
@@ -349,9 +444,33 @@ const ReviewTab: React.FC<Props> = ({ competition, onChanged, initialNotice }) =
                           ))}
                         </select>
                       </label>
-                      <label className="space-y-1 text-(length:--text-caption) font-medium text-label-secondary">
+                      {docType.toUpperCase() === "OTHER" && (
+                        <label className="space-y-1 text-(length:--text-caption) font-medium text-label-secondary">
+                          Tên giấy tờ (không bắt buộc)
+                          <input
+                            value={customDocName}
+                            onChange={(e) => setCustomDocName(e.target.value)}
+                            maxLength={150}
+                            disabled={uploading}
+                            placeholder="VD: Chính sách hoàn phí, Poster giải đấu..."
+                            className={`${fieldClass} border-separator bg-elevated`}
+                          />
+                        </label>
+                      )}
+                      <label
+                        className={`space-y-1 text-(length:--text-caption) font-medium text-label-secondary ${
+                          docType.toUpperCase() === "OTHER" ? "sm:col-span-2" : ""
+                        }`}
+                      >
                         Ghi chú (không bắt buộc)
-                        <input value={docNote} onChange={(e) => setDocNote(e.target.value)} maxLength={500} disabled={uploading} className={fieldClass} />
+                        <input
+                          value={docNote}
+                          onChange={(e) => setDocNote(e.target.value)}
+                          maxLength={500}
+                          disabled={uploading}
+                          placeholder="Nhập ghi chú thêm cho admin (nếu có)..."
+                          className={`${fieldClass} border-separator bg-elevated`}
+                        />
                       </label>
                     </div>
                     {uploading && (

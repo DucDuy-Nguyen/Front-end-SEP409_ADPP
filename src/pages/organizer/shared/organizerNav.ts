@@ -7,7 +7,7 @@ import { useLocation } from "react-router-dom";
  * - Pages opened from somewhere (grading a match, watching a room) get `state.from` and return exactly there.
  */
 
-export type CompetitionTab = "overview" | "review" | "topics" | "registrations" | "teams" | "judges" | "bracket" | "schedule" | "sessions";
+export type CompetitionTab = "overview" | "review" | "topics" | "registrations" | "teams" | "judges" | "bracket" | "schedule" | "sessions" | "certificate";
 
 /** In the order a competition is run. */
 export const COMPETITION_TABS: { id: CompetitionTab; label: string }[] = [
@@ -23,6 +23,8 @@ export const COMPETITION_TABS: { id: CompetitionTab; label: string }[] = [
   { id: "bracket", label: "Sơ đồ thi đấu" },
   { id: "schedule", label: "Lịch thi đấu" },
   { id: "sessions", label: "Phiên thi đấu" },
+  // Owner only: design & export champion certificate
+  { id: "certificate", label: "Giấy chứng nhận" },
 ];
 
 export const isCompetitionTab = (t: string | undefined): t is CompetitionTab => COMPETITION_TABS.some((x) => x.id === t);

@@ -162,7 +162,19 @@ const OverviewTab: React.FC<Props> = ({ competition, isOwner, onChanged }) => {
     ["Xử thua nếu vắng sau", `${competition.forfeitAfterMinutes ?? 10} phút`],
     ["Công khai", competition.isPublic ? "Có" : "Không"],
   ];
-  if (competition.championName) rows.push(["Vô địch", competition.championName]);
+  if (competition.championName) {
+    rows.push([
+      "Vô địch",
+      <span key="champion" className="inline-flex flex-wrap items-center justify-end gap-2">
+        <span>{competition.championName}</span>
+        {isOwner && (
+          <Link to={competitionPath(id, "certificate")} className="text-(length:--text-caption) font-medium text-accent hover:underline">
+            Tạo giấy chứng nhận
+          </Link>
+        )}
+      </span>,
+    ]);
+  }
 
   return (
     <div className="space-y-(--s-5)">

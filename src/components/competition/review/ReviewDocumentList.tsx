@@ -101,6 +101,9 @@ const ReviewDocumentList: React.FC<Props> = ({ competitionId, documents, onDelet
         {documents.map((d) => {
           const Icon = KIND_ICON[documentKind(d.fileName, d.contentType)];
           const busy = busyId === d.documentId;
+          const customNameMatch = d.documentType === "OTHER" && d.note ? d.note.match(/^\[([^\]]+)\]\s*(.*)$/) : null;
+          const displayTypeLabel = customNameMatch ? `${d.documentTypeLabel}: ${customNameMatch[1]}` : d.documentTypeLabel;
+          const displayNote = customNameMatch ? customNameMatch[2].trim() : d.note;
           return (
             <li key={d.documentId} data-testid="review-document" className="py-(--s-3)">
               <div className="flex items-start gap-(--s-3)">
@@ -110,9 +113,9 @@ const ReviewDocumentList: React.FC<Props> = ({ competitionId, documents, onDelet
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-(length:--text-callout) font-medium text-label">{d.fileName}</p>
                   <p className="text-(length:--text-caption) text-label-secondary">
-                    {d.documentTypeLabel} · {formatBytes(d.sizeBytes)} · {formatLocalDateTime(d.uploadedAt)}
+                    {displayTypeLabel} · {formatBytes(d.sizeBytes)} · {formatLocalDateTime(d.uploadedAt)}
                   </p>
-                  {d.note && <p className="mt-0.5 text-(length:--text-caption) text-label-secondary">Ghi chú: {d.note}</p>}
+                  {displayNote && <p className="mt-0.5 text-(length:--text-caption) text-label-secondary">Ghi chú: {displayNote}</p>}
                 </div>
                 <div className="flex shrink-0 items-center">
                   {allowPreview && canPreview(d.fileName, d.contentType) && (

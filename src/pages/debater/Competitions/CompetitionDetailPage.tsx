@@ -34,6 +34,7 @@ import { useCompetitionDetail, CompetitionDetailTab } from "../../../components/
 import CompetitionBracketView from "../../../components/competition/bracket/CompetitionBracketView";
 import MatchScheduleList from "../../../components/competition/bracket/MatchScheduleList";
 import CompetitionChampionBanner from "../../../components/competition/bracket/CompetitionChampionBanner";
+import ChampionCertificateViewer from "../../../components/competition/bracket/ChampionCertificateViewer";
 import { formatDate, formatDateTime } from "../../../utils/formatDate";
 import { statusLabel } from "../../organizer/shared/organizerUi";
 import { formatLocalDateTime } from "../../../utils/competitionTime";
@@ -411,13 +412,23 @@ const CompetitionDetailPage: React.FC = () => {
       )}
 
       {competition.status === "Completed" && (
-        <CompetitionChampionBanner
-          championName={competition.championName}
-          championUserId={competition.championUserId}
-          championTeamId={competition.championTeamId}
-          competitionTitle={competition.title}
-          competitionType={competition.competitionType}
-        />
+        <>
+          <CompetitionChampionBanner
+            championName={competition.championName}
+            championUserId={competition.championUserId}
+            championTeamId={competition.championTeamId}
+            competitionTitle={competition.title}
+            competitionType={competition.competitionType}
+          />
+          <ChampionCertificateViewer
+            competitionId={competition.competitionId}
+            championName={competition.championName}
+            isChampion={
+              (competition.championUserId != null && user?.userId === competition.championUserId) ||
+              (competition.championTeamId != null && d.myTeam?.teamId === competition.championTeamId)
+            }
+          />
+        </>
       )}
 
       {/* Tabs */}

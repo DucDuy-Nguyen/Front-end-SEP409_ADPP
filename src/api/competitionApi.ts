@@ -68,6 +68,36 @@ const competitionApi = {
   downloadDocument: (id: number | string, documentId: number | string): Promise<Blob> =>
     axiosClient.get(documentContentPath(id, documentId), { responseType: "blob" }) as unknown as Promise<Blob>,
 
+  // ── Champion Certificates (organizer upload after completion) ─
+  getChampionCertificates: (id: number | string): Promise<ApiResponse<CompetitionDocumentDto[]>> =>
+    axiosClient.get(`/competitions/${id}/champion-certificates`),
+
+  uploadChampionCertificate: (
+    id: number | string,
+    file: File,
+    note?: string,
+    onProgress?: (percent: number) => void
+  ): Promise<ApiResponse<CompetitionDocumentDto>> => {
+    const form = new FormData();
+    form.append("file", file, file.name);
+    if (note?.trim()) form.append("note", note.trim());
+    return axiosClient.post(`/competitions/${id}/champion-certificates`, form, {
+      headers: { "Content-Type": "multipart/form-data" },
+      timeout: 5 * 60_000,
+      onUploadProgress: (e) => {
+        if (onProgress && e.total) onProgress(Math.min(100, Math.round((e.loaded / e.total) * 100)));
+      },
+    });
+  },
+
+  deleteChampionCertificate: (id: number | string, documentId: number | string): Promise<ApiResponse<object>> =>
+    axiosClient.delete(`/competitions/${id}/champion-certificates/${documentId}`),
+
+  downloadChampionCertificate: (id: number | string, documentId: number | string): Promise<Blob> =>
+    axiosClient.get(`/competitions/${id}/champion-certificates/${documentId}/content`, {
+      responseType: "blob",
+    }) as unknown as Promise<Blob>,
+
   // ── The competition's own set of topics ──
   getTopics: (id: number | string): Promise<ApiResponse<CompetitionTopicSet>> => axiosClient.get(`/competitions/${id}/topics`),
 
