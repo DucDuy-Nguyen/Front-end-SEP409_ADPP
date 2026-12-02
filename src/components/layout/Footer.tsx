@@ -110,6 +110,12 @@ const Footer: React.FC = () => {
         <div className="pt-6 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-slate-400">
           <span>© 2026 ADPP – AI Debate Practice Platform.</span>
           <div className="flex items-center gap-5">
+            <Link to="/terms/participant" className="text-slate-300 hover:text-white transition-colors">
+              Quy định thí sinh
+            </Link>
+            <Link to="/terms/organizer" className="text-slate-300 hover:text-white transition-colors">
+              Quy định ban tổ chức
+            </Link>
             <Link to="/login" className="text-slate-300 hover:text-white transition-colors">
               Đăng nhập
             </Link>

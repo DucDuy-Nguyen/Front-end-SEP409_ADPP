@@ -1,12 +1,16 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import { AlertCircle, ChevronLeft, RefreshCw } from "lucide-react";
 import competitionApi from "../../../api/competitionApi";
 import organizerApi from "../../../api/organizerApi";
 import { useAuth } from "../../../hooks/useAuth";
+import { useNotificationCreated } from "../../../hooks/useNotificationCreated";
+import ModerationBanner from "../../../components/competition/moderation/ModerationBanner";
 import { CompetitionDetail, CompetitionJudge, OrganizerRole } from "../../../types";
 import { badge, errorMessage, roleLabel, statusLabel, surface, typeLabel } from "../shared/organizerUi";
 import OverviewTab from "./tabs/OverviewTab";
+import ReviewTab from "./tabs/ReviewTab";
+import TopicsTab from "./tabs/TopicsTab";
 import TeamsTab from "./tabs/TeamsTab";
 import RegistrationsTab from "./tabs/RegistrationsTab";
 import JudgesTab from "./tabs/JudgesTab";
@@ -24,6 +28,9 @@ type TabId = CompetitionTab;
 const OrganizerCompetitionDetail: React.FC = () => {
   const { id = "", tab: tabParam } = useParams<{ id: string; tab?: string }>();
   const navigate = useNavigate();
+  const location = useLocation();
+  // "Đã tạo giải. Tải giấy tờ và gửi duyệt để mở đăng ký." comes with the redirect after creating
+  const [arrivalNotice] = useState(() => (location.state as { notice?: string } | null)?.notice ?? "");
   const { user } = useAuth();
   const [competition, setCompetition] = useState<CompetitionDetail | null>(null);
   const [myRole, setMyRole] = useState<OrganizerRole | null>(null);
@@ -65,6 +72,12 @@ const OrganizerCompetitionDetail: React.FC = () => {
     }
   }, [id]);
 
+  // An admin hid, blocked or released this competition: show it now
+  useNotificationCreated((n) => {
+    if (!["COMPETITION_BLOCKED", "COMPETITION_UNBLOCKED", "COMPETITION_HIDDEN", "COMPETITION_UNHIDDEN"].includes(n.type)) return;
+    if (Number((n.data as { competitionId?: unknown } | null)?.competitionId) === Number(id)) void loadCompetition();
+  });
+
   useEffect(() => {
     let cancelled = false;
     setLoading(true);
@@ -99,7 +112,11 @@ const OrganizerCompetitionDetail: React.FC = () => {
   const tabs = useMemo(
     () =>
       COMPETITION_TABS.filter((t) =>
-        t.id === "registrations"
+        t.id === "review"
+          ? isOwner
+          : t.id === "topics"
+          ? role != null
+          : t.id === "registrations"
           ? isOwner && !isTeamCompetition
           : t.id === "teams"
             ? isTeamCompetition && role != null
@@ -168,6 +185,8 @@ const OrganizerCompetitionDetail: React.FC = () => {
         <h1 className="text-(length:--text-title) font-bold leading-(--leading-tight) tracking-(--tracking-display)">{competition.title}</h1>
       </section>
 
+      <ModerationBanner isBlocked={competition.isBlocked} isHidden={competition.isHidden} blockReason={competition.blockReason} audience="organizer" />
+
       <div role="tablist" aria-label="Quản lý giải" className="flex gap-1 overflow-x-auto rounded-ap-pill bg-canvas-secondary p-1">
         {tabs.map((t, i) => (
           <button
@@ -200,6 +219,8 @@ const OrganizerCompetitionDetail: React.FC = () => {
 
       <div id={`org-panel-${activeTab}`} role="tabpanel" aria-labelledby={`org-tab-${activeTab}`}>
         {activeTab === "overview" && <OverviewTab competition={competition} isOwner={isOwner} onChanged={loadCompetition} />}
+        {activeTab === "topics" && <TopicsTab competition={competition} isOwner={isOwner} />}
+        {activeTab === "review" && <ReviewTab competition={competition} onChanged={loadCompetition} initialNotice={arrivalNotice} />}
         {activeTab === "registrations" && <RegistrationsTab competition={competition} onPendingChanged={refreshPendingCount} />}
         {activeTab === "teams" && <TeamsTab competitionId={competition.competitionId} isOwner={isOwner} onChanged={refreshPendingCount} />}
         {activeTab === "judges" && <JudgesTab competitionId={competition.competitionId} judges={judges} onChanged={loadJudges} />}

@@ -1,14 +1,15 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Loader2, X } from "lucide-react";
 import competitionApi from "../../../api/competitionApi";
-import topicApi from "../../../api/topicApi";
-import type { Topic } from "../../../types";
+import CompetitionTopicPicker from "../../../components/competition/match/CompetitionTopicPicker";
 import DialogError from "./DialogError";
-import { errorMessage, fieldClass, primaryBtn, secondaryBtn } from "./organizerUi";
-
-const topicIdOf = (t: Topic) => Number(t.topicId ?? t.id);
+import { errorMessage, primaryBtn, secondaryBtn } from "./organizerUi";
 
 interface Props {
+  /** Whose topics to pick from */
+  competitionId: number | string;
+  /** The round of the match: its topics come first */
+  roundNumber?: number | null;
   matchId: number;
   title: string;
   onDone: (message: string) => void;
@@ -16,8 +17,7 @@ interface Props {
 }
 
 /** Pick a topic, then POST /api/competitions/matches/{matchId}/prepare-debate. Errors stay in the sheet. */
-const PrepareSessionSheet: React.FC<Props> = ({ matchId, title, onDone, onClose }) => {
-  const [topics, setTopics] = useState<Topic[] | null>(null);
+const PrepareSessionSheet: React.FC<Props> = ({ competitionId, roundNumber, matchId, title, onDone, onClose }) => {
   const [choice, setChoice] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -28,23 +28,9 @@ const PrepareSessionSheet: React.FC<Props> = ({ matchId, title, onDone, onClose 
   };
 
   useEffect(() => {
-    let cancelled = false;
-    topicApi
-      .getAll({ pageSize: 100, isActive: true })
-      .then((res) => !cancelled && setTopics(res?.success && res.data?.items ? res.data.items : []))
-      .catch(() => {
-        if (cancelled) return;
-        setTopics([]);
-        setError("Không tải được danh sách chủ đề. Đóng hộp thoại và mở lại để thử lại.");
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, []);
-
-  useEffect(() => {
     const opener = document.activeElement as HTMLElement | null;
-    panelRef.current?.querySelector<HTMLElement>("select")?.focus();
+    // The select is disabled while it loads: focus the first thing that can take it
+    panelRef.current?.querySelector<HTMLElement>("select:not(:disabled), button:not(:disabled)")?.focus();
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && close.current();
     document.addEventListener("keydown", onKey);
     return () => {
@@ -89,17 +75,15 @@ const PrepareSessionSheet: React.FC<Props> = ({ matchId, title, onDone, onClose 
             <X size={16} aria-hidden="true" />
           </button>
         </div>
-        <label htmlFor="prepare-session-topic" className="block text-(length:--text-callout) text-label-secondary">
-          Chủ đề cho trận
-        </label>
-        <select id="prepare-session-topic" value={choice} onChange={(e) => setChoice(e.target.value)} className={`${fieldClass} cursor-pointer`}>
-          <option value="">{topics === null ? "Đang tải chủ đề..." : "Chọn chủ đề"}</option>
-          {(topics ?? []).map((t) => (
-            <option key={topicIdOf(t)} value={topicIdOf(t)}>
-              {t.title}
-            </option>
-          ))}
-        </select>
+        <CompetitionTopicPicker
+          id="prepare-session-topic"
+          competitionId={competitionId}
+          roundNumber={roundNumber}
+          value={choice}
+          onChange={setChoice}
+          onError={setError}
+          disabled={busy}
+        />
         <DialogError message={error} />
         <div className="flex justify-end gap-(--s-2)">
           <button type="button" onClick={() => close.current()} disabled={busy} className={secondaryBtn}>

@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useState } from "react";
-import { AlertCircle, Loader2 } from "lucide-react";
+import { AlertCircle, Loader2, ShieldAlert } from "lucide-react";
+import { Link } from "react-router-dom";
 import competitionApi from "../../../../api/competitionApi";
 import CompetitionFormModal from "../../../../components/competition/management/CompetitionFormModal";
 import CompetitionTime from "../../../../components/competition/common/CompetitionTime";
@@ -8,6 +9,8 @@ import { CompetitionDetail } from "../../../../types";
 import { formatLocalDateTime } from "../../../../utils/competitionTime";
 import ConfirmSheet from "../../shared/ConfirmSheet";
 import { closeRegistrationConfirm, openRegistrationConfirm, startConfirm } from "../../shared/competitionActions";
+import { competitionPath } from "../../shared/organizerNav";
+import { approvalLabel } from "../../../../utils/competitionReview";
 import { dangerBtn, errorMessage, primaryBtn, secondaryBtn, statusLabel, surface, typeLabel } from "../../shared/organizerUi";
 
 interface Props {
@@ -32,6 +35,11 @@ const CANCELLABLE = ["Draft", "OpenRegistration", "RegistrationClosed"];
 const OverviewTab: React.FC<Props> = ({ competition, isOwner, onChanged }) => {
   const id = competition.competitionId;
   const status = String(competition.status);
+  // Older competitions have no approval field: they are all approved
+  const approval = competition.approvalStatus ?? "Approved";
+  const needsApproval = approval !== "Approved";
+  // Frozen by an admin: nothing but cancelling
+  const frozen = Boolean(competition.isBlocked);
   const [busy, setBusy] = useState<ActionId | null>(null);
   const [error, setError] = useState("");
   const [toast, setToast] = useState("");
@@ -56,6 +64,26 @@ const OverviewTab: React.FC<Props> = ({ competition, isOwner, onChanged }) => {
   useEffect(() => {
     void checkBracket();
   }, [checkBracket]);
+
+  // An approved competition (new flow) with no usable topic cannot start: remind the owner
+  const [noTopics, setNoTopics] = useState(false);
+  const wantsTopics = isOwner && competition.approvalStatus === "Approved" && ["Draft", "OpenRegistration", "RegistrationClosed"].includes(status);
+  useEffect(() => {
+    if (!wantsTopics) {
+      setNoTopics(false);
+      return;
+    }
+    let cancelled = false;
+    Promise.resolve()
+      .then(() => competitionApi.getTopics(id))
+      .then((res) => {
+        if (!cancelled && res?.success && res.data) setNoTopics(!res.data.topics.some((t) => t.isUsable));
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [wantsTopics, id]);
 
   const execute = async (aid: ActionId, inSheet: boolean) => {
     setBusy(aid);
@@ -146,16 +174,55 @@ const OverviewTab: React.FC<Props> = ({ competition, isOwner, onChanged }) => {
         </div>
       )}
 
+      {isOwner && needsApproval && status === "Draft" && (
+        <div
+          role="note"
+          data-testid="approval-banner"
+          className="flex flex-wrap items-center gap-(--s-3) rounded-ap-lg bg-ap-warning/15 p-(--s-4) text-(length:--text-callout)"
+        >
+          <ShieldAlert size={18} className="shrink-0 text-ap-warning" aria-hidden="true" />
+          <span className="min-w-0 flex-1">
+            Giải cần được duyệt trước khi mở đăng ký <span className="text-label-secondary">({approvalLabel(approval)})</span>
+          </span>
+          <Link to={competitionPath(id, "review")} className={secondaryBtn}>
+            Đến tab Duyệt giải
+          </Link>
+        </div>
+      )}
+
+      {noTopics && (
+        <div role="note" data-testid="topics-reminder" className="flex flex-wrap items-center gap-(--s-3) rounded-ap-lg bg-ap-warning/15 p-(--s-4) text-(length:--text-callout)">
+          <ShieldAlert size={18} className="shrink-0 text-ap-warning" aria-hidden="true" />
+          <span className="min-w-0 flex-1">Hãy soạn ít nhất một đề thi trước khi bắt đầu giải</span>
+          <Link to={competitionPath(id, "topics")} className={secondaryBtn}>
+            Đến tab Đề thi
+          </Link>
+        </div>
+      )}
+
       {isOwner && (actionIds.length > 0 || CANCELLABLE.includes(status)) && (
         <div className="flex flex-wrap gap-(--s-2)">
           {actionIds.map((aid) => (
-            <button key={aid} type="button" onClick={() => request(aid)} disabled={busy !== null} className={primaryBtn}>
+            <button
+              key={aid}
+              type="button"
+              onClick={() => request(aid)}
+              disabled={busy !== null || frozen || (aid === "open" && needsApproval)}
+              title={frozen ? "Giải đang bị khóa" : aid === "open" && needsApproval ? "Giải cần được duyệt trước khi mở đăng ký" : undefined}
+              className={primaryBtn}
+            >
               {busy === aid && !confirm && <Loader2 size={16} className="animate-spin" aria-hidden="true" />}
               {ACTIONS[aid].label}
             </button>
           ))}
           {status === "Draft" && (
-            <button type="button" onClick={() => setEditOpen(true)} disabled={busy !== null} className={secondaryBtn}>
+            <button
+              type="button"
+              onClick={() => setEditOpen(true)}
+              disabled={busy !== null || frozen || approval === "Pending"}
+              title={frozen ? "Giải đang bị khóa" : approval === "Pending" ? "Giải đang chờ duyệt nên không sửa được. Rút lại yêu cầu để sửa." : undefined}
+              className={secondaryBtn}
+            >
               Sửa
             </button>
           )}

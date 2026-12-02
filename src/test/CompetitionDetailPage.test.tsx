@@ -20,6 +20,13 @@ vi.mock("../api/competitionApi", () => ({
   },
 }));
 
+vi.mock("../api/termsApi", () => ({
+  default: {
+    getTerms: vi.fn().mockResolvedValue({ success: true, message: "", data: { type: "participant", version: "1.0", effectiveDate: "2026-01-01", title: "Quy định", content: "## Điều 1 Nội dung" } }),
+    acceptParticipant: vi.fn().mockResolvedValue({ success: true, message: "" }),
+  },
+}));
+
 const api = vi.mocked(competitionApi);
 const ok = <T,>(data: T) => ({ success: true, message: "", data }) as never;
 
@@ -72,7 +79,10 @@ describe("CompetitionDetailPage", () => {
     expect(await screen.findByRole("heading", { name: "Giải mùa xuân" })).toBeInTheDocument();
     expect(screen.getByText("Đang mở đăng ký")).toBeInTheDocument();
     expect(screen.getByText("Giải dành cho học viên.")).toBeInTheDocument();
-    fireEvent.click(screen.getAllByRole("button", { name: "Đăng ký tham gia" })[0]);
+    // The header leads to the Đăng ký tab, where the terms are shown and ticked first
+    fireEvent.click(screen.getByRole("button", { name: /Đọc quy định & đăng ký/ }));
+    fireEvent.click(await screen.findByRole("checkbox"));
+    fireEvent.click(screen.getByRole("button", { name: "Đăng ký tham gia" }));
     await waitFor(() => expect(api.registerIndividual).toHaveBeenCalledWith(9));
   });
 

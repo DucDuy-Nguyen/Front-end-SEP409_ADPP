@@ -317,6 +317,8 @@ describe("Organizer pages", () => {
     // Tabs in the order a competition is run
     expect(screen.getAllByRole("tab").map((t) => t.textContent?.replace(/\d+$/, ""))).toEqual([
       "Tổng quan",
+      "Duyệt giải",
+      "Đề thi",
       "Người đăng ký",
       "Giám khảo",
       "Sơ đồ thi đấu",

@@ -12,3 +12,7 @@ export * from "./knowledgeBase.types";
 export * from "./organizer.types";
 export * from "./evidenceBank.types";
 export * from "./notification.types";
+export * from "./competitionReview.types";
+export * from "./adminCompetition.types";
+export * from "./competitionTopic.types";
+export * from "./terms.types";

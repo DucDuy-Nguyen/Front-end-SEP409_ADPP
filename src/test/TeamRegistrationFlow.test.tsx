@@ -9,6 +9,10 @@ vi.mock("../hooks/useAuth", () => ({
   useAuth: () => ({ user: { userId: 7, fullName: "An", role: "Debater" }, role: "Debater", isAuthenticated: true }),
 }));
 
+vi.mock("../api/termsApi", () => ({
+  default: { getTerms: vi.fn().mockResolvedValue({ success: false, message: "" }), acceptParticipant: vi.fn() },
+}));
+
 vi.mock("../components/competition/bracket/CompetitionBracketView", () => ({ default: () => <p>bracket view</p> }));
 
 vi.mock("../api/competitionApi", () => ({

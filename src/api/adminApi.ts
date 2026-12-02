@@ -6,12 +6,72 @@ import {
   AdminUserItem,
   AdminRoleItem,
   AdminGetUsersParams,
+  AdminCompetitionDetail,
+  CompetitionTopicDto,
+  AdminCompetitionList,
+  AdminCompetitionModeration,
+  AdminCompetitionQuery,
+  AdminCompetitionReviewDetail,
+  AdminCompetitionReviewList,
+  AdminReviewStatusFilter,
   CreditPackageAdminItem,
   CreateCreditPackageRequest,
   PatchCreditPackageRequest,
 } from "../types";
 
 const adminApi = {
+  // ── Competition approval ─────────────────────────────────────
+  getCompetitionReviews: (params: {
+    status?: AdminReviewStatusFilter;
+    keyword?: string;
+    page?: number;
+    pageSize?: number;
+  }): Promise<ApiResponse<AdminCompetitionReviewList>> =>
+    axiosClient.get("/admin/competition-reviews", {
+      params: { status: params.status ?? "Pending", keyword: params.keyword || undefined, page: params.page ?? 1, pageSize: params.pageSize ?? 20 },
+    }),
+
+  // ── Competitions: look, block, hide (never edit) ─────────────
+  getCompetitions: (query: AdminCompetitionQuery = {}): Promise<ApiResponse<AdminCompetitionList>> =>
+    axiosClient.get("/admin/competitions", {
+      params: Object.fromEntries(Object.entries(query).filter(([, v]) => v !== undefined && v !== null && v !== "" && v !== "all")),
+    }),
+
+  getCompetition: (id: number | string): Promise<ApiResponse<AdminCompetitionDetail>> =>
+    axiosClient.get(`/admin/competitions/${id}`),
+
+  /** Frozen and hidden. The reason is required (up to 1000 characters) and the organizer sees it. */
+  blockCompetition: (id: number | string, reason: string): Promise<ApiResponse<AdminCompetitionModeration>> =>
+    axiosClient.post(`/admin/competitions/${id}/block`, { reason: reason.trim() }),
+
+  unblockCompetition: (id: number | string): Promise<ApiResponse<AdminCompetitionModeration>> =>
+    axiosClient.post(`/admin/competitions/${id}/unblock`),
+
+  /** Gone from the main page only. The reason is optional (up to 500 characters). */
+  hideCompetition: (id: number | string, reason?: string): Promise<ApiResponse<AdminCompetitionModeration>> =>
+    axiosClient.post(`/admin/competitions/${id}/hide`, { reason: reason?.trim() || undefined }),
+
+  /** Takes one topic of the competition out of use. The reason is required (up to 500 characters). */
+  blockTopic: (id: number | string, topicId: number | string, reason: string): Promise<ApiResponse<CompetitionTopicDto>> =>
+    axiosClient.post(`/admin/competitions/${id}/topics/${topicId}/block`, { reason: reason.trim() }),
+
+  unblockTopic: (id: number | string, topicId: number | string): Promise<ApiResponse<CompetitionTopicDto>> =>
+    axiosClient.post(`/admin/competitions/${id}/topics/${topicId}/unblock`),
+
+  unhideCompetition: (id: number | string): Promise<ApiResponse<AdminCompetitionModeration>> =>
+    axiosClient.post(`/admin/competitions/${id}/unhide`),
+
+  getCompetitionReview: (id: number | string): Promise<ApiResponse<AdminCompetitionReviewDetail>> =>
+    axiosClient.get(`/admin/competition-reviews/${id}`),
+
+  approveCompetition: (id: number | string, note?: string): Promise<ApiResponse<object>> =>
+    axiosClient.post(`/admin/competition-reviews/${id}/approve`, { note: note?.trim() || undefined }),
+
+  /** The note is the reason and is required. */
+  rejectCompetition: (id: number | string, note: string): Promise<ApiResponse<object>> =>
+    axiosClient.post(`/admin/competition-reviews/${id}/reject`, { note: note.trim() }),
+
+
   /**
    * GET /api/admin/dashboard/stats
    * Lấy tổng quan thống kê: TotalUsers, TotalDebateSessions, TotalTopics

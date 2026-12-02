@@ -10,6 +10,7 @@ import { CompetitionDetail, CreateCompetitionDto, PatchCompetitionDto, Competiti
 import { toDateInputString, parseApiDate } from "../../../utils/formatDate";
 import createCompetitionBg from "../../../assets/images/banners/create-competition-bg.webp";
 import AdppMascot from "../../common/AdppMascot";
+import { useOrganizerTerms } from "../../terms/OrganizerTermsGate";
 
 interface Props {
   isOpen: boolean;
@@ -37,6 +38,7 @@ const CompetitionFormModal: React.FC<Props> = ({
   onSuccess,
 }) => {
   const isEditing = Boolean(competitionToEdit);
+  const { openGate: openOrganizerTerms } = useOrganizerTerms();
 
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
@@ -257,7 +259,11 @@ const CompetitionFormModal: React.FC<Props> = ({
       const errCode = e.code || e.data?.code;
       const isInsufficient = errCode === "INSUFFICIENT_ORGANIZER_ENTITLEMENT";
 
-      if (isInsufficient) {
+      if (errCode === "ORGANIZER_TERMS_REQUIRED") {
+        // The organizer terms are not accepted (or changed): the reading screen opens, this form keeps what was typed
+        openOrganizerTerms();
+        setServerError("Bạn cần đọc và đồng ý Quy định dành cho ban tổ chức trước khi tạo giải.");
+      } else if (isInsufficient) {
         setNeedsTopUp(true);
         setServerError(
           `Bạn chưa có đủ quyền Organizer quy mô ${requiredScale} để tạo giải đấu này. Vui lòng mua gói Organizer phù hợp.`

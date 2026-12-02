@@ -8,6 +8,9 @@ import DebateManagement from "../pages/admin/DebateManagement/DebateManagement";
 import ReportManagement from "../pages/admin/ReportManagement/ReportManagement";
 import AdminEventManagement from "../pages/admin/EventManagement/EventManagement";
 import AdminCompetitionManagement from "../pages/admin/CompetitionManagement/CompetitionManagement";
+import AdminCompetitionDetail from "../pages/admin/CompetitionManagement/AdminCompetitionDetail";
+import AdminCompetitionReviews from "../pages/admin/CompetitionReviews/AdminCompetitionReviews";
+import AdminCompetitionReviewDetail from "../pages/admin/CompetitionReviews/AdminCompetitionReviewDetail";
 import PaymentManagement from "../pages/admin/PaymentManagement/PaymentManagement";
 import SystemManagement from "../pages/admin/SystemManagement/SystemManagement";
 import KnowledgeBaseManagement from "../pages/shared/KnowledgeBase/KnowledgeBaseManagement";
@@ -29,6 +32,9 @@ const AdminRoutes: React.FC = () => {
       <Route path="reports" element={<ReportManagement />} />
       <Route path="events" element={<AdminEventManagement />} />
       <Route path="competitions" element={<AdminCompetitionManagement />} />
+      <Route path="competitions/:id" element={<AdminCompetitionDetail />} />
+      <Route path="competition-reviews" element={<AdminCompetitionReviews />} />
+      <Route path="competition-reviews/:id" element={<AdminCompetitionReviewDetail />} />
       <Route path="system" element={<SystemManagement />} />
       <Route path="*" element={<Navigate to="dashboard" replace />} />
     </Routes>

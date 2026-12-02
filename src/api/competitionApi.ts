@@ -4,6 +4,11 @@ import {
   Bracket,
   AssignMatchJudgeRequest,
   CompetitionDetail,
+  CompetitionDocumentDto,
+  CompetitionReviewResponse,
+  CompetitionTopicDto,
+  CompetitionTopicInput,
+  CompetitionTopicSet,
   CompetitionJudge,
   CompetitionListItem,
   CompetitionQueryFilter,
@@ -26,7 +31,62 @@ import {
   TournamentMatch,
 } from "../types";
 
+/** Where the bytes of a document come from (the JWT is needed: ask axios for a blob). */
+export const documentContentPath = (competitionId: number | string, documentId: number | string) =>
+  `/competitions/${competitionId}/documents/${documentId}/content`;
+
 const competitionApi = {
+  // ── Approval (organizer) ─────────────────────────────────────
+  getReview: (id: number | string): Promise<ApiResponse<CompetitionReviewResponse>> =>
+    axiosClient.get(`/competitions/${id}/review`),
+
+  /** multipart: file, documentType, note?. The Content-Type is the File.type the browser gave. */
+  uploadDocument: (
+    id: number | string,
+    file: File,
+    documentType: string,
+    note?: string,
+    onProgress?: (percent: number) => void
+  ): Promise<ApiResponse<CompetitionDocumentDto>> => {
+    const form = new FormData();
+    form.append("file", file, file.name);
+    form.append("documentType", documentType);
+    if (note?.trim()) form.append("note", note.trim());
+    return axiosClient.post(`/competitions/${id}/documents`, form, {
+      headers: { "Content-Type": "multipart/form-data" },
+      timeout: 5 * 60_000,
+      onUploadProgress: (e) => {
+        if (onProgress && e.total) onProgress(Math.min(100, Math.round((e.loaded / e.total) * 100)));
+      },
+    });
+  },
+
+  deleteDocument: (id: number | string, documentId: number | string): Promise<ApiResponse<object>> =>
+    axiosClient.delete(`/competitions/${id}/documents/${documentId}`),
+
+  /** The file as a Blob (organizer, judge or admin). */
+  downloadDocument: (id: number | string, documentId: number | string): Promise<Blob> =>
+    axiosClient.get(documentContentPath(id, documentId), { responseType: "blob" }) as unknown as Promise<Blob>,
+
+  // ── The competition's own set of topics ──
+  getTopics: (id: number | string): Promise<ApiResponse<CompetitionTopicSet>> => axiosClient.get(`/competitions/${id}/topics`),
+
+  createTopic: (id: number | string, data: CompetitionTopicInput): Promise<ApiResponse<CompetitionTopicDto>> =>
+    axiosClient.post(`/competitions/${id}/topics`, data),
+
+  updateTopic: (id: number | string, topicId: number | string, data: CompetitionTopicInput): Promise<ApiResponse<CompetitionTopicDto>> =>
+    axiosClient.put(`/competitions/${id}/topics/${topicId}`, data),
+
+  deleteTopic: (id: number | string, topicId: number | string): Promise<ApiResponse<object>> =>
+    axiosClient.delete(`/competitions/${id}/topics/${topicId}`),
+
+  submitReview: (id: number | string, note?: string): Promise<ApiResponse<CompetitionReviewResponse>> =>
+    axiosClient.post(`/competitions/${id}/submit-review`, { note: note?.trim() || undefined }),
+
+  withdrawReview: (id: number | string): Promise<ApiResponse<CompetitionReviewResponse>> =>
+    axiosClient.post(`/competitions/${id}/withdraw-review`),
+
+
   // ── Competition Management ───────────────────────────────────
   getCompetitions: (
     params?: CompetitionQueryFilter

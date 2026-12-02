@@ -17,6 +17,7 @@ import userApi from "../../../api/userApi";
 import { CopyUserCodeButton, UserCodeTag } from "../../../components/common/UserCode";
 import authApi from "../../../api/authApi";
 import PasswordInput from "../../../components/auth/PasswordInput";
+import TermsAcceptanceCard from "../../../components/terms/TermsAcceptanceCard";
 import PasswordStrength from "../../../components/auth/PasswordStrength";
 import PasswordRequirements from "../../../components/auth/PasswordRequirements";
 import ConfirmPasswordInput from "../../../components/auth/ConfirmPasswordInput";
@@ -754,6 +755,7 @@ const Settings: React.FC = () => {
           )}
         </div>
       </div>
+      <TermsAcceptanceCard />
     </div>
   );
 };

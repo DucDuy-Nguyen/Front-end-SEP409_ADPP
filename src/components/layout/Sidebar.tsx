@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import { Link, NavLink, useLocation } from "react-router-dom";
 import { useAuth } from "../../hooks/useAuth";
 import {
@@ -9,6 +9,8 @@ import AppLogo from "../common/AppLogo";
 import { UserCodeTag } from "../common/UserCode";
 import { ROLES } from "../../utils/constants";
 import organizerApi from "../../api/organizerApi";
+import adminApi from "../../api/adminApi";
+import { useNotificationCreated } from "../../hooks/useNotificationCreated";
 import { MATCHES_PATH, matchesTabPath, parseMatchTab } from "../../constants/matchesRoutes";
 import {
   LayoutDashboard,
@@ -19,6 +21,7 @@ import {
   Settings,
   Calendar,
   Trophy,
+  ClipboardCheck,
   Users,
   CreditCard,
   Sliders,
@@ -45,6 +48,8 @@ interface NavItem {
   icon: LucideIcon;
   /** A group: the header opens/closes these links. */
   children?: { label: string; path: string }[];
+  /** A count next to the label (red when something is overdue) */
+  badge?: { count: number; urgent: boolean };
 }
 
 const OPEN_GROUPS_KEY = "adpp_sidebar_open_groups";
@@ -110,6 +115,25 @@ const Sidebar: React.FC<SidebarProps> = ({
       cancelled = true;
     };
   }, [user, isDebater]);
+  // Admin: how many competitions wait for approval (and whether one is overdue), kept fresh by notifications
+  const isAdmin = role === ROLES.ADMIN;
+  const [reviewQueue, setReviewQueue] = useState({ pending: 0, overdue: 0 });
+  const refreshReviewQueue = useCallback(() => {
+    if (!user || !isAdmin) return;
+    adminApi
+      .getCompetitionReviews({ status: "Pending", page: 1, pageSize: 1 })
+      .then((res) => {
+        if (res?.success && res.data) setReviewQueue({ pending: res.data.pendingCount ?? 0, overdue: res.data.overdueCount ?? 0 });
+      })
+      .catch(() => {});
+  }, [user, isAdmin]);
+  useEffect(() => {
+    refreshReviewQueue();
+  }, [refreshReviewQueue, location.pathname]);
+  useNotificationCreated((n) => {
+    if (n.type === "COMPETITION_REVIEW_SUBMITTED") refreshReviewQueue();
+  });
+
   const organizerItems: NavItem[] = [
     // Two places: each competition (its tabs run the matches) and grading (waiting + history)
     { label: "Quản lý giải đấu", path: "/organizer/competitions", icon: Trophy },
@@ -157,6 +181,12 @@ const Sidebar: React.FC<SidebarProps> = ({
           items: [
             { label: "Quản lý sự kiện", path: "/admin/events", icon: Calendar },
             { label: "Quản lý cuộc thi", path: "/admin/competitions", icon: Trophy },
+            {
+              label: "Duyệt giải đấu",
+              path: "/admin/competition-reviews",
+              icon: ClipboardCheck,
+              badge: reviewQueue.pending > 0 ? { count: reviewQueue.pending, urgent: reviewQueue.overdue > 0 } : undefined,
+            },
             { label: "Quản lý giao dịch", path: "/admin/payments", icon: CreditCard },
             { label: "Cấu hình hệ thống", path: "/admin/system", icon: Sliders },
           ],
@@ -347,6 +377,18 @@ const Sidebar: React.FC<SidebarProps> = ({
               )}
               <Icon size={19} className="shrink-0" aria-hidden="true" />
               {!isCollapsed && <span className="ml-(--s-3) truncate text-(length:--text-callout)">{item.label}</span>}
+              {item.badge && (
+                <span
+                  data-testid="nav-badge"
+                  data-urgent={item.badge.urgent ? "true" : "false"}
+                  aria-label={`${item.badge.count} đang chờ${item.badge.urgent ? ", có giải quá hạn" : ""}`}
+                  className={`flex h-5 min-w-5 items-center justify-center rounded-full px-1.5 text-(length:--text-caption) font-semibold tabular-nums text-white ${
+                    isCollapsed ? "absolute right-1.5 top-1.5" : "ml-auto"
+                  } ${item.badge.urgent ? "bg-ap-danger" : "bg-accent"}`}
+                >
+                  {item.badge.count > 99 ? "99+" : item.badge.count}
+                </span>
+              )}
 
               {isCollapsed && (
                 <span className="pointer-events-none absolute left-full z-50 ml-3 whitespace-nowrap rounded-ap-sm bg-slate-900 px-3 py-1.5 text-(length:--text-caption) font-medium text-white opacity-0 shadow-ap-md transition-opacity duration-(--t-fast) group-hover:opacity-100">

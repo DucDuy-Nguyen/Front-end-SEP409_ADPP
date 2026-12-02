@@ -23,6 +23,7 @@ import {
 import { useAuth } from "../../../hooks/useAuth";
 import { useCompetitionStarted, useMyMatchEvents } from "../../../hooks/useCompetitionStarted";
 import MyMatchCard from "../../../components/competition/common/MyMatchCard";
+import ModerationBanner from "../../../components/competition/moderation/ModerationBanner";
 import TeamInviteSearch from "../../../components/competition/team/TeamInviteSearch";
 import AppToast from "../../../components/common/AppToast";
 import { UserCodeTag } from "../../../components/common/UserCode";
@@ -37,6 +38,8 @@ import { formatDate, formatDateTime } from "../../../utils/formatDate";
 import { statusLabel } from "../../organizer/shared/organizerUi";
 import { formatLocalDateTime } from "../../../utils/competitionTime";
 import CompetitionTime from "../../../components/competition/common/CompetitionTime";
+import ParticipantTermsReader from "../../../components/terms/ParticipantTermsReader";
+import { useParticipantTerms } from "../../../hooks/useParticipantTerms";
 
 // ── Shared looks ─────────────────────────────────────────────
 const surface = "rounded-ap-xl bg-elevated shadow-ap-sm";
@@ -118,7 +121,15 @@ const CompetitionDetailPage: React.FC = () => {
     return t && TAB_IDS.includes(t) ? t : "overview";
   });
 
-  const d = useCompetitionDetail({ competitionId, isOpen: true, currentUser: user, initialTab });
+  // The participant terms: ticked before registering, creating a team or joining one
+  const terms = useParticipantTerms(competitionId);
+  const d = useCompetitionDetail({
+    competitionId,
+    isOpen: true,
+    currentUser: user,
+    initialTab,
+    termsGuard: { ensure: terms.ensureAccepted, onRequired: terms.onRequired, isRequired: terms.isRequiredError },
+  });
   // "Đã gửi lời mời tới …": a toast, so it shows above the invite sheet
   const [inviteToast, setInviteToast] = useState<string | null>(null);
   const { competition, activeTab } = d;
@@ -261,7 +272,9 @@ const CompetitionDetailPage: React.FC = () => {
   }
 
   const isTeam = competition.competitionType === "TEAM";
-  const isRegistrationOpen = competition.status === "OpenRegistration";
+  // A blocked competition is frozen: no registering, no new teams, no check-in
+  const isBlocked = Boolean(competition.isBlocked);
+  const isRegistrationOpen = competition.status === "OpenRegistration" && !isBlocked;
   const manageLink = `/organizer/competitions/${competition.competitionId}`;
   // Only approved teams are public; a team being formed or waiting for approval is not shown to others
   const activeTeams = d.teams.filter((t) => t.status === "Active");
@@ -312,16 +325,19 @@ const CompetitionDetailPage: React.FC = () => {
     }
     if (!isRegistrationOpen || d.isOrganizerOrJudge) return null;
     if (!isTeam && !d.myRegistration) {
+      // The terms and the one register button are in the "Đăng ký" tab
+      if (currentTab === "registration") return null;
       return (
-        <button type="button" onClick={() => void d.handleRegisterIndividual()} disabled={d.actionLoading} className={primaryBtn}>
-          {d.actionLoading ? "Đang xử lý..." : "Đăng ký tham gia"}
+        <button type="button" onClick={() => selectTab("registration")} className={primaryBtn}>
+          Đọc quy định &amp; đăng ký
         </button>
       );
     }
     if (isTeam && !d.myTeam) {
+      if (currentTab === "teams") return null;
       return (
-        <button type="button" onClick={() => d.setShowCreateTeamModal(true)} className={primaryBtn}>
-          <PlusCircle size={16} aria-hidden="true" /> Tạo đội
+        <button type="button" onClick={() => selectTab("teams")} className={primaryBtn}>
+          Đọc quy định &amp; tạo đội
         </button>
       );
     }
@@ -369,7 +385,8 @@ const CompetitionDetailPage: React.FC = () => {
         </div>
       )}
 
-      {myMatch && <MyMatchCard match={myMatch} title="Trận của bạn" competitionId={competition.competitionId} onChanged={() => void loadMyMatch()} />}
+      <ModerationBanner isBlocked={isBlocked} audience="learner" />
+      {myMatch && <MyMatchCard match={myMatch} title="Trận của bạn" competitionId={competition.competitionId} checkInDisabled={isBlocked} onChanged={() => void loadMyMatch()} />}
 
       {/* Where things stand while the competition runs */}
       {competition.status === "Ongoing" && (
@@ -525,9 +542,14 @@ const CompetitionDetailPage: React.FC = () => {
                   Đơn đăng ký được gửi tới Ban tổ chức để xét duyệt.
                 </p>
                 {isRegistrationOpen ? (
-                  <button type="button" onClick={() => void d.handleRegisterIndividual()} disabled={d.actionLoading} className={primaryBtn}>
-                    {d.actionLoading ? "Đang xử lý..." : "Đăng ký tham gia"}
-                  </button>
+                  <div className="mx-auto max-w-2xl space-y-(--s-4) text-left">
+                    <ParticipantTermsReader terms={terms} />
+                    <div className="text-center">
+                      <button type="button" onClick={() => void d.handleRegisterIndividual()} disabled={d.actionLoading || !terms.agreed} className={primaryBtn}>
+                        {d.actionLoading ? "Đang xử lý..." : "Đăng ký tham gia"}
+                      </button>
+                    </div>
+                  </div>
                 ) : (
                   <p className="text-(length:--text-callout) font-medium">Giải hiện không mở đăng ký.</p>
                 )}
@@ -660,13 +682,14 @@ const CompetitionDetailPage: React.FC = () => {
                     </Link>
                   </div>
                 )}
+                {isRegistrationOpen && !d.isOrganizerOrJudge && <ParticipantTermsReader terms={terms} />}
                 <div className={`${surface} flex flex-col gap-(--s-4) p-(--s-6) sm:flex-row sm:items-center sm:justify-between`}>
                   <div>
                     <p className="text-(length:--text-headline) font-semibold">Bạn chưa có đội</p>
                     <p className="text-(length:--text-callout) text-label-secondary">Tạo đội mới làm đội trưởng, hoặc nhận lời mời từ một đội trưởng.</p>
                   </div>
                   {isRegistrationOpen && (
-                    <button type="button" onClick={() => d.setShowCreateTeamModal(true)} className={primaryBtn}>
+                    <button type="button" onClick={() => d.setShowCreateTeamModal(true)} disabled={!terms.agreed} className={primaryBtn}>
                       <PlusCircle size={16} aria-hidden="true" /> Tạo đội
                     </button>
                   )}
@@ -685,7 +708,7 @@ const CompetitionDetailPage: React.FC = () => {
                             <p className="text-(length:--text-caption) text-label-secondary">Mời bởi {inv.createdByName}</p>
                           </div>
                           <div className="flex gap-(--s-2)">
-                            <button type="button" onClick={() => void d.handleAcceptInvitation(inv.requestId)} disabled={d.actionLoading} className={primaryBtn}>
+                            <button type="button" onClick={() => void d.handleAcceptInvitation(inv.requestId)} disabled={d.actionLoading || !terms.agreed} className={primaryBtn}>
                               Chấp nhận
                             </button>
                             <button type="button" onClick={() => void d.handleRejectInvitation(inv.requestId)} disabled={d.actionLoading} className={secondaryBtn}>
@@ -816,7 +839,7 @@ const CompetitionDetailPage: React.FC = () => {
               <button type="button" onClick={() => d.setShowCreateTeamModal(false)} className={secondaryBtn}>
                 Hủy
               </button>
-              <button type="submit" disabled={d.actionLoading || !d.newTeamName.trim()} className={primaryBtn}>
+              <button type="submit" disabled={d.actionLoading || !d.newTeamName.trim() || !terms.agreed} className={primaryBtn}>
                 {d.actionLoading ? "Đang tạo..." : "Tạo đội"}
               </button>
             </div>

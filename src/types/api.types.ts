@@ -4,6 +4,8 @@ export interface ApiResponse<T = unknown> {
   data?: T;
   errors?: unknown;
   statusCode?: number;
+  /** A machine-readable reason on some errors (e.g. "TERMS_VERSION_OUTDATED") */
+  code?: string;
 }
 
 export interface PaginatedResponse<T> {

@@ -55,6 +55,7 @@ const ROUTE_TITLES: Array<{ match: RegExp; section: string; label: string }> = [
   { match: /^\/admin\/topics/, section: "Quản trị", label: "Quản lý chủ đề" },
   { match: /^\/admin\/knowledge-base/, section: "Quản trị", label: "Kho tri thức" },
   { match: /^\/admin\/payments/, section: "Quản trị", label: "Quản lý giao dịch" },
+  { match: /^\/admin\/competition-reviews/, section: "Quản trị", label: "Duyệt giải đấu" },
   { match: /^\/admin\/competitions/, section: "Quản trị", label: "Quản lý cuộc thi" },
   { match: /^\/admin\/system/, section: "Quản trị", label: "Cấu hình hệ thống" },
 ];
