@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, fireEvent, waitFor } from "@testing-library/react";
-import { MemoryRouter } from "react-router-dom";
+import { render, screen, fireEvent, waitFor, within } from "@testing-library/react";
+import { MemoryRouter, useLocation } from "react-router-dom";
 import Competitions from "../pages/debater/Competitions/Competitions";
 import competitionApi from "../api/competitionApi";
 
@@ -53,10 +53,13 @@ const comp = (over: Record<string, unknown> = {}) => ({
   ...over,
 });
 
+const Where = () => <p data-testid="where">{useLocation().pathname + useLocation().search}</p>;
+
 const openTab = async () => {
   render(
     <MemoryRouter>
       <Competitions />
+      <Where />
     </MemoryRouter>
   );
   fireEvent.click(await screen.findByRole("tab", { name: /Cuộc thi của tôi/ }));
@@ -161,6 +164,60 @@ describe("Debater competitions: my competitions tab", () => {
     fireEvent.click(screen.getByRole("button", { name: "Thử lại" }));
     fireEvent.click(await screen.findByRole("button", { name: "Xem các cuộc thi đang mở" }));
     await waitFor(() => expect(screen.getByRole("tab", { name: /Cuộc thi & Giải đấu/ })).toHaveAttribute("aria-selected", "true"));
+  });
+
+  it("out of a running competition: neutral 'Đã dừng bước' card after the ones I still play, last loss, 'Xem nhánh đấu', no check-in", async () => {
+    const out = comp({
+      competitionId: 5,
+      title: "Giải mùa thu",
+      result: "Eliminated",
+      currentMatch: null,
+      reachedRound: 2,
+      totalRounds: 3,
+      matches: [match(), match({ matchId: 6, roundNumber: 2, roundName: "Bán kết", outcome: "Lost", myScore: 5, opponentScore: 8, opponentName: "Cường", hasResult: true })],
+    });
+    api.getMyCompetitions.mockResolvedValue(ok([out, comp()]));
+    await openTab();
+
+    const card = await screen.findByTestId("eliminated-5");
+    expect(card).toHaveTextContent("Đã dừng bước ở Bán kết (vòng 2/3)");
+    expect(card).toHaveTextContent("Thua 5–8 trước Cường");
+    expect(screen.getByText("Đã dừng bước")).toBeInTheDocument();
+    // Still playing first, then the one I am out of
+    const titles = screen.getAllByText(/Giải mùa (đông|thu)/).map((n) => n.textContent);
+    expect(titles).toEqual(["Giải mùa đông", "Giải mùa thu"]);
+    // The badge counts only the competition I still play
+    expect(screen.getByRole("tab", { name: /Cuộc thi của tôi/ })).toHaveTextContent("1");
+    // No check-in / enter-room on the eliminated card (only the active one has a room link)
+    const outItem = card.closest("li")!;
+    expect(within(outItem).queryByRole("button", { name: /Sẵn sàng|Check-in|Điểm danh/i })).not.toBeInTheDocument();
+    expect(within(outItem).queryByRole("link", { name: /Vào phòng/ })).not.toBeInTheDocument();
+
+    fireEvent.click(within(card).getByRole("button", { name: /Xem nhánh đấu/ }));
+    expect(await screen.findByTestId("where")).toHaveTextContent("/debater/competitions/5?tab=bracket");
+  });
+
+  it("the list filter offers only 'Tất cả / Sắp diễn ra / Đang diễn ra' (no ended or cancelled)", async () => {
+    api.getCompetitions.mockResolvedValue(
+      ok([
+        { competitionId: 1, title: "Giải sắp mở", competitionType: "INDIVIDUAL", status: "OpenRegistration", registrationStart: "", registrationEnd: "", startDate: "", isPublic: true },
+        { competitionId: 2, title: "Giải đang đấu", competitionType: "INDIVIDUAL", status: "Ongoing", registrationStart: "", registrationEnd: "", startDate: "", isPublic: true },
+      ])
+    );
+    api.getMyCompetitions.mockResolvedValue(ok([]));
+    render(
+      <MemoryRouter>
+        <Competitions />
+      </MemoryRouter>
+    );
+    await screen.findByText("Giải sắp mở");
+    const select = screen.getByRole("combobox", { name: "Lọc theo trạng thái" });
+    expect(within(select).getAllByRole("option").map((o) => o.textContent)).toEqual(["Tất cả", "Sắp diễn ra", "Đang diễn ra"]);
+    expect(within(select).queryByRole("option", { name: /kết thúc|hoàn thành|hủy/i })).toBeNull();
+
+    fireEvent.change(select, { target: { value: "upcoming" } });
+    await waitFor(() => expect(screen.queryByText("Giải đang đấu")).not.toBeInTheDocument());
+    expect(screen.getByText("Giải sắp mở")).toBeInTheDocument();
   });
 
   it("history empty state", async () => {

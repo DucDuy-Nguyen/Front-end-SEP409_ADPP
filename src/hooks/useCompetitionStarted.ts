@@ -9,6 +9,8 @@ import {
   type CompetitionMatchScheduledEvent,
   type CompetitionMatchStatusChangedEvent,
   type CompetitionStartedEvent,
+  type CompetitionMatchTimingChangedEvent,
+  type MatchTopicRevealedEvent,
 } from "../services/creditHub";
 
 /** Runs the handler on every "CompetitionStarted" from the hub; removed on unmount. */
@@ -20,7 +22,7 @@ export const useCompetitionStarted = (handler: (event: CompetitionStartedEvent) 
 
 export default useCompetitionStarted;
 
-/** Runs on "CompetitionMatchReady" or "CompetitionMatchScheduled" (a match of mine changed). */
+/** Runs on the competition-match events of the hub (ready, scheduled, check-in, topic revealed, timing, ...). */
 export const useMyMatchEvents = (handlers: {
   onReady?: (event: CompetitionMatchReadyEvent) => void;
   onScheduled?: (event: CompetitionMatchScheduledEvent) => void;
@@ -29,10 +31,14 @@ export const useMyMatchEvents = (handlers: {
   onPresence?: (event: CompetitionMatchPresenceEvent) => void;
   onBothReady?: (event: CompetitionMatchBothReadyEvent) => void;
   onStatusChanged?: (event: CompetitionMatchStatusChangedEvent) => void;
+  onTopicRevealed?: (event: MatchTopicRevealedEvent) => void;
+  onTimingChanged?: (event: CompetitionMatchTimingChangedEvent) => void;
 }) => {
   const latest = useRef(handlers);
   latest.current = handlers;
   useEffect(() => {
+    const offRevealed = creditHub.onMatchTopicRevealed((e) => latest.current.onTopicRevealed?.(e));
+    const offTiming = creditHub.onMatchTimingChanged((e) => latest.current.onTimingChanged?.(e));
     const offReady = creditHub.onMatchReady((e) => latest.current.onReady?.(e));
     const offScheduled = creditHub.onMatchScheduled((e) => latest.current.onScheduled?.(e));
     const offCheckIn = creditHub.onMatchCheckIn((e) => latest.current.onCheckIn?.(e));
@@ -41,6 +47,8 @@ export const useMyMatchEvents = (handlers: {
     const offBothReady = creditHub.onMatchBothReady((e) => latest.current.onBothReady?.(e));
     const offStatus = creditHub.onMatchStatusChanged((e) => latest.current.onStatusChanged?.(e));
     return () => {
+      offRevealed();
+      offTiming();
       offStatus();
       offPresence();
       offBothReady();

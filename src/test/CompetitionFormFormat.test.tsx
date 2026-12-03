@@ -47,7 +47,9 @@ describe("CompetitionFormModal: the format follows the competition type", () => 
 
     expect(screen.queryByText(/FormatId/)).not.toBeInTheDocument();
     expect(screen.queryByText("Thể thức tranh biện")).not.toBeInTheDocument();
-    expect(screen.getAllByRole("combobox")).toHaveLength(1); // only the competition type
+    // Only the competition type and the per-turn preparation: no format dropdown
+    expect(screen.getAllByRole("combobox")).toHaveLength(2);
+    expect(screen.getByRole("combobox", { name: /Chuẩn bị trước mỗi lượt/ })).toBeInTheDocument();
     expect(screen.getByTestId("competition-format-readonly")).toHaveTextContent("Hình thức:1 vs 1");
 
     fireEvent.change(typeSelect(), { target: { value: "TEAM" } });

@@ -17,6 +17,7 @@ vi.mock("../api/competitionApi", () => ({
     getJudges: vi.fn(),
     registerIndividual: vi.fn(),
     getTeams: vi.fn(),
+    getMyCompetitions: vi.fn(),
   },
 }));
 
@@ -105,6 +106,34 @@ describe("CompetitionDetailPage", () => {
     expect(await screen.findByText("Bạn là chủ giải")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /Quản lý giải/ })).toHaveAttribute("href", "/organizer/competitions/9");
     expect(screen.queryByRole("button", { name: "Đăng ký tham gia" })).not.toBeInTheDocument();
+  });
+
+  it("out of a running competition: where I stopped, the last loss, the bracket — no match actions", async () => {
+    api.getCompetitionById.mockResolvedValue(ok(detail({ status: "Ongoing" })));
+    api.getMyRegistration.mockResolvedValue(ok({ registrationId: 1, status: "Approved", registeredAt: "2026-12-02T00:00:00Z" }));
+    api.getMyCompetitions.mockResolvedValue(
+      ok([
+        {
+          competitionId: 9,
+          title: "Giải mùa xuân",
+          competitionType: "INDIVIDUAL",
+          competitionStatus: "Ongoing",
+          result: "Eliminated",
+          reachedRound: 1,
+          totalRounds: 3,
+          currentMatch: null,
+          matches: [{ matchId: 4, roundNumber: 1, roundName: "Tứ kết", side: "PRO", opponentName: "Bình", status: "Completed", outcome: "Lost", myScore: 5, opponentScore: 8, hasResult: true }],
+        },
+      ])
+    );
+    renderPage();
+    expect(await screen.findByTestId("my-eliminated")).toHaveTextContent("Đã dừng bước ở Tứ kết (vòng 1/3)");
+    expect(screen.getByTestId("my-eliminated")).toHaveTextContent("Thua 5–8 trước Bình");
+    expect(screen.queryByRole("button", { name: /Xem trận của bạn/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Sẵn sàng|Check-in/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /Vào phòng/ })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /Xem nhánh đấu/ }));
+    expect(await screen.findByText("bracket view")).toBeInTheDocument();
   });
 
   it("shows not found when the competition cannot be loaded", async () => {

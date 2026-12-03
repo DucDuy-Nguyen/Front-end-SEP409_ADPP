@@ -121,6 +121,34 @@ describe("server time helpers", () => {
   });
 });
 
+describe("per-turn preparation from the BE (preparationSeconds)", () => {
+  it("the clock and its progress run over the BE's preparationSeconds, the line says the real length", async () => {
+    me.userId = 2; // I am CON and I prepare
+    captureHub();
+    api.getSessionDetails.mockResolvedValue(ok({ ...conPreparing(), preparationSeconds: 90, preparationEndsAt: utc(Date.now() + 90_000) }));
+    api.getTranscript.mockResolvedValue(ok({ sessionId: 42, arguments: [proOpening] }));
+    await renderRoom();
+    expect(screen.getByTestId("round-clock-label")).toHaveTextContent("Chuẩn bị");
+    const bar = screen.getByTestId("preparation-progress");
+    expect(bar).toHaveAttribute("aria-valuemax", "90");
+    expect(Number(bar.getAttribute("aria-valuenow"))).toBeGreaterThan(60);
+    expect(screen.getByTestId("round-status-text")).toHaveTextContent("Bạn có 1 phút 30 giây chuẩn bị");
+  });
+
+  it("preparationSeconds = 0: no preparation screen, no division by zero", async () => {
+    me.userId = 2;
+    captureHub();
+    // Even if a stale flag says preparing, 0 seconds means the next speaker talks at once
+    api.getSessionDetails.mockResolvedValue(ok({ ...conPreparing(), preparationSeconds: 0, preparationEndsAt: utc(Date.now()) }));
+    api.getTranscript.mockResolvedValue(ok({ sessionId: 42, arguments: [proOpening] }));
+    await renderRoom();
+    expect(screen.queryByTestId("preparation-countdown")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("preparation-progress")).not.toBeInTheDocument();
+    expect(screen.getByTestId("round-clock-label")).not.toHaveTextContent("Chuẩn bị");
+    expect(screen.queryByText(/NaN|Infinity/)).not.toBeInTheDocument();
+  });
+});
+
 describe("one minute of preparation before every turn (P2P)", () => {
   it("after PRO submits, CON prepares 60 s: 'Chuẩn bị · CON', no microphone, no sending", async () => {
     me.userId = 2; // I am CON

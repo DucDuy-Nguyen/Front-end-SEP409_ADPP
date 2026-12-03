@@ -256,7 +256,7 @@ export const AccountResourceOverview: React.FC<AccountResourceOverviewProps> = (
             </p>
 
             <p className="mt-2 text-[11px] leading-relaxed text-slate-600 dark:text-slate-300">
-              AI Hint miễn phí 100%, tự động xuất hiện 1 lần duy nhất ở vòng Phản biện (AI Debate &amp; P2P 1v1/2v2).
+              AI Hint miễn phí, mỗi phiên 1 lần ở vòng Phản biện (AI Debate &amp; P2P 1v1/2v2; mỗi người chơi 1 lần).
             </p>
           </div>
 

@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { Bot, BookOpenCheck, ChevronDown, ChevronUp, Lightbulb, Target, AlertTriangle, Zap, RefreshCw, Coins } from "lucide-react";
 import type { SuggestedEvidenceItem } from "../../../utils/aiHintFormatter";
 
@@ -79,6 +79,52 @@ const TYPE_CONFIG = {
   },
 };
 
+/** The free Rebuttal hint while it is not on screen yet: being written, retried, or failed. */
+export interface FreeHintState {
+  status: "loading" | "retrying" | "failed";
+  onRetry: () => void;
+}
+
+export const FREE_HINT_LABEL = "Gợi ý phản biện (AI Hint — Miễn phí)";
+
+/** "Gợi ý phản biện (AI Hint — Miễn phí)" before its content: a soft skeleton, or the error with "Thử lại". */
+export const FreeHintStatusCard: React.FC<{ state: FreeHintState }> = ({ state }) => {
+  const cfg = TYPE_CONFIG.strategy;
+  return (
+    <div data-testid="free-hint-status" data-status={state.status} className={`p-4 rounded-xl border ${cfg.bg} space-y-2.5`}>
+      <div className="flex items-center gap-2">
+        <Zap size={14} className={cfg.color} aria-hidden="true" />
+        <span className={`text-[14px] font-bold ${cfg.color}`}>{FREE_HINT_LABEL}</span>
+      </div>
+      <div aria-live="polite" className="space-y-2.5">
+        {state.status === "failed" ? (
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="text-[14px] text-slate-600 dark:text-[#CBD5E1]">Chưa tạo được gợi ý.</p>
+            <button
+              type="button"
+              onClick={state.onRetry}
+              className="inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-full border border-[#0B5ED7]/30 bg-white px-3.5 text-[13px] font-semibold text-[#0B5ED7] transition-colors hover:bg-[#EAF2FF] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#0B5ED7]/30 dark:border-[#60A5FA]/40 dark:bg-transparent dark:text-[#60A5FA] dark:hover:bg-[rgba(59,130,246,0.12)]"
+            >
+              <RefreshCw size={13} aria-hidden="true" /> Thử lại
+            </button>
+          </div>
+        ) : (
+          <>
+            <p className="text-[13px] text-slate-500 dark:text-[#94A3B8]">
+              {state.status === "retrying" ? "Đang tạo gợi ý…" : "AI đang soạn gợi ý…"}
+            </p>
+            <div aria-hidden="true" className="space-y-2">
+              {["w-full", "w-11/12", "w-2/3"].map((w) => (
+                <div key={w} className={`h-3 ${w} rounded-full bg-slate-200/80 dark:bg-slate-700/60 animate-pulse motion-reduce:animate-none`} />
+              ))}
+            </div>
+          </>
+        )}
+      </div>
+    </div>
+  );
+};
+
 interface AICoachingPanelProps {
   usageCount?: number;
   costPerUse?: number;
@@ -88,6 +134,10 @@ interface AICoachingPanelProps {
   onRequestHint?: () => void;
   isLoading?: boolean;
   isHintLoading?: boolean;
+  /** The free Rebuttal hint is loading or failed (shown in place of its card). */
+  freeHint?: FreeHintState | null;
+  /** A free hint (or its status) is there: open the panel so it is seen. */
+  hintActive?: boolean;
 }
 
 const AICoachingPanel: React.FC<AICoachingPanelProps> = ({
@@ -99,8 +149,13 @@ const AICoachingPanel: React.FC<AICoachingPanelProps> = ({
   onRequestHint,
   isLoading = false,
   isHintLoading = false,
+  freeHint = null,
+  hintActive = false,
 }) => {
-  const [isExpanded, setIsExpanded] = useState(false);
+  const [isExpanded, setIsExpanded] = useState(hintActive);
+  useEffect(() => {
+    if (hintActive) setIsExpanded(true);
+  }, [hintActive]);
   const [localUsageCount, setLocalUsageCount] = useState(usageCount);
 
   return (
@@ -170,6 +225,8 @@ const AICoachingPanel: React.FC<AICoachingPanelProps> = ({
             </div>
           )}
 
+          {freeHint && <FreeHintStatusCard state={freeHint} />}
+
           {/* Usage counter */}
           {localUsageCount > 0 && (
             <div className="flex items-center justify-between text-[14px]">
@@ -181,7 +238,7 @@ const AICoachingPanel: React.FC<AICoachingPanelProps> = ({
             </div>
           )}
 
-          {!advice || advice.length === 0 ? (
+          {(!advice || advice.length === 0) && freeHint ? null : !advice || advice.length === 0 ? (
             <div className="space-y-3">
               <div className="py-6 text-center text-slate-400 space-y-1.5">
                 <Bot size={28} className="mx-auto text-slate-300 dark:text-slate-600" />

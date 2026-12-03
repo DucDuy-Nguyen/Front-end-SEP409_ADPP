@@ -20,7 +20,11 @@ import {
   InvitationCandidate,
   PendingTeamInvitation,
   FinalizeMatchRequest,
+  MatchCheckInResponse,
+  MatchDetailResponse,
   MatchResult,
+  MatchTimingRequest,
+  MatchTimingResponse,
   MatchReviewResponse,
   MyCompetition,
   MyCompetitionScope,
@@ -28,7 +32,6 @@ import {
   PrepareDebateRequest,
   PrepareDebateResponse,
   TournamentBracketResponse,
-  TournamentMatch,
 } from "../types";
 
 /** Where the bytes of a document come from (the JWT is needed: ask axios for a blob). */
@@ -134,8 +137,16 @@ const competitionApi = {
     axiosClient.get("/me/competitions", { params: { scope } }),
 
   /** POST check-in: "I am here" for my match. */
-  checkInMatch: (competitionId: number | string, matchId: number | string): Promise<ApiResponse<object>> =>
+  checkInMatch: (competitionId: number | string, matchId: number | string): Promise<ApiResponse<MatchCheckInResponse>> =>
     axiosClient.post(`/competitions/${competitionId}/matches/${matchId}/check-in`),
+
+  /** PUT the match's own preparation / turn time (null = competition default). 409 once the topic is revealed. */
+  setMatchTiming: (
+    competitionId: number | string,
+    matchId: number | string,
+    data: MatchTimingRequest
+  ): Promise<ApiResponse<MatchTimingResponse>> =>
+    axiosClient.put(`/competitions/${competitionId}/matches/${matchId}/timing`, data),
 
   /** POST forfeit: the judge declares a side absent. */
   forfeitMatch: (
@@ -478,7 +489,7 @@ const competitionApi = {
   getMatchDetail: (
     competitionId: number | string,
     matchId: number | string
-  ): Promise<ApiResponse<TournamentMatch>> =>
+  ): Promise<ApiResponse<MatchDetailResponse>> =>
     axiosClient.get(`/competitions/${competitionId}/matches/${matchId}`),
 
   /**

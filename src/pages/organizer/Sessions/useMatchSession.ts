@@ -43,6 +43,9 @@ export const useMatchSession = (competitionId: number | null | undefined, matchI
       setMatch((m) => (m ? { ...m, bothReady: true } : m));
       void reload();
     },
+    onTopicRevealed: (e) => {
+      if (active && e.matchId === matchId) void reload();
+    },
   });
 
   return { match, reload };

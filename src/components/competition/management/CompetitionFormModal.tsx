@@ -11,6 +11,14 @@ import { toDateInputString, parseApiDate } from "../../../utils/formatDate";
 import createCompetitionBg from "../../../assets/images/banners/create-competition-bg.webp";
 import AdppMascot from "../../common/AdppMascot";
 import { useOrganizerTerms } from "../../terms/OrganizerTermsGate";
+import {
+  DEFAULT_TURN_PREP_SECONDS,
+  TURN_PREP_RANGE,
+  clockOf,
+  turnPrepChoices,
+  turnPrepError,
+  turnPrepOptionLabel,
+} from "../../../utils/matchTiming";
 
 interface Props {
   isOpen: boolean;
@@ -27,7 +35,22 @@ interface FormErrors {
   endDate?: string;
   maxParticipants?: string;
   forfeitAfterMinutes?: string;
+  matchPrepMinutes?: string;
+  matchTurnMinutes?: string;
+  matchTurnPrepSeconds?: string;
 }
+
+/** Default match times (minutes) and their bounds; sent to the BE in seconds. */
+const PREP_MINUTES = { min: 1, max: 15, fallback: 5 } as const;
+const TURN_MINUTES = { min: 1, max: 10, fallback: 3 } as const;
+const toMinutes = (seconds: number | null | undefined, fallback: number) =>
+  seconds != null && Number.isFinite(seconds) && seconds > 0 ? Math.round(seconds / 60) : fallback;
+
+/** A stored value that is not a whole minute (e.g. 90 s): say what it really is while the field still shows it rounded. */
+const offMinuteNote = (seconds: number | null | undefined, minutes: number | "") =>
+  seconds != null && seconds > 0 && seconds % 60 !== 0 && minutes === Math.round(seconds / 60)
+    ? ` · Hiện tại ${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}, giữ nguyên nếu không đổi`
+    : "";
 
 // Business Rule: Bất kỳ Authenticated user nào cũng có thể tạo cuộc thi (Creator tự động thành Judge). Khi Backend bổ sung Credit Cost API sau này sẽ integrate tiếp.
 
@@ -51,6 +74,11 @@ const CompetitionFormModal: React.FC<Props> = ({
   const [isPublic, setIsPublic] = useState(true);
   // A side not here this many minutes after the match time forfeits (1–120)
   const [forfeitAfterMinutes, setForfeitAfterMinutes] = useState<number | "">(10);
+  // Default preparation (1–15 min) and turn time (1–10 min) of every match
+  const [matchPrepMinutes, setMatchPrepMinutes] = useState<number | "">(PREP_MINUTES.fallback);
+  const [matchTurnMinutes, setMatchTurnMinutes] = useState<number | "">(TURN_MINUTES.fallback);
+  // Preparation before each turn (0–300 s, step 15; 0 = speak at once)
+  const [matchTurnPrepSeconds, setMatchTurnPrepSeconds] = useState<number | "">(DEFAULT_TURN_PREP_SECONDS);
 
   const [fieldErrors, setFieldErrors] = useState<FormErrors>({});
   const [loading, setLoading] = useState(false);
@@ -92,6 +120,9 @@ const CompetitionFormModal: React.FC<Props> = ({
       setEndDate(toDateInputString(competitionToEdit.endDate));
       setIsPublic(competitionToEdit.isPublic ?? true);
       setForfeitAfterMinutes(competitionToEdit.forfeitAfterMinutes ?? 10);
+      setMatchPrepMinutes(toMinutes(competitionToEdit.matchPrepSeconds, PREP_MINUTES.fallback));
+      setMatchTurnMinutes(toMinutes(competitionToEdit.matchTurnSeconds, TURN_MINUTES.fallback));
+      setMatchTurnPrepSeconds(competitionToEdit.matchTurnPrepSeconds ?? DEFAULT_TURN_PREP_SECONDS);
     } else {
       // Default dates for new competition in local time
       const now = new Date();
@@ -109,6 +140,9 @@ const CompetitionFormModal: React.FC<Props> = ({
       setEndDate(toDateInputString(inThreeWeeks));
       setIsPublic(true);
       setForfeitAfterMinutes(10);
+      setMatchPrepMinutes(PREP_MINUTES.fallback);
+      setMatchTurnMinutes(TURN_MINUTES.fallback);
+      setMatchTurnPrepSeconds(DEFAULT_TURN_PREP_SECONDS);
     }
     setFieldErrors({});
     setServerError(null);
@@ -133,6 +167,25 @@ const CompetitionFormModal: React.FC<Props> = ({
     if (forfeitAfterMinutes === "" || !Number.isInteger(forfeit) || forfeit < 1 || forfeit > 120) {
       errors.forfeitAfterMinutes = "Nhập số phút từ 1 đến 120.";
     }
+
+    // Editing: a stored value the field cannot show exactly (e.g. 20 min from older data) is not sent while untouched,
+    // so it never blocks saving the other fields
+    const untouched = (minutes: number | "", seconds: number | null | undefined, fallback: number) =>
+      isEditing && minutes !== "" && minutes === toMinutes(seconds, fallback);
+    const prepMin = Number(matchPrepMinutes);
+    if (untouched(matchPrepMinutes, competitionToEdit?.matchPrepSeconds, PREP_MINUTES.fallback)) {
+      // kept as stored
+    } else if (matchPrepMinutes === "" || !Number.isInteger(prepMin) || prepMin < PREP_MINUTES.min || prepMin > PREP_MINUTES.max) {
+      errors.matchPrepMinutes = `Nhập số phút từ ${PREP_MINUTES.min} đến ${PREP_MINUTES.max}.`;
+    }
+    const turnMin = Number(matchTurnMinutes);
+    if (untouched(matchTurnMinutes, competitionToEdit?.matchTurnSeconds, TURN_MINUTES.fallback)) {
+      // kept as stored
+    } else if (matchTurnMinutes === "" || !Number.isInteger(turnMin) || turnMin < TURN_MINUTES.min || turnMin > TURN_MINUTES.max) {
+      errors.matchTurnMinutes = `Nhập số phút từ ${TURN_MINUTES.min} đến ${TURN_MINUTES.max}.`;
+    }
+    const turnPrepMsg = turnPrepError(matchTurnPrepSeconds);
+    if (turnPrepMsg) errors.matchTurnPrepSeconds = turnPrepMsg;
 
     if (!registrationStart) {
       errors.registrationStart = "Thời gian mở đăng ký (dự kiến) là bắt buộc.";
@@ -209,6 +262,17 @@ const CompetitionFormModal: React.FC<Props> = ({
         if (isPublic !== competitionToEdit.isPublic) {
           patchData.isPublic = isPublic;
         }
+        // The field shows whole minutes: a stored 90 s shows as 2 and is only sent when the minutes were changed,
+        // so saving other fields never turns 90 s into 120 s
+        if (Number(matchPrepMinutes) !== toMinutes(competitionToEdit.matchPrepSeconds, PREP_MINUTES.fallback)) {
+          patchData.matchPrepSeconds = Number(matchPrepMinutes) * 60;
+        }
+        if (Number(matchTurnMinutes) !== toMinutes(competitionToEdit.matchTurnSeconds, TURN_MINUTES.fallback)) {
+          patchData.matchTurnSeconds = Number(matchTurnMinutes) * 60;
+        }
+        if (Number(matchTurnPrepSeconds) !== (competitionToEdit.matchTurnPrepSeconds ?? DEFAULT_TURN_PREP_SECONDS)) {
+          patchData.matchTurnPrepSeconds = Number(matchTurnPrepSeconds);
+        }
 
         const res = await competitionApi.patchCompetition(competitionToEdit.competitionId, patchData);
         if (res.success) {
@@ -231,6 +295,9 @@ const CompetitionFormModal: React.FC<Props> = ({
           endDate: endDate ? new Date(endDate).toISOString() : undefined,
           isPublic,
           forfeitAfterMinutes: Number(forfeitAfterMinutes),
+          matchPrepSeconds: Number(matchPrepMinutes) * 60,
+          matchTurnSeconds: Number(matchTurnMinutes) * 60,
+          matchTurnPrepSeconds: Number(matchTurnPrepSeconds),
         };
 
         const res = await competitionApi.createCompetition(createData);
@@ -274,6 +341,17 @@ const CompetitionFormModal: React.FC<Props> = ({
         setServerError(
           isEditing ? "Bạn không có quyền thực hiện thao tác này trên cuộc thi." : "Chỉ Ban tổ chức mới được tạo cuộc thi."
         );
+      } else if (
+        e.errors &&
+        typeof e.errors === "object" &&
+        !Array.isArray(e.errors) &&
+        Object.keys(e.errors).some((k) => /matchTurnPrepSeconds/i.test(k))
+      ) {
+        // The BE refused the per-turn preparation: the message goes under that field
+        const key = Object.keys(e.errors).find((k) => /matchTurnPrepSeconds/i.test(k)) as string;
+        const msg = ([] as unknown[]).concat((e.errors as Record<string, unknown>)[key]).find((v) => typeof v === "string") as string | undefined;
+        setFieldErrors((prev) => ({ ...prev, matchTurnPrepSeconds: msg || e.message || "Thời gian chuẩn bị trước mỗi lượt không hợp lệ." }));
+        setServerError(e.message || msg || "Đã xảy ra lỗi khi lưu cuộc thi.");
       } else if (e.errors && typeof e.errors === "object" && !Array.isArray(e.errors)) {
         const firstErr = Object.values(e.errors)
           .flat()
@@ -561,6 +639,95 @@ const CompetitionFormModal: React.FC<Props> = ({
             <p className="text-rose-600 text-[11px] font-medium mt-1">{fieldErrors.forfeitAfterMinutes}</p>
           )}
         </div>
+
+        {/* Default match times (minutes; sent in seconds) */}
+        <fieldset className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+          <legend className="sr-only">Thời gian trận mặc định</legend>
+          {(
+            [
+              {
+                id: "comp-prep",
+                label: "Thời gian chuẩn bị mặc định (phút)",
+                value: matchPrepMinutes,
+                set: setMatchPrepMinutes,
+                range: PREP_MINUTES,
+                error: fieldErrors.matchPrepMinutes,
+                key: "matchPrepMinutes" as const,
+                hint: `Từ khi đề được công bố đến lượt 1 (1–15 phút)${offMinuteNote(competitionToEdit?.matchPrepSeconds, matchPrepMinutes)}`,
+              },
+              {
+                id: "comp-turn",
+                label: "Thời gian mỗi lượt (phút)",
+                value: matchTurnMinutes,
+                set: setMatchTurnMinutes,
+                range: TURN_MINUTES,
+                error: fieldErrors.matchTurnMinutes,
+                key: "matchTurnMinutes" as const,
+                hint: `Thời gian phát biểu của mỗi lượt (1–10 phút)${offMinuteNote(competitionToEdit?.matchTurnSeconds, matchTurnMinutes)}`,
+              },
+            ]
+          ).map((f) => (
+            <div key={f.id}>
+              <label htmlFor={f.id} className="block font-bold text-slate-700 mb-1">
+                {f.label} <span className="text-rose-500">*</span>
+              </label>
+              <input
+                id={f.id}
+                type="number"
+                inputMode="numeric"
+                min={f.range.min}
+                max={f.range.max}
+                step={1}
+                required
+                aria-describedby={`${f.id}-hint`}
+                aria-invalid={Boolean(f.error)}
+                className={`w-full px-3 py-2 border rounded-xl focus:ring-2 focus:ring-[#0B5ED7] focus:outline-hidden ${
+                  f.error ? "border-rose-400 bg-rose-50/20" : "border-slate-200"
+                }`}
+                value={f.value}
+                onChange={(e) => {
+                  f.set(e.target.value === "" ? "" : Number(e.target.value));
+                  if (f.error) setFieldErrors((prev) => ({ ...prev, [f.key]: undefined }));
+                }}
+              />
+              <p id={`${f.id}-hint`} className="mt-1 text-[11px] text-slate-500">
+                {f.hint}
+              </p>
+              {f.error && <p className="text-rose-600 text-[11px] font-medium mt-1">{f.error}</p>}
+            </div>
+          ))}
+          <div>
+            <label htmlFor="comp-turn-prep" className="block font-bold text-slate-700 mb-1">
+              Chuẩn bị trước mỗi lượt <span className="text-rose-500">*</span>
+            </label>
+            <select
+              id="comp-turn-prep"
+              required
+              aria-describedby="comp-turn-prep-hint"
+              aria-invalid={Boolean(fieldErrors.matchTurnPrepSeconds)}
+              className={`w-full min-h-[38px] px-3 py-2 border rounded-xl bg-white dark:bg-slate-900 tabular-nums focus:ring-2 focus:ring-[#0B5ED7] focus:outline-hidden ${
+                fieldErrors.matchTurnPrepSeconds ? "border-rose-400 bg-rose-50/20" : "border-slate-200"
+              }`}
+              value={matchTurnPrepSeconds === "" ? "" : String(matchTurnPrepSeconds)}
+              onChange={(e) => {
+                setMatchTurnPrepSeconds(e.target.value === "" ? "" : Number(e.target.value));
+                if (fieldErrors.matchTurnPrepSeconds) setFieldErrors((prev) => ({ ...prev, matchTurnPrepSeconds: undefined }));
+              }}
+            >
+              {turnPrepChoices(typeof matchTurnPrepSeconds === "number" ? matchTurnPrepSeconds : null).map((s) => (
+                <option key={s} value={s}>
+                  {turnPrepOptionLabel(s)}
+                </option>
+              ))}
+            </select>
+            <p id="comp-turn-prep-hint" className="mt-1 text-[11px] text-slate-500">
+              Giữa 2 lượt nói và khi sang vòng mới ({clockOf(TURN_PREP_RANGE.min)}–{clockOf(TURN_PREP_RANGE.max)}, bước 15 giây)
+            </p>
+            {fieldErrors.matchTurnPrepSeconds && (
+              <p className="text-rose-600 text-[11px] font-medium mt-1">{fieldErrors.matchTurnPrepSeconds}</p>
+            )}
+          </div>
+        </fieldset>
 
         {/* Public Toggle */}
         <div className="flex items-center gap-2 pt-2">

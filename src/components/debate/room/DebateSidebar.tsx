@@ -20,9 +20,11 @@ import {
   Mic,
   Smile,
   Library,
+  Target,
 } from "lucide-react";
+import TaskGuidePanel, { type GuideSide } from "./TaskGuidePanel";
 import RebuttalSuggestion, { RebuttalTips } from "../coaching/RebuttalSuggestion";
-import AICoachingPanel, { CoachingAdvice } from "../coaching/AICoachingPanel";
+import AICoachingPanel, { CoachingAdvice, type FreeHintState } from "../coaching/AICoachingPanel";
 import EvidenceSuggestionsPanel from "../../evidence/EvidenceSuggestionsPanel";
 import { CRITERION_MAX_SCORE, OVERALL_MAX_SCORE } from "../../../utils/debateScoring";
 import { emotionLabelVi } from "../../../utils/emotionLabels";
@@ -58,7 +60,13 @@ export interface DebateSidebarProps {
   onRequestCoaching?: () => void;
   onRequestHint?: () => void;
   isHintLoading?: boolean;
+  /** The free Rebuttal hint while loading / failed. */
+  freeHint?: FreeHintState | null;
+  /** A free hint or its status is shown: the coaching panel opens. */
+  hintActive?: boolean;
   onSubmitJudgeScore?: (scores: { logic: number; evidence: number; delivery: number; notes: string }) => void;
+  /** AI room: "Nhiệm vụ của bạn" lives in its own tab (null/undefined = no tab). */
+  taskGuide?: { side: GuideSide; proGuide?: string | null; conGuide?: string | null } | null;
   /** The Backend session for the "Dẫn chứng" tab; null/undefined hides it (and it never shows in a competition). */
   evidenceSessionId?: number | null;
 }
@@ -80,6 +88,8 @@ const DebateSidebar: React.FC<DebateSidebarProps> = ({
   isEvaluating = false,
   isCoachingLoading = false,
   isHintLoading = false,
+  freeHint = null,
+  hintActive = false,
   evaluatorError,
   rebuttalTips,
   coachingAdvice,
@@ -90,6 +100,7 @@ const DebateSidebar: React.FC<DebateSidebarProps> = ({
   onRequestHint,
   onSubmitJudgeScore,
   evidenceSessionId,
+  taskGuide = null,
 }) => {
   // Judge scoring state
   const [judgeLogicScore, setJudgeLogicScore] = useState(8);
@@ -104,6 +115,7 @@ const DebateSidebar: React.FC<DebateSidebarProps> = ({
   const getTabs = () => {
     if (mode === "ai") {
       return [
+        ...(taskGuide ? [{ id: "task", label: "Nhiệm vụ", icon: Target }] : []),
         { id: "coach", label: "AI Coach", icon: Lightbulb },
         { id: "caseplan", label: "Case Plan", icon: BookOpen },
       ];
@@ -172,7 +184,9 @@ const DebateSidebar: React.FC<DebateSidebarProps> = ({
           <button
             type="button"
             onClick={onClose}
-            className="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-slate-300 hover:bg-slate-100 dark:hover:bg-[#131D30] transition-colors cursor-pointer"
+            aria-label="Thu gọn bảng bên phải"
+            title="Thu gọn"
+            className="p-1.5 rounded-lg focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#0B5ED7]/30 text-slate-400 hover:text-slate-600 dark:hover:text-slate-300 hover:bg-slate-100 dark:hover:bg-[#131D30] transition-colors cursor-pointer"
           >
             <X size={18} />
           </button>
@@ -448,6 +462,12 @@ const DebateSidebar: React.FC<DebateSidebarProps> = ({
             <EvidenceSuggestionsPanel sessionId={evidenceSessionId as number} />
           )}
 
+          {effectiveActiveTab === "task" && taskGuide && (
+            <div data-testid="sidebar-task-tab">
+              <TaskGuidePanel side={taskGuide.side} proGuide={taskGuide.proGuide} conGuide={taskGuide.conGuide} defaultOpen />
+            </div>
+          )}
+
           {effectiveActiveTab === "coach" && (
             <div className="space-y-4">
               <RebuttalSuggestion tips={rebuttalTips} />
@@ -457,6 +477,8 @@ const DebateSidebar: React.FC<DebateSidebarProps> = ({
                 onRequestCoaching={onRequestCoaching}
                 onRequestHint={onRequestHint}
                 isHintLoading={isHintLoading}
+                freeHint={freeHint}
+                hintActive={hintActive}
                 isLoading={isCoachingLoading || isEvaluating}
               />
             </div>

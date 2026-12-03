@@ -39,7 +39,8 @@ import P2pCameraPanel, { type P2pPeerInfo } from "../../../components/debate/roo
 import type { P2pVideoCallState } from "../../../services/p2pVideoCall";
 import DebateSidebar from "../../../components/debate/DebateSidebar";
 import { clearEvidenceSuggestionsCache } from "../../../components/evidence/EvidenceSuggestionsPanel";
-import { CoachingAdvice } from "../../../components/debate/AICoachingPanel";
+import { CoachingAdvice, type FreeHintState } from "../../../components/debate/AICoachingPanel";
+import { AI_HINT_IN_PROGRESS_MAX_RETRIES, AI_HINT_RETRY_MS, getAiHintErrorCode } from "../../../utils/aiHintErrors";
 import LeaveDebateConfirmModal from "../../../components/debate/LeaveDebateConfirmModal";
 import { aiApi, debateApi } from "../../../api";
 import { AI_MULTIMODAL_BASE_URL, isAiTurnStreamEnabled } from "../../../api/aiApi";
@@ -70,6 +71,12 @@ import { useSharedDeviceStream } from "./useSharedDeviceStream";
 import { isTeamDebateSession, roomSeatCount } from "../../../utils/debateRoomMode";
 import RoundStatusBar from "../../../components/debate/room/RoundStatusBar";
 import CompetitionReadyPanel from "../../../components/competition/room/CompetitionReadyPanel";
+import {
+  HiddenTopicNotice,
+  PREP_FINAL_SECONDS,
+  PrepStartingBanner,
+  TopicRevealCard,
+} from "../../../components/competition/room/TopicReveal";
 import RoomVideoGrid, { type RoomVideoTile } from "../../../components/debate/room/RoomVideoGrid";
 import { useRoomVideo } from "../../../hooks/useRoomVideo";
 import type { CompetitionMatchContext } from "../../../types";
@@ -815,9 +822,13 @@ const DebateRoom: React.FC = () => {
   const [coachingResult, setCoachingResult] = useState<CoachingResult | null>(null);
   const [isCoachingLoading, setIsCoachingLoading] = useState<boolean>(false);
 
-  // AI Hint states (free, auto-triggered once in Rebuttal round only)
+  // AI Hint states (free, auto-triggered once in Rebuttal round only; the BE keeps it to 1 per player per session)
   const [isHintLoading, setIsHintLoading] = useState<boolean>(false);
+  /** The free hint is not on screen yet: being written, retried (409 in progress) or failed (502). */
+  const [freeHintStatus, setFreeHintStatus] = useState<"idle" | "loading" | "retrying" | "failed">("idle");
   const autoHintRequestedRef = useRef<Set<string>>(new Set());
+  const hintRetryTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const hintInProgressRetriesRef = useRef(0);
   const [aiHintText, setAiHintText] = useState<string | null>(() => {
     try {
       return sessionStorage.getItem(AI_HINT_STORAGE_PREFIX + sessionId);
@@ -1025,7 +1036,11 @@ const DebateRoom: React.FC = () => {
     : 2;
   const seatsPerSide = Math.max(1, Math.floor(seatCount / 2));
   // The server says whether Round 1 has begun: the room stays locked until a response says so, not by its own clock
-  const isPreparing = Boolean(sessionDetails?.isPreparing);
+  // preparationSeconds = 0 (a competition with no per-turn preparation): the next speaker talks at once, no prep screen
+  const preparationSeconds = sessionDetails?.preparationSeconds ?? null;
+  const isPreparing = Boolean(sessionDetails?.isPreparing) && preparationSeconds !== 0;
+  // Competition match before every player is ready: the BE sends no topic (title "Trận đấu giải", motion "")
+  const isTopicHidden = Boolean(sessionDetails?.isTopicHidden);
   // The init effect only needs to know the session has loaded, not to run again on every poll of it
   const hasSessionDetails = Boolean(sessionDetails);
   const preparationEndsAt = sessionDetails?.preparationEndsAt ?? null;
@@ -1065,6 +1080,7 @@ const DebateRoom: React.FC = () => {
 
   const isCompetition =
     searchParams.get("mode") === "competition" ||
+    sessionDetails?.competitionId != null ||
     Boolean(
       sessionDetails &&
       (sessionDetails.debateType === 4 ||
@@ -1113,6 +1129,11 @@ const DebateRoom: React.FC = () => {
           : null
       : null;
   const hasTaskGuides = Boolean(sessionDetails?.proGuide?.trim() || sessionDetails?.conGuide?.trim());
+  // AI room: "Nhiệm vụ của bạn" is a tab of the right panel (the main column stays for the debate)
+  const aiTaskGuide =
+    isAiSession && taskSide && hasTaskGuides
+      ? { side: taskSide, proGuide: sessionDetails?.proGuide, conGuide: sessionDetails?.conGuide }
+      : null;
 
   // ONE source for the session data sent to the AI services: the Backend session first, then the URL.
   const backendLearnerSide: BackendDebateSide | null =
@@ -1314,7 +1335,7 @@ const DebateRoom: React.FC = () => {
         : isPreparing
           ? prepIsMine === false
             ? `${OPPONENT_PREPARING_TEXT}. Bạn chưa thể nói lúc này.`
-            : "Đang trong phút chuẩn bị. Bạn được nói khi hết giờ chuẩn bị."
+            : "Đang trong thời gian chuẩn bị. Bạn được nói khi hết giờ chuẩn bị."
           : opponentInitFailed
             ? "Chưa kết nối được Đối thủ AI. Vui lòng nhấn 'Thử lại' ở thanh thông báo phía trên."
             : opponentError === OPPONENT_SESSION_ID_ERROR
@@ -1379,7 +1400,7 @@ const DebateRoom: React.FC = () => {
   const briefingApplies = isBackendSession && userRoleInRoom === "Debater" && isParticipant;
   // Someone already spoke (the room reopened in a new tab mid-debate): too late for the briefing, it gates nothing
   const hasAnySpeech = messages.some((m) => Boolean(m.content?.trim()));
-  const briefingPending = briefingApplies && !briefingSeen && !hasAnySpeech;
+  const briefingPending = briefingApplies && !briefingSeen && !hasAnySpeech && !isTopicHidden;
   const acknowledgeBriefing = useCallback(() => {
     markMatchBriefingSeen(sessionId, currentUserId);
     setBriefingSeen(true);
@@ -1435,7 +1456,7 @@ const DebateRoom: React.FC = () => {
         setIsReconnecting(false);
         syncServerClock(res.data);
         setSessionDetails(res.data);
-        if (res.data.motion || res.data.topic || res.data.title) {
+        if (!res.data.isTopicHidden && (res.data.motion || res.data.topic || res.data.title)) {
           setMotionText(res.data.motion || res.data.topic || res.data.title);
         }
         // Sync server-owned status and round for both AI and P2P/2v2 sessions.
@@ -2424,6 +2445,36 @@ const DebateRoom: React.FC = () => {
   // undefined = not known yet: the AI score stays hidden until the room is known not to be a competition match
   const [competitionMatch, setCompetitionMatch] = useState<CompetitionMatchContext | null | undefined>(undefined);
 
+  // ── Topic reveal (competition): every player ready → the BE reveals the topic and starts the preparation ──
+  // Set when the reveal happened while this room was open: the card then plays its reveal
+  const [topicRevealedLive, setTopicRevealedLive] = useState(false);
+  const wasTopicHiddenRef = useRef(isTopicHidden);
+  useEffect(() => {
+    if (wasTopicHiddenRef.current && !isTopicHidden && sessionDetails) {
+      setTopicRevealedLive(true);
+      // The reveal card shows the motion: the briefing would only cover it
+      if (briefingApplies) acknowledgeBriefing();
+    }
+    wasTopicHiddenRef.current = isTopicHidden;
+  }, [isTopicHidden, sessionDetails, briefingApplies, acknowledgeBriefing]);
+  useEffect(() => setTopicRevealedLive(false), [sessionId]);
+  const onTopicRevealed = useCallback(() => {
+    void loadBackendSession(numSessionId);
+  }, [loadBackendSession, numSessionId]);
+  const topicRevealRef = useRef({ hidden: isTopicHidden, onRevealed: onTopicRevealed });
+  topicRevealRef.current = { hidden: isTopicHidden, onRevealed: onTopicRevealed };
+  // First preparation of a competition match: the reveal card and, in the last seconds, "Chuẩn bị bắt đầu"
+  const isRevealPrep =
+    isCompetition && isP2pOr2v2 && isPreparing && !isTopicHidden && !hasAnySpeech && !isTerminalBackendStatus;
+  const showPrepStarting = isRevealPrep && prepSecondsLeft > 0 && prepSecondsLeft <= PREP_FINAL_SECONDS;
+  const readyPlayers = useMemo(
+    () =>
+      (sessionDetails?.participants ?? [])
+        .filter((p) => !p.isAI && p.userId != null)
+        .map((p) => ({ userId: Number(p.userId), name: p.speakerName, side: sideLabelOf(p.side) })),
+    [sessionDetails?.participants]
+  );
+
   /** Uploads a finished turn recording; the argument id comes from the submit answer, else from the transcript. */
   async function saveTurnRecording(pending: Promise<FinishedRecording | null>, argumentIdFromSubmit?: number) {
     const fail = () => {
@@ -2454,6 +2505,10 @@ const DebateRoom: React.FC = () => {
     void loadBackendSession(numSessionId);
   };
   useMyMatchEvents({
+    onTopicRevealed: (e) => {
+      if (Number(e.debateSessionId) !== numSessionId) return;
+      onTopicRevealed();
+    },
     onForfeited: (e) => {
       if (!competitionMatch || Number(e.matchId) !== Number(competitionMatch.matchId)) return;
       if (userRoleInRoom !== "Debater" || isLeaving || clearedOnLeaveRef.current) return;
@@ -2591,6 +2646,11 @@ const DebateRoom: React.FC = () => {
       setPrepReadyUserIds(Array.isArray(data.readyUserIds) ? data.readyUserIds : []);
     },
     onSessionStarted: () => {
+      // A competition match: SessionStarted is the topic reveal (the room shows its own card)
+      if (topicRevealRef.current.hidden) {
+        topicRevealRef.current.onRevealed();
+        return;
+      }
       loadBackendSession(numSessionId);
       setRoomFeedback({
         text: "Trận tranh biện đã chính thức bắt đầu!",
@@ -2604,7 +2664,7 @@ const DebateRoom: React.FC = () => {
       if (data.isPreparing !== false && data.preparationEndsAt) {
         const endsAt = data.preparationEndsAt;
         setSessionDetails((prev) => {
-          if (!prev) return prev;
+          if (!prev || prev.preparationSeconds === 0) return prev; // no preparation in this room: the read below says who speaks
           const current = prev.isPreparing ? parseApiDate(prev.preparationEndsAt)?.getTime() ?? 0 : 0;
           if ((parseApiDate(endsAt)?.getTime() ?? 0) < current) return prev;
           return {
@@ -3079,7 +3139,18 @@ const DebateRoom: React.FC = () => {
   };
 
   // Single collapsible side panel toggle for AI Hints, Case Plan, and Evaluation
-  const handleToggleAssistantTab = (tab: "coach" | "caseplan" | "evaluator") => {
+  const aiPanelOpenedRef = useRef(false);
+  const aiRoomReady = isAiSession && !isLoadingBackendSession && (!isBackendSession || Boolean(sessionDetails));
+  useEffect(() => {
+    if (!aiRoomReady || aiPanelOpenedRef.current) return;
+    aiPanelOpenedRef.current = true;
+    const wide = typeof window !== "undefined" && typeof window.matchMedia === "function" && window.matchMedia("(min-width: 1024px)").matches;
+    if (!wide) return;
+    setSidebarTab(aiTaskGuide ? "task" : "coach");
+    setIsSidebarOpen(true);
+  }, [aiRoomReady, aiTaskGuide]);
+
+  const handleToggleAssistantTab = (tab: "coach" | "caseplan" | "evaluator" | "task") => {
     if (isSidebarOpen && sidebarTab === tab) {
       setIsSidebarOpen(false);
     } else {
@@ -4107,72 +4178,104 @@ const DebateRoom: React.FC = () => {
     sendArgumentRef.current = handleSendArgument;
   });
 
-  // Automatically fetch a free AI Hint ONCE when entering Round 2 (Rebuttal) in AI Debate & P2P 1v1/2v2.
+  // ── Free AI Hint (Rebuttal only) ──
+  // The BE allows one per player per session and answers a repeat (any requestId, after a reload, another tab)
+  // with the same hint (alreadyProcessed). sessionStorage only caches what is on screen: it never stops the call.
+  const clearHintRetry = useCallback(() => {
+    if (hintRetryTimerRef.current) clearTimeout(hintRetryTimerRef.current);
+    hintRetryTimerRef.current = null;
+  }, []);
+  const hintSessionRef = useRef(numSessionId);
+  hintSessionRef.current = numSessionId;
+  // Answers or retries that land after the Rebuttal is over (round 3, room finished) change nothing
+  const freeHintEligibleRef = useRef(false);
+
+  const requestFreeHint = useCallback(
+    (sid: number) => {
+      clearHintRetry();
+      if (hintSessionRef.current !== sid || !freeHintEligibleRef.current) return;
+      // A new requestId every call: the BE dedupes per player and session, not per request
+      const requestId = `auto-hint-${sid}-r2-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+      setIsHintLoading(true);
+      setFreeHintStatus((st) => (st === "retrying" ? st : "loading"));
+
+      const onFailure = (failure: unknown) => {
+        if (unmountedRef.current || hintSessionRef.current !== sid || !freeHintEligibleRef.current) return;
+        const code = getAiHintErrorCode(failure);
+        if (code === "AI_HINT_REBUTTAL_ONLY") {
+          setFreeHintStatus("idle"); // not the Rebuttal any more: nothing to show
+        } else if (code === "AI_HINT_IN_PROGRESS" && hintInProgressRetriesRef.current < AI_HINT_IN_PROGRESS_MAX_RETRIES) {
+          // Another tab is writing it: ask again in 5 s (at most 6 times)
+          hintInProgressRetriesRef.current += 1;
+          setFreeHintStatus("retrying");
+          hintRetryTimerRef.current = setTimeout(() => requestFreeHint(sid), AI_HINT_RETRY_MS);
+        } else {
+          // AI_HINT_FAILED (the hint is not used up), still in progress after 6 tries, or any other error
+          setFreeHintStatus("failed");
+        }
+      };
+
+      void paymentApi
+        .requestArgumentHint({ sessionId: sid, roundNumber: 2, requestId })
+        .then((res) => {
+          if (unmountedRef.current || hintSessionRef.current !== sid || !freeHintEligibleRef.current) return;
+          if (res?.success && res.data) {
+            const extractedEvidence = extractSuggestedEvidence(res.data.hint);
+            setAiHintEvidence(extractedEvidence);
+            setAiHintText(formatAiHintContent(res.data.hint, { includeEvidence: extractedEvidence.length === 0 }));
+            setFreeHintStatus("idle");
+          } else {
+            onFailure(res);
+          }
+        })
+        .catch(onFailure)
+        .finally(() => {
+          if (!unmountedRef.current) setIsHintLoading(false);
+        });
+    },
+    [clearHintRetry]
+  );
+
+  // "Thử lại" after a failure: a fresh request (new requestId), the in-progress budget starts again
+  const retryFreeHint = useCallback(() => {
+    if (!numSessionId) return;
+    hintInProgressRetriesRef.current = 0;
+    setFreeHintStatus("loading");
+    requestFreeHint(numSessionId);
+  }, [numSessionId, requestFreeHint]);
+
+  // Automatically fetch the free AI Hint ONCE when entering Round 2 (Rebuttal) in AI Debate & P2P 1v1/2v2.
   // Never triggered in Opening (Round 1), Closing (Round 3), or Competition matches.
+  const freeHintEligible =
+    isBackendSession && !isCompetition && userRoleInRoom === "Debater" && currentRound === 2 && !EffectiveDebateCompleted && Boolean(numSessionId);
+  freeHintEligibleRef.current = freeHintEligible;
   useEffect(() => {
-    const isRebuttalRound = currentRound === 2;
-    if (
-      !isBackendSession ||
-      isCompetition ||
-      userRoleInRoom !== "Debater" ||
-      !isRebuttalRound ||
-      EffectiveDebateCompleted ||
-      !numSessionId
-    ) {
+    if (!freeHintEligible) {
+      // Left the Rebuttal (or the room is over): no more retries.
+      // The key stays: one automatic request per room visit (the BE answers a later one with the same hint anyway).
+      clearHintRetry();
+      setFreeHintStatus("idle");
       return;
     }
-
-    const hintKey = `auto-hint-${numSessionId}-r${currentRound}`;
+    const hintKey = `auto-hint-${numSessionId}-r2`;
     if (autoHintRequestedRef.current.has(hintKey)) return;
-
-    try {
-      if (sessionStorage.getItem(AI_HINT_STORAGE_PREFIX + "requested_" + hintKey) === "1" && (aiHintText || aiHintEvidence.length > 0)) {
-        autoHintRequestedRef.current.add(hintKey);
-        return;
-      }
-    } catch {
-      // Ignore storage errors
-    }
-
     autoHintRequestedRef.current.add(hintKey);
+    hintInProgressRetriesRef.current = 0;
     setSidebarTab("coach");
     setIsSidebarOpen(true);
-    setIsHintLoading(true);
+    requestFreeHint(numSessionId);
+  }, [freeHintEligible, numSessionId, requestFreeHint, clearHintRetry]);
 
-    void paymentApi
-      .requestArgumentHint({
-        sessionId: numSessionId,
-        roundNumber: currentRound,
-        requestId: hintKey,
-      })
-      .then((res) => {
-        if (unmountedRef.current) return;
-        if (res?.success && res.data) {
-          const extractedEvidence = extractSuggestedEvidence(res.data.hint);
-          setAiHintEvidence(extractedEvidence);
-          setAiHintText(
-            formatAiHintContent(res.data.hint, { includeEvidence: extractedEvidence.length === 0 })
-          );
-          setSidebarTab("coach");
-          setIsSidebarOpen(true);
-          try {
-            sessionStorage.setItem(AI_HINT_STORAGE_PREFIX + "requested_" + hintKey, "1");
-          } catch {
-            // Ignore storage errors
-          }
-        }
-      })
-      .catch(() => {
-        // Allow retry on reload if request failed transiently
-        autoHintRequestedRef.current.delete(hintKey);
-      })
-      .finally(() => {
-        if (!unmountedRef.current) setIsHintLoading(false);
-      });
-  }, [isBackendSession, isCompetition, userRoleInRoom, currentRound, EffectiveDebateCompleted, numSessionId, aiHintText, aiHintEvidence.length]);
+  // Unmount or another session in the same room component: a pending retry of the old one never fires
+  useEffect(() => clearHintRetry, [clearHintRetry, numSessionId]);
 
   // Convert evaluation suggestions & AI Coaching result (/coaching/argument) to coaching advice cards
   const showRebuttalHint = currentRound === 2 && !isCompetition && (Boolean(aiHintText) || aiHintEvidence.length > 0);
+  // Loading / failed: shown in place of the hint card, never on top of a hint already there (cached)
+  const freeHintState: FreeHintState | null =
+    currentRound === 2 && !isCompetition && !showRebuttalHint && freeHintStatus !== "idle"
+      ? { status: freeHintStatus, onRetry: retryFreeHint }
+      : null;
   const coachingAdvice: CoachingAdvice[] = [
     ...(showRebuttalHint
       ? [
@@ -4580,7 +4683,7 @@ const DebateRoom: React.FC = () => {
     <div className="w-full flex flex-col h-[calc(100vh-5.5rem)] min-h-[580px] bg-white dark:bg-[#080F1B] rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-2xs overflow-hidden">
       {/* 1. COMPACT STICKY HEADER */}
       <DebateHeader
-        motionText={motionText}
+        motionText={isTopicHidden ? "Đề chưa công bố" : motionText}
         difficulty={isAiSession ? sessionDetails?.difficulty ?? null : null}
         mode={roomMode}
         userRoleInRoom={userRoleInRoom}
@@ -4600,7 +4703,7 @@ const DebateRoom: React.FC = () => {
         canSubmitDebate={EffectiveDebateCompleted}
         onExit={() => requestExit(isP2pOr2v2 ? matchesTabPath("rooms") : "/debater/dashboard")}
         onSubmitDebate={handleFinishDebate}
-        onOpenGuide={briefingApplies && sessionDetails ? () => setBriefingReopened(true) : undefined}
+        onOpenGuide={briefingApplies && sessionDetails && !isTopicHidden ? () => setBriefingReopened(true) : undefined}
       />
 
       <OutOfPassesDialog
@@ -4613,7 +4716,7 @@ const DebateRoom: React.FC = () => {
         }}
       />
 
-      {(showBriefing || (briefingReopened && briefingApplies)) && sessionDetails && (
+      {(showBriefing || (briefingReopened && briefingApplies)) && sessionDetails && !isTopicHidden && (
         <MatchBriefing
           motion={motionText}
           mode={roomMode}
@@ -4639,8 +4742,16 @@ const DebateRoom: React.FC = () => {
           waiting={sessionDetails?.status === 1 || String(sessionDetails?.status) === "Waiting"}
           onStaff={() => setWatchRedirect(true)}
           onContext={setCompetitionMatch}
+          players={readyPlayers}
+          myUserId={myNumericUserId}
+          topicHidden={isTopicHidden}
         />
       )}
+
+      {isRevealPrep && (
+        <TopicRevealCard motion={motionText} secondsLeft={prepSecondsLeft} animate={topicRevealedLive} />
+      )}
+      {showPrepStarting && <PrepStartingBanner secondsLeft={prepSecondsLeft} />}
 
       {!isAiDeviceSetup && !isWaitingInLobby && !isLoadingBackendSession && (
         <RoundStatusBar
@@ -4648,6 +4759,7 @@ const DebateRoom: React.FC = () => {
           totalRounds={totalRounds}
           roundLabel={displayRoundLabel}
           isPreparing={isPreparing}
+          prepTotalSeconds={preparationSeconds}
           prepSide={prepSide}
           prepIsMine={prepIsMine}
           afterASpeech={messages.some((m) => Boolean(m.content?.trim()))}
@@ -4875,14 +4987,16 @@ const DebateRoom: React.FC = () => {
                 </span>
               </div>
               <h2 className="text-xl sm:text-2xl font-black text-slate-900 dark:text-[#F8FAFC]">
-                {sessionDetails.title || motionText}
+                {sessionDetails.title || (isTopicHidden ? "Trận đấu giải" : motionText)}
               </h2>
-              <p className="text-xs sm:text-sm text-slate-500">
-                Kiến nghị:{" "}
-                <span className="font-semibold text-slate-700 dark:text-slate-300">
-                  &ldquo;{sessionDetails.topic || motionText}&rdquo;
-                </span>
-              </p>
+              {!isTopicHidden && (
+                <p className="text-xs sm:text-sm text-slate-500">
+                  Kiến nghị:{" "}
+                  <span className="font-semibold text-slate-700 dark:text-slate-300">
+                    &ldquo;{sessionDetails.topic || motionText}&rdquo;
+                  </span>
+                </p>
+              )}
             </div>
 
             <div className="p-3.5 bg-slate-50 dark:bg-[#060d1a] rounded-2xl border border-slate-200 dark:border-slate-800 flex items-center gap-3 shrink-0">
@@ -4907,7 +5021,9 @@ const DebateRoom: React.FC = () => {
             </div>
           </div>
 
-          {taskSide && hasTaskGuides && (
+          {isTopicHidden && !competitionMatch?.mySide && <HiddenTopicNotice />}
+
+          {taskSide && hasTaskGuides && !isTopicHidden && (
             <TaskGuidePanel
               side={taskSide}
               proGuide={sessionDetails.proGuide}
@@ -5110,7 +5226,7 @@ const DebateRoom: React.FC = () => {
             </div>
 
             <div className="flex items-center gap-3 w-full sm:w-auto justify-end">
-              {isHost ? (
+              {isCompetition ? null : isHost ? (
                 <button
                   type="button"
                   onClick={handleStartDebateSession}
@@ -5291,7 +5407,7 @@ const DebateRoom: React.FC = () => {
               />
             )}
 
-            {taskSide && hasTaskGuides && !isAiDeviceSetup && (
+            {taskSide && hasTaskGuides && !isAiDeviceSetup && !isAiSession && (
               <TaskGuidePanel
                 className="mx-4 mt-3"
                 side={taskSide}
@@ -5301,7 +5417,7 @@ const DebateRoom: React.FC = () => {
               />
             )}
 
-            {isPreparing && (
+            {isPreparing && !isAiSession && (
               <PreparationPanel
                 motion={motionText}
                 side={userRoleInRoom === "Debater" && isParticipant ? debaterSide : null}
@@ -5479,6 +5595,7 @@ const DebateRoom: React.FC = () => {
               onToggleRecording={handleToggleRecording}
               onRunSampleMultimodal={handleRunSampleMultimodal}
               onToggleAssistantTab={handleToggleAssistantTab}
+              showTaskTab={Boolean(aiTaskGuide)}
             />
           </div>
 
@@ -5505,7 +5622,10 @@ const DebateRoom: React.FC = () => {
             onClose={() => setIsSidebarOpen(false)}
             onRequestCoaching={handleRequestEvaluation}
             isHintLoading={isHintLoading}
+            freeHint={freeHintState}
+            hintActive={showRebuttalHint || freeHintState !== null}
             evidenceSessionId={evidenceSessionId}
+            taskGuide={aiTaskGuide}
           />
         </div>
       )}

@@ -18,6 +18,8 @@ import CheckInStatus from "../../../../components/competition/common/CheckInStat
 import { useMyMatchEvents } from "../../../../hooks/useCompetitionStarted";
 import { isBefore } from "../../../../utils/competitionTime";
 import StartMatchSheet, { type StartMatchTarget } from "../../shared/StartMatchSheet";
+import ReadyWaitStep, { readyProgressOf } from "../../shared/ReadyWaitStep";
+import MatchTimingSection from "../../../../components/competition/match/MatchTimingSection";
 import { slotText } from "../../../../components/competition/bracket/BracketMatchCard";
 import { Link } from "react-router-dom";
 import { reviewPath, useFromHere, watchPath } from "../../shared/organizerNav";
@@ -107,8 +109,14 @@ const BracketTab: React.FC<Props> = ({ competition, judges, isOwner, isJudge = f
         const next = new Map(prev);
         next.set(e.matchId, {
           ...cur,
-          checkIn: { ...(cur.checkIn ?? { proReady: false, conReady: false }), proReady: e.proReady, conReady: e.conReady },
-          // Someone still missing: cannot start. Both here: ask the server (it decides canStart).
+          checkIn: {
+            ...(cur.checkIn ?? { proReady: false, conReady: false }),
+            proReady: e.proReady,
+            conReady: e.conReady,
+            ...(Array.isArray(e.readyUserIds) ? { readyUserIds: e.readyUserIds } : {}),
+            ...(typeof e.totalPlayers === "number" ? { totalPlayers: e.totalPlayers } : {}),
+          },
+          // Someone still missing: no retry. Everyone here: ask the server (it decides canStart).
           canStart: e.proReady && e.conReady ? cur.canStart : false,
         });
         return next;
@@ -117,6 +125,10 @@ const BracketTab: React.FC<Props> = ({ competition, judges, isOwner, isJudge = f
     },
     onForfeited: (e) => {
       if (e.competitionId === id) reload();
+    },
+    // The topic was revealed (the match is now running): its footer changes
+    onTopicRevealed: (e) => {
+      if (Number(e.competitionId) === Number(id)) void fetchOrgMatches();
     },
   });
 
@@ -277,7 +289,6 @@ const BracketTab: React.FC<Props> = ({ competition, judges, isOwner, isJudge = f
   const smallBtn =
     "inline-flex h-8 shrink-0 cursor-pointer items-center gap-1 rounded-ap-pill px-(--s-3) text-(length:--text-caption) font-medium transition-colors duration-(--t-fast) focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-accent/30";
   const softBtn = `${smallBtn} bg-accent-soft text-accent hover:bg-accent/15`;
-  const fillBtn = `${smallBtn} bg-accent text-accent-contrast hover:bg-accent-hover`;
   const linkBtn = "text-(length:--text-caption) font-medium text-accent hover:underline focus-visible:outline-none focus-visible:underline";
 
   /** Under each card: time, judge, then the one next step for this match. */
@@ -289,7 +300,7 @@ const BracketTab: React.FC<Props> = ({ competition, judges, isOwner, isJudge = f
     const sessionStatus = org?.debateSessionStatus ?? m.debateSessionStatus ?? null;
     const scheduledAt = org?.scheduledAt ?? m.scheduledAt ?? null;
     const checkIn = org?.checkIn ?? m.checkIn ?? null;
-    // Without the list, start only when both sides are known to be here
+    // Every player ready while the session is still Waiting: the retry "Công bố đề" (the server decides)
     const canStart =
       org?.canStart ?? (status === "Ready" && Boolean(sessionId) && sessionStatus === "Waiting" && Boolean(checkIn?.proReady && checkIn?.conReady));
     const canForfeit = Boolean(org?.canForfeit);
@@ -306,24 +317,14 @@ const BracketTab: React.FC<Props> = ({ competition, judges, isOwner, isJudge = f
     } else if (status === "Ready" && sessionId && (sessionStatus == null || sessionStatus === "Waiting")) {
       step = (
         <>
-          <button
-            type="button"
-            disabled={!canStart}
-            aria-describedby={canStart ? undefined : `start-note-${m.matchId}`}
-            onClick={() => setStarting({ debateSessionId: sessionId, scheduledAt, proName: slotText(m.pro), conName: slotText(m.con) })}
-            className={`${fillBtn} disabled:cursor-not-allowed disabled:opacity-50`}
-          >
-            <Play size={14} aria-hidden="true" /> Bắt đầu trận
-          </button>
-          {canStart ? (
-            <Link to={watchPath(sessionId)} state={fromHere} className={linkBtn}>
-              Quan sát
-            </Link>
-          ) : (
-            <span id={`start-note-${m.matchId}`} className="text-(length:--text-caption) text-label-secondary">
-              Chờ cả hai bên có mặt
-            </span>
-          )}
+          <ReadyWaitStep
+            progress={readyProgressOf(checkIn, competition.competitionType === "TEAM" ? 2 : 1)}
+            canReveal={canStart}
+            onReveal={() => setStarting({ debateSessionId: sessionId, scheduledAt, proName: slotText(m.pro), conName: slotText(m.con) })}
+          />
+          <Link to={watchPath(sessionId)} state={fromHere} className={linkBtn}>
+            Quan sát
+          </Link>
         </>
       );
     } else if (status === "Ongoing" && sessionId) {
@@ -538,7 +539,7 @@ const BracketTab: React.FC<Props> = ({ competition, judges, isOwner, isJudge = f
           target={starting}
           onStarted={() => {
             setStarting(null);
-            setToast("Đã bắt đầu trận");
+            setToast("Đã công bố đề");
             reload();
           }}
           onCancel={() => setStarting(null)}
@@ -569,7 +570,7 @@ const BracketTab: React.FC<Props> = ({ competition, judges, isOwner, isJudge = f
           className="fixed inset-0 z-50 flex items-end justify-center bg-(--scrim) p-4 backdrop-blur-sm sm:items-center"
           onClick={(e) => e.target === e.currentTarget && busy === null && setPreparing(null)}
         >
-          <div className="w-full max-w-md space-y-(--s-4) rounded-ap-xl bg-elevated p-(--s-6) shadow-ap-lg">
+          <div className="max-h-[calc(100dvh-2rem)] w-full max-w-md space-y-(--s-4) overflow-y-auto rounded-ap-xl bg-elevated p-(--s-6) shadow-ap-lg">
             <div className="flex items-start justify-between gap-(--s-3)">
               <h2 id="prepare-title" className="text-(length:--text-headline) font-semibold">
                 Chuẩn bị phiên · Trận {preparing.bracketPosition}
@@ -595,6 +596,13 @@ const BracketTab: React.FC<Props> = ({ competition, judges, isOwner, isJudge = f
                 </option>
               ))}
             </select>
+            <MatchTimingSection
+              competitionId={id}
+              matchId={preparing.matchId}
+              defaultPrepSeconds={competition.matchPrepSeconds}
+              defaultTurnSeconds={competition.matchTurnSeconds}
+              defaultTurnPrepSeconds={competition.matchTurnPrepSeconds}
+            />
             <DialogError message={dialogError} />
             <div className="flex justify-end gap-(--s-2)">
               <button type="button" onClick={() => setPreparing(null)} disabled={busy !== null} className={secondaryBtn}>

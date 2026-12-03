@@ -12,6 +12,7 @@ import {
 import { useAuth } from "../../../hooks/useAuth";
 import competitionApi from "../../../api/competitionApi";
 import { visibleToLearners } from "../../../utils/competitionVisibility";
+import { isEliminated } from "../../../utils/myCompetitionStanding";
 import { CompetitionListItem, MyCompetition, MyMatch } from "../../../types";
 import CompetitionStatusBadge from "../../../components/competition/CompetitionStatusBadge";
 import CompetitionTypeBadge from "../../../components/competition/CompetitionTypeBadge";
@@ -47,7 +48,10 @@ const Competitions: React.FC = () => {
   // Filters
   const [keyword, setKeyword] = useState("");
   const [typeFilter, setTypeFilter] = useState<string>("all");
-  const [statusFilter, setStatusFilter] = useState<string>("all");
+  // The list only has current competitions now (BE default scope): upcoming or ongoing
+  const [statusFilter, setStatusFilter] = useState<"all" | "upcoming" | "ongoing">("all");
+  // "Đang & sắp diễn ra" (BE default) or "Đã kết thúc" (scope=past)
+  const [listScope, setListScope] = useState<"current" | "past">("current");
 
   // Competitions I take part in (active ones; the count is the tab badge)
   const [myActive, setMyActive] = useState<MyCompetition[]>([]);
@@ -81,11 +85,13 @@ const Competitions: React.FC = () => {
       const res = await competitionApi.getCompetitions({
         keyword: keyword.trim() || undefined,
         competitionType: typeFilter !== "all" ? typeFilter : undefined,
-        status: statusFilter !== "all" ? statusFilter : undefined,
+        ...(listScope === "past" ? { scope: "past" as const } : { status: statusFilter === "ongoing" ? "Ongoing" : undefined }),
       });
       if (res.success && res.data) {
         // A cancelled competition is not offered to learners (the Backend still lists it)
-        setCompetitions(visibleToLearners(res.data));
+        const current = visibleToLearners(res.data);
+        // "Sắp diễn ra": everything not running yet (Draft, open or closed registration)
+        setCompetitions(listScope === "current" && statusFilter === "upcoming" ? current.filter((c) => c.status !== "Ongoing") : current);
 
       } else {
         setCompetitions([]);
@@ -96,7 +102,7 @@ const Competitions: React.FC = () => {
     } finally {
       setLoading(false);
     }
-  }, [keyword, typeFilter, statusFilter]);
+  }, [keyword, typeFilter, statusFilter, listScope]);
 
   useEffect(() => {
     fetchCompetitions();
@@ -154,7 +160,8 @@ const Competitions: React.FC = () => {
     "inline-flex min-h-11 cursor-pointer items-center gap-(--s-2) text-(length:--text-callout) font-medium text-accent hover:underline focus-visible:outline-none focus-visible:underline";
   const mainTabs = [
     { id: "competitions" as const, label: "Cuộc thi & Giải đấu" },
-    { id: "my-competitions" as const, label: "Cuộc thi của tôi", count: myActive.length },
+    // The badge counts competitions I still play (not the ones I am out of)
+    { id: "my-competitions" as const, label: "Cuộc thi của tôi", count: myActive.filter((c) => !isEliminated(c)).length },
     { id: "leaderboard" as const, label: "Bảng xếp hạng" },
   ];
 
@@ -231,6 +238,28 @@ const Competitions: React.FC = () => {
       {/* ── Tab 1: All Competitions ── */}
       {mainTab === "competitions" && (
         <div id="comp-panel-competitions" role="tabpanel" aria-labelledby="comp-tab-competitions" className="space-y-(--s-5)">
+          {/* Current or ended competitions */}
+          <div role="group" aria-label="Phạm vi giải đấu" className="inline-flex gap-1 rounded-ap-pill bg-canvas-secondary p-1">
+            {(
+              [
+                ["current", "Đang & sắp diễn ra"],
+                ["past", "Đã kết thúc"],
+              ] as const
+            ).map(([v, label]) => (
+              <button
+                key={v}
+                type="button"
+                aria-pressed={listScope === v}
+                onClick={() => setListScope(v)}
+                className={`min-h-10 cursor-pointer rounded-ap-pill px-(--s-5) text-(length:--text-callout) font-medium transition-[background-color,box-shadow,color] duration-(--t-base) ease-ap motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-accent/30 ${
+                  listScope === v ? "bg-elevated text-label shadow-ap-sm" : "text-label-secondary hover:text-label"
+                }`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+
           {/* Search and filters */}
           <div className="flex flex-col gap-(--s-3) sm:flex-row sm:items-center">
             <div role="search" className="relative flex-1">
@@ -257,18 +286,18 @@ const Competitions: React.FC = () => {
                 <option value="TEAM">Đồng đội</option>
               </select>
 
+              {listScope === "current" && (
               <select
                 aria-label="Lọc theo trạng thái"
                 className={`${fieldClass} w-auto`}
                 value={statusFilter}
-                onChange={(e) => setStatusFilter(e.target.value)}
+                onChange={(e) => setStatusFilter(e.target.value as typeof statusFilter)}
               >
-                <option value="all">Tất cả trạng thái</option>
-                <option value="OpenRegistration">Đang mở đăng ký</option>
-                <option value="RegistrationClosed">Đã đóng đăng ký</option>
-                <option value="Ongoing">Đang diễn ra</option>
-                <option value="Completed">Đã hoàn thành</option>
+                <option value="all">Tất cả</option>
+                <option value="upcoming">Sắp diễn ra</option>
+                <option value="ongoing">Đang diễn ra</option>
               </select>
+              )}
 
               <button
                 type="button"
@@ -295,7 +324,7 @@ const Competitions: React.FC = () => {
           ) : competitions.length === 0 ? (
             <EmptyState
               variant="illustration"
-              title="Chưa có giải đấu nào phù hợp"
+              title={listScope === "past" ? "Chưa có giải đấu nào đã kết thúc" : "Chưa có giải đấu nào phù hợp"}
               description="Hiện tại chưa có cuộc thi nào được công khai hoặc phù hợp với bộ lọc tìm kiếm của bạn."
             />
           ) : (
@@ -359,7 +388,7 @@ const Competitions: React.FC = () => {
                           <span className="relative inline-flex h-2 w-2 rounded-full bg-accent" />
                         </span>
                       )}
-                      {isOngoing ? "Đang diễn ra • Xem phòng" : isOpenReg ? "Xem & Đăng ký" : "Xem chi tiết"}
+                      {isOngoing ? "Đang diễn ra • Xem phòng" : isOpenReg ? "Xem & Đăng ký" : isCompleted ? "Xem kết quả & chứng nhận" : "Xem chi tiết"}
                       <ChevronRight size={16} className="transition-transform duration-(--t-base) group-hover:translate-x-0.5 motion-reduce:transform-none" aria-hidden="true" />
                     </span>
                   </article>
@@ -376,6 +405,7 @@ const Competitions: React.FC = () => {
           <MyCompetitionsPanel
             active={{ items: myActive, loading: myActiveLoading, error: myActiveError, reload: () => void fetchMyActive() }}
             onViewCompetition={(id) => navigate(`/debater/competitions/${id}`)}
+            onViewBracket={(id) => navigate(`/debater/competitions/${id}?tab=bracket`)}
             onBrowse={() => setMainTab("competitions")}
             refreshKey={myRefresh}
           />

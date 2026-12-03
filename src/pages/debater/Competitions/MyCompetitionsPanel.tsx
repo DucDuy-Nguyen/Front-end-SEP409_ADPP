@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { AlertCircle, ChevronDown, Trophy } from "lucide-react";
+import { AlertCircle, ChevronDown, GitBranch, Trophy } from "lucide-react";
 import competitionApi from "../../../api/competitionApi";
 import { MyCompetition, MyCompetitionScope, MyMatch } from "../../../types";
 import { statusLabel } from "../../organizer/shared/organizerUi";
@@ -8,6 +8,7 @@ import CompetitionTime from "../../../components/competition/common/CompetitionT
 import MyMatchCard, { forfeitText } from "../../../components/competition/common/MyMatchCard";
 import { MatchStatusBadge } from "../../../components/competition/bracket/BracketMatchCard";
 import { hasOfficialResult } from "../../../components/competition/matchStatus";
+import { eliminatedLabel, isEliminated, lastLossText, lastLostMatch, stillPlayingFirst } from "../../../utils/myCompetitionStanding";
 
 export interface MyCompetitionsState {
   items: MyCompetition[];
@@ -20,6 +21,8 @@ interface Props {
   /** Active list, loaded by the page (its count is the tab badge). */
   active: MyCompetitionsState;
   onViewCompetition: (competitionId: number) => void;
+  /** "Xem nhánh đấu" of a competition I am out of (default: the competition page). */
+  onViewBracket?: (competitionId: number) => void;
   onBrowse: () => void;
   /** Bump to reload the history (when a competition started). */
   refreshKey?: number;
@@ -123,15 +126,34 @@ const MatchList: React.FC<{ matches: MyMatch[]; id: string; competitionId: numbe
     </ul>
   );
 
-const CompetitionCard: React.FC<{ c: MyCompetition; history: boolean; onView: () => void; onChanged?: () => void }> = ({
+/** Out of a competition that still runs: where I stopped, the last loss, and the way to the bracket. No match actions. */
+const EliminatedSummary: React.FC<{ c: MyCompetition; onViewBracket: () => void }> = ({ c, onViewBracket }) => {
+  const loss = lastLossText(lastLostMatch(c));
+  return (
+    <div data-testid={`eliminated-${c.competitionId}`} className="flex flex-wrap items-center justify-between gap-(--s-3) rounded-ap-lg bg-canvas-secondary p-(--s-4)">
+      <div className="min-w-0 space-y-0.5">
+        <p className="text-(length:--text-callout) font-semibold text-label">{eliminatedLabel(c)}</p>
+        {loss && <p className="text-(length:--text-callout) tabular-nums text-label-secondary">Trận gần nhất: {loss}</p>}
+        <p className="text-(length:--text-caption) text-label-secondary">Giải vẫn đang diễn ra — bạn có thể theo dõi các trận còn lại.</p>
+      </div>
+      <button type="button" onClick={onViewBracket} className={`${pill} min-h-11 bg-elevated text-label shadow-ap-sm hover:text-accent`}>
+        <GitBranch size={15} aria-hidden="true" /> Xem nhánh đấu
+      </button>
+    </div>
+  );
+};
+
+const CompetitionCard: React.FC<{ c: MyCompetition; history: boolean; onView: () => void; onViewBracket?: () => void; onChanged?: () => void }> = ({
   c,
   history,
   onView,
+  onViewBracket,
   onChanged,
 }) => {
   const [open, setOpen] = useState(false);
-  const rb = resultBadge(c);
-  const cm = c.currentMatch;
+  const out = !history && isEliminated(c);
+  const rb = out ? { text: "Đã dừng bước", tone: "bg-canvas-secondary text-label-secondary" } : resultBadge(c);
+  const cm = out ? null : c.currentMatch;
   const listId = `my-comp-matches-${c.competitionId}`;
 
   return (
@@ -176,7 +198,9 @@ const CompetitionCard: React.FC<{ c: MyCompetition; history: boolean; onView: ()
 
       {!history && cm && <MyMatchCard match={cm} competitionId={c.competitionId} onChanged={onChanged} />}
 
-      {!history && (
+      {out && <EliminatedSummary c={c} onViewBracket={onViewBracket ?? onView} />}
+
+      {!history && !out && (
         <div>
           <button type="button" onClick={onView} className={`${pill} bg-canvas-secondary text-label hover:text-accent`}>
             Xem giải
@@ -189,7 +213,7 @@ const CompetitionCard: React.FC<{ c: MyCompetition; history: boolean; onView: ()
   );
 };
 
-const MyCompetitionsPanel: React.FC<Props> = ({ active, onViewCompetition, onBrowse, refreshKey = 0 }) => {
+const MyCompetitionsPanel: React.FC<Props> = ({ active, onViewCompetition, onViewBracket, onBrowse, refreshKey = 0 }) => {
   const [scope, setScope] = useState<MyCompetitionScope>("active");
   const [history, setHistory] = useState<MyCompetition[]>([]);
   const [historyLoading, setHistoryLoading] = useState(false);
@@ -222,7 +246,8 @@ const MyCompetitionsPanel: React.FC<Props> = ({ active, onViewCompetition, onBro
   }, [refreshKey]);
 
   const isHistory = scope === "history";
-  const items = isHistory ? history : active.items;
+  // Competitions I still play come first; the ones I am out of follow
+  const items = isHistory ? history : stillPlayingFirst(active.items);
   const loading = isHistory ? historyLoading || (!historyLoaded && !historyError) : active.loading;
   const error = isHistory ? historyError : active.error;
   const retry = isHistory ? () => void loadHistory() : active.reload;
@@ -280,6 +305,7 @@ const MyCompetitionsPanel: React.FC<Props> = ({ active, onViewCompetition, onBro
               c={c}
               history={isHistory}
               onView={() => onViewCompetition(c.competitionId)}
+              onViewBracket={() => (onViewBracket ?? onViewCompetition)(c.competitionId)}
               onChanged={active.reload}
             />
           ))}

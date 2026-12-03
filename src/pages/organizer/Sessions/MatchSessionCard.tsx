@@ -1,14 +1,15 @@
 import React from "react";
 import { UserCodeTag } from "../../../components/common/UserCode";
 import { Link } from "react-router-dom";
-import { Clock, Eye, Gavel, Play } from "lucide-react";
+import { Clock, Eye, Gavel } from "lucide-react";
 import type { MatchSession } from "../../../types";
 import { formatMatchTime } from "../../../utils/competitionTime";
-import { badge, primaryBtn, secondaryBtn } from "../shared/organizerUi";
+import { badge, secondaryBtn } from "../shared/organizerUi";
 import { MATCH_TONE_CLASS } from "../../../components/competition/matchStatus";
 import MatchPresence, { SessionStatusBanner } from "./MatchPresence";
 import { countdown, isWaitingRoom, sessionBanner, sessionStatusInfo } from "./sessionLogic";
 import { reviewPath, useFromHere, watchPath } from "../shared/organizerNav";
+import ReadyWaitStep, { sessionReadyProgress } from "../shared/ReadyWaitStep";
 
 interface Props {
   competitionId: number;
@@ -17,6 +18,7 @@ interface Props {
   /** Just became "both ready": lit for a moment. */
   highlighted?: boolean;
   onPrepare: (m: MatchSession) => void;
+  /** "Công bố đề": the retry when every player is ready but the session is still Waiting. */
   onStart: (m: MatchSession) => void;
   onForfeit: (m: MatchSession) => void;
   /** For "Chưa diễn ra" (both sides known, competition not started). */
@@ -34,14 +36,7 @@ const MatchSessionCard: React.FC<Props> = ({ competitionId, match: m, now, highl
   const waiting = isWaitingRoom(m);
   const toStart = countdown(m.scheduledAt, now);
   const toDeadline = waiting ? countdown(m.checkInDeadline, now) : null;
-  const startInBanner = banner?.tone === "success" && m.canStart;
   const title = `Trận ${m.bracketPosition}`;
-
-  const startButton = (
-    <button type="button" onClick={() => onStart(m)} className={primaryBtn}>
-      <Play size={15} aria-hidden="true" /> Bắt đầu trận
-    </button>
-  );
 
   return (
     <article
@@ -87,7 +82,9 @@ const MatchSessionCard: React.FC<Props> = ({ competitionId, match: m, now, highl
 
       <MatchPresence match={m} />
 
-      {banner && <SessionStatusBanner banner={banner} action={startInBanner ? startButton : undefined} />}
+      {banner && <SessionStatusBanner banner={banner} />}
+
+      {waiting && <ReadyWaitStep progress={sessionReadyProgress(m)} canReveal={m.canStart} onReveal={() => onStart(m)} />}
 
       <div className="flex flex-wrap items-center gap-(--s-2)">
         {m.canPrepare && (
@@ -95,7 +92,6 @@ const MatchSessionCard: React.FC<Props> = ({ competitionId, match: m, now, highl
             Chuẩn bị phiên
           </button>
         )}
-        {m.canStart && !startInBanner && startButton}
         {m.canWatch && m.debateSessionId && (
           <Link to={watchPath(m.debateSessionId)} state={fromHere} className={linkAction}>
             <Eye size={15} aria-hidden="true" /> Quan sát

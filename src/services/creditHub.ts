@@ -39,8 +39,36 @@ export interface CompetitionMatchReadyEvent {
   competitionId: number;
   matchId: number;
   debateSessionId: number;
-  topicTitle: string;
+  /** No longer sent: the topic stays hidden until every player is ready. */
+  topicTitle?: string;
   scheduledAt?: string | null;
+}
+
+/** Every player pressed "ready": the BE revealed the topic and the preparation clock started. */
+export interface MatchTopicRevealedEvent {
+  competitionId: number;
+  matchId: number;
+  debateSessionId: number;
+  topicId?: number | null;
+  topicTitle: string;
+  motion?: string | null;
+  revealedAt: string;
+  /** When turn 1 starts: compare with serverTime, never with the device clock. */
+  preparationEndsAt: string;
+  prepSeconds: number;
+  turnSeconds: number;
+  /** Preparation before each turn (0 = speak at once). */
+  turnPrepSeconds?: number;
+  serverTime: string;
+}
+
+/** The organizer changed a match's own preparation / turn time (null = competition default). */
+export interface CompetitionMatchTimingChangedEvent {
+  competitionId: number;
+  matchId: number;
+  prepSeconds: number | null;
+  turnSeconds: number | null;
+  turnPrepSeconds?: number | null;
 }
 
 /** A match of mine got a time (or lost it). */
@@ -62,6 +90,10 @@ export interface CompetitionMatchCheckInEvent {
   proReady: boolean;
   conReady: boolean;
   side?: "PRO" | "CON";
+  /** Everyone who pressed "ready" so far (2v2: per player). */
+  readyUserIds?: number[];
+  /** 1v1 = 2, 2v2 = 4. */
+  totalPlayers?: number;
 }
 
 /** A side was declared absent. */
@@ -127,6 +159,8 @@ class CreditHubService {
   private matchPresenceListeners = new Set<(event: CompetitionMatchPresenceEvent) => void>();
   private matchBothReadyListeners = new Set<(event: CompetitionMatchBothReadyEvent) => void>();
   private matchStatusListeners = new Set<(event: CompetitionMatchStatusChangedEvent) => void>();
+  private topicRevealedListeners = new Set<(event: MatchTopicRevealedEvent) => void>();
+  private timingChangedListeners = new Set<(event: CompetitionMatchTimingChangedEvent) => void>();
   private notificationListeners = new Set<(event: NotificationDto) => void>();
   private startPromise: Promise<void> | null = null;
   private opQueue: Promise<void> = Promise.resolve();
@@ -206,6 +240,8 @@ class CreditHubService {
     conn.on("CompetitionMatchPresence", (data: CompetitionMatchPresenceEvent) => this.emitMatchPresence(data));
     conn.on("CompetitionMatchBothReady", (data: CompetitionMatchBothReadyEvent) => this.emitMatchBothReady(data));
     conn.on("CompetitionMatchStatusChanged", (data: CompetitionMatchStatusChangedEvent) => this.emitMatchStatusChanged(data));
+    conn.on("MatchTopicRevealed", (data: MatchTopicRevealedEvent) => this.emitMatchTopicRevealed(data));
+    conn.on("CompetitionMatchTimingChanged", (data: CompetitionMatchTimingChangedEvent) => this.emitMatchTimingChanged(data));
 
     conn.on("NotificationCreated", (data: NotificationDto) => this.emitNotificationCreated(data));
 
@@ -330,6 +366,28 @@ class CreditHubService {
 
   public emitMatchStatusChanged(event: CompetitionMatchStatusChangedEvent) {
     this.emit(this.matchStatusListeners, event, "CompetitionMatchStatusChanged");
+  }
+
+  public emitMatchTopicRevealed(event: MatchTopicRevealedEvent) {
+    this.emit(this.topicRevealedListeners, event, "MatchTopicRevealed");
+  }
+
+  public onMatchTopicRevealed(listener: (event: MatchTopicRevealedEvent) => void): () => void {
+    this.topicRevealedListeners.add(listener);
+    return () => {
+      this.topicRevealedListeners.delete(listener);
+    };
+  }
+
+  public emitMatchTimingChanged(event: CompetitionMatchTimingChangedEvent) {
+    this.emit(this.timingChangedListeners, event, "CompetitionMatchTimingChanged");
+  }
+
+  public onMatchTimingChanged(listener: (event: CompetitionMatchTimingChangedEvent) => void): () => void {
+    this.timingChangedListeners.add(listener);
+    return () => {
+      this.timingChangedListeners.delete(listener);
+    };
   }
 
   public onMatchStatusChanged(listener: (event: CompetitionMatchStatusChangedEvent) => void): () => void {

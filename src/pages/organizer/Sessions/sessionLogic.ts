@@ -75,7 +75,8 @@ export const sessionBanner = (m: MatchSession, now = Date.now()): SessionBanner 
   if (pastDeadline && !proReady && !conReady) {
     return { tone: "warning", text: "Cả hai vắng mặt – cần giám khảo quyết định" };
   }
-  if (m.bothReady || (proReady && conReady)) return { tone: "success", text: "Cả hai đã sẵn sàng" };
+  // Everyone ready: the BE reveals the topic by itself (no start button any more)
+  if (m.bothReady || (proReady && conReady)) return { tone: "success", text: "Tất cả đã sẵn sàng — đang công bố đề" };
   const proOnline = Boolean(m.pro?.online);
   const conOnline = Boolean(m.con?.online);
   if (!proOnline && !conOnline) return { tone: "neutral", text: "Chờ thí sinh vào phòng" };
@@ -97,16 +98,17 @@ export const applyPresence = (m: MatchSession, onlineUserIds: number[]): MatchSe
   return { ...m, pro, con, bothOnline: Boolean(pro?.online && con?.online) };
 };
 
-/** Apply a check-in event: side flags from the event; the player who pressed gets ✓ now. */
+/** Apply a check-in event: side flags from the event; the player who pressed (or every listed one) gets ✓ now. */
 export const applyCheckIn = (
   m: MatchSession,
-  e: { userId?: number; proReady: boolean; conReady: boolean },
+  e: { userId?: number; proReady: boolean; conReady: boolean; readyUserIds?: number[] },
   nowIso = new Date().toISOString()
 ): MatchSession => {
+  const listed = new Set((e.readyUserIds ?? []).map(Number));
   const side = (s: MatchSessionSide | null | undefined, ready: boolean) => {
     if (!s) return s;
     const players = s.players.map((p) => {
-      const pressed = e.userId != null && Number(p.userId) === Number(e.userId);
+      const pressed = (e.userId != null && Number(p.userId) === Number(e.userId)) || listed.has(Number(p.userId));
       // An individual side has one player: the side flag is that player's flag
       const nowReady = pressed || p.ready || (ready && s.players.length === 1);
       return nowReady && !p.ready ? { ...p, ready: true, readyAt: p.readyAt ?? nowIso } : p;

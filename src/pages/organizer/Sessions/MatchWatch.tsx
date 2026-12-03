@@ -2,13 +2,16 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { parseApiDate } from "../../../utils/formatDate";
 import { COMPETITIONS_PATH, competitionPath, useBackLink } from "../shared/organizerNav";
 import { Link, useParams } from "react-router-dom";
-import { AlertCircle, ChevronLeft, Eye, Mic, Play, RefreshCw } from "lucide-react";
+import { AlertCircle, ChevronLeft, Eye, Mic, RefreshCw } from "lucide-react";
 import debateApi from "../../../api/debateApi";
 import { debateHubService, type LiveTranscriptEvent } from "../../../services/debateHub";
 import type { ArgumentDetailDto, CompetitionMatchContext, DebateSessionResponse } from "../../../types";
 import AppToast from "../../../components/common/AppToast";
 import StartMatchSheet, { type StartMatchTarget } from "../shared/StartMatchSheet";
-import { errorMessage, primaryBtn, surface } from "../shared/organizerUi";
+import { errorMessage, surface } from "../shared/organizerUi";
+import ReadyWaitStep, { sessionReadyProgress } from "../shared/ReadyWaitStep";
+import MatchTimingSection from "../../../components/competition/match/MatchTimingSection";
+import { useMyMatchEvents } from "../../../hooks/useCompetitionStarted";
 import MatchPresence, { SessionStatusBanner } from "./MatchPresence";
 import { countdown, sessionBanner } from "./sessionLogic";
 import useMatchSession from "./useMatchSession";
@@ -164,6 +167,12 @@ const MatchWatch: React.FC = () => {
   const status = statusOf(session?.status);
   const waiting = status === "Waiting";
   const { match, reload } = useMatchSession(context?.competitionId, context?.matchId, waiting);
+  // Every player ready → the BE reveals the topic (also sent as SessionStarted on the room hub)
+  useMyMatchEvents({
+    onTopicRevealed: (e) => {
+      if (Number(e.debateSessionId) === numId) void loadSession();
+    },
+  });
 
   const participants = session?.participants ?? [];
   const namesOf = (side: Side) =>
@@ -300,28 +309,21 @@ const MatchWatch: React.FC = () => {
           {match ? (
             <>
               <MatchPresence match={match} />
-              {banner && (
-                <SessionStatusBanner
-                  banner={banner}
-                  action={
-                    startTarget && banner.tone === "success" ? (
-                      <button type="button" onClick={() => setStarting(startTarget)} className={primaryBtn}>
-                        <Play size={15} aria-hidden="true" /> Bắt đầu trận
-                      </button>
-                    ) : undefined
-                  }
-                />
-              )}
-              {startTarget && banner?.tone !== "success" && (
-                <button type="button" onClick={() => setStarting(startTarget)} className={primaryBtn}>
-                  <Play size={15} aria-hidden="true" /> Bắt đầu trận
-                </button>
-              )}
+              {banner && <SessionStatusBanner banner={banner} />}
+              <ReadyWaitStep
+                progress={sessionReadyProgress(match)}
+                canReveal={Boolean(startTarget)}
+                onReveal={() => startTarget && setStarting(startTarget)}
+              />
             </>
           ) : (
-            <p className="text-(length:--text-callout) text-label-secondary">Phòng đang chờ bắt đầu.</p>
+            <p className="text-(length:--text-callout) text-label-secondary">Phòng đang chờ thí sinh sẵn sàng.</p>
           )}
         </section>
+      )}
+
+      {context && (status === "Waiting" || status === "InProgress") && (
+        <MatchTimingSection competitionId={context.competitionId} matchId={context.matchId} />
       )}
 
       {session && videoTiles.length > 0 && status !== "Completed" && status !== "Cancelled" && (
@@ -371,7 +373,7 @@ const MatchWatch: React.FC = () => {
           target={starting}
           onStarted={() => {
             setStarting(null);
-            setToast("Đã bắt đầu trận");
+            setToast("Đã công bố đề");
             void loadSession();
             void reload();
           }}

@@ -109,7 +109,7 @@ const MyMatchCard: React.FC<Props> = ({ match, title, competitionId, onChanged, 
           {meReady ? (
             <p className="flex items-center gap-1.5 text-(length:--text-callout) font-medium">
               <Check size={16} strokeWidth={2.5} className="text-ap-success" aria-hidden="true" />
-              Đã có mặt ✓ · {opponentReady ? "Chờ giám khảo bắt đầu" : "Chờ đối thủ"}
+              Đã có mặt ✓ · {opponentReady ? "Đề sẽ được công bố trong phòng đấu" : "Chờ đối thủ"}
             </p>
           ) : notOpenYet ? (
             <div className="space-y-1">
@@ -155,7 +155,7 @@ const MyMatchCard: React.FC<Props> = ({ match, title, competitionId, onChanged, 
           <Link to={`/debater/debate/${match.debateSessionId}`} className={isReady && ci && !meReady ? secondaryLink : primaryLink}>
             <DoorOpen size={16} aria-hidden="true" /> Vào phòng đấu
           </Link>
-          {isReady && !ci && <span className="text-(length:--text-callout) text-label-secondary">Chờ Ban tổ chức bắt đầu</span>}
+          {isReady && !ci && <span className="text-(length:--text-callout) text-label-secondary">Bấm “Sẵn sàng” trong phòng để công bố đề</span>}
         </div>
       )}
     </div>

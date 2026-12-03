@@ -11,7 +11,8 @@ export interface DebateEvent {
   title: string;
   description: string;
   type: "competition" | "event";
-  status: "upcoming" | "ongoing" | "ended";
+  /** Only current competitions are listed (BE default scope): no "ended" any more. */
+  status: "upcoming" | "ongoing";
   format: "AI_JUDGE" | "EDUCATOR_JUDGE" | "ORGANIZER_JUDGE" | "PEER" | "INDIVIDUAL" | "TEAM";
   startDate: string;
   registerDeadline: string;
@@ -31,7 +32,6 @@ export interface DebateEvent {
 const statusConfig = {
   upcoming: { label: "Sắp diễn ra", dot: "bg-accent" },
   ongoing: { label: "Đang diễn ra", dot: "bg-ap-success" },
-  ended: { label: "Đã kết thúc", dot: "bg-label-tertiary" },
 };
 
 const formatConfig = {
@@ -201,7 +201,7 @@ const Events: React.FC = () => {
   const [events, setEvents] = useState<DebateEvent[]>([]);
   const [loading, setLoading] = useState(true);
   const [filterType, setFilterType] = useState<"all" | "event" | "competition">("all");
-  const [filterStatus, setFilterStatus] = useState<"all" | "upcoming" | "ongoing" | "ended">("all");
+  const [filterStatus, setFilterStatus] = useState<"all" | "upcoming" | "ongoing">("all");
 
   useEffect(() => {
     const fetchEvents = async () => {
@@ -209,14 +209,11 @@ const Events: React.FC = () => {
         setLoading(true);
         const res = await competitionApi.getCompetitions();
         if (res.success && res.data) {
-          const mapped: DebateEvent[] = visibleToLearners(res.data).map((c) => {
+          // The BE lists current competitions only; one that ended slipping through is not shown
+          const isOver = (st: unknown) => ["COMPLETED", "CANCELLED"].includes(String(st || "").toUpperCase());
+          const mapped: DebateEvent[] = visibleToLearners(res.data).filter((c) => !isOver(c.status)).map((c) => {
             const rawStatus = String(c.status || "").toUpperCase();
-            let status: "upcoming" | "ongoing" | "ended" = "upcoming";
-            if (rawStatus === "IN_PROGRESS" || rawStatus === "ONGOING") {
-              status = "ongoing";
-            } else if (rawStatus === "COMPLETED" || rawStatus === "CANCELLED") {
-              status = "ended";
-            }
+            const status: DebateEvent["status"] = rawStatus === "IN_PROGRESS" || rawStatus === "ONGOING" ? "ongoing" : "upcoming";
 
             return {
               id: c.competitionId.toString(),
@@ -328,7 +325,7 @@ const Events: React.FC = () => {
         </div>
 
         <div role="group" aria-label="Lọc theo trạng thái" className="inline-flex gap-1 rounded-ap-pill bg-canvas-secondary p-1">
-          {[{ v: "all", l: "Mọi trạng thái" }, { v: "ongoing", l: "Đang diễn ra" }, { v: "upcoming", l: "Sắp tới" }].map((opt) => (
+          {[{ v: "all", l: "Tất cả" }, { v: "upcoming", l: "Sắp diễn ra" }, { v: "ongoing", l: "Đang diễn ra" }].map((opt) => (
             <button
               key={opt.v}
               type="button"
@@ -353,7 +350,9 @@ const Events: React.FC = () => {
           <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-ap-lg bg-canvas-secondary text-label-tertiary">
             <AlertCircle size={26} aria-hidden="true" />
           </div>
-          <p className="text-(length:--text-callout) font-semibold">Không tìm thấy sự kiện phù hợp.</p>
+          <p className="text-(length:--text-callout) font-semibold">
+            {events.length === 0 ? "Chưa có giải nào sắp diễn ra." : "Không tìm thấy sự kiện phù hợp."}
+          </p>
         </div>
       ) : (
         <div className="grid grid-cols-1 gap-(--s-5) md:grid-cols-2">

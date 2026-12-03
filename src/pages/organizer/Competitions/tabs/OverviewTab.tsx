@@ -12,6 +12,7 @@ import { closeRegistrationConfirm, openRegistrationConfirm, startConfirm } from 
 import { competitionPath } from "../../shared/organizerNav";
 import { approvalLabel } from "../../../../utils/competitionReview";
 import { dangerBtn, errorMessage, primaryBtn, secondaryBtn, statusLabel, surface, typeLabel } from "../../shared/organizerUi";
+import { DEFAULT_TURN_PREP_SECONDS, durationText } from "../../../../utils/matchTiming";
 
 interface Props {
   competition: CompetitionDetail;
@@ -31,6 +32,13 @@ const ACTIONS: Record<ActionId, { label: string; run: (id: number) => Promise<un
 };
 
 const CANCELLABLE = ["Draft", "OpenRegistration", "RegistrationClosed"];
+
+/** 300 → "5 phút", 90 → "1 phút 30 giây". */
+const minutesText = (seconds: number) => {
+  const m = Math.floor(seconds / 60);
+  const sec = seconds % 60;
+  return sec ? `${m} phút ${sec} giây` : `${m} phút`;
+};
 
 const OverviewTab: React.FC<Props> = ({ competition, isOwner, onChanged }) => {
   const id = competition.competitionId;
@@ -160,6 +168,14 @@ const OverviewTab: React.FC<Props> = ({ competition, isOwner, onChanged }) => {
     ["Kết thúc dự kiến", formatLocalDateTime(competition.endDate) || "—"],
     ["Thời gian thực", <CompetitionTime key="t" times={competition} withIcon={false} className="justify-end text-right" />],
     ["Xử thua nếu vắng sau", `${competition.forfeitAfterMinutes ?? 10} phút`],
+    ["Thời gian chuẩn bị mặc định", minutesText(competition.matchPrepSeconds ?? 300)],
+    ["Thời gian mỗi lượt", minutesText(competition.matchTurnSeconds ?? 180)],
+    [
+      "Chuẩn bị trước mỗi lượt",
+      (competition.matchTurnPrepSeconds ?? DEFAULT_TURN_PREP_SECONDS) === 0
+        ? "Không chuẩn bị, nói ngay"
+        : durationText(competition.matchTurnPrepSeconds ?? DEFAULT_TURN_PREP_SECONDS),
+    ],
     ["Công khai", competition.isPublic ? "Có" : "Không"],
   ];
   if (competition.championName) {

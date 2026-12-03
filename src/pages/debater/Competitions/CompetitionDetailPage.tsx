@@ -7,6 +7,7 @@ import {
   CheckCircle2,
   ChevronLeft,
   Clock,
+  GitBranch,
   LogOut,
   PlusCircle,
   RefreshCw,
@@ -23,17 +24,19 @@ import {
 import { useAuth } from "../../../hooks/useAuth";
 import { useCompetitionStarted, useMyMatchEvents } from "../../../hooks/useCompetitionStarted";
 import MyMatchCard from "../../../components/competition/common/MyMatchCard";
+import { eliminatedLabel, isEliminated, lastLossText, lastLostMatch } from "../../../utils/myCompetitionStanding";
 import ModerationBanner from "../../../components/competition/moderation/ModerationBanner";
 import TeamInviteSearch from "../../../components/competition/team/TeamInviteSearch";
 import AppToast from "../../../components/common/AppToast";
 import { UserCodeTag } from "../../../components/common/UserCode";
 import { formatUserCode } from "../../../utils/userCode";
 import competitionApi from "../../../api/competitionApi";
-import type { MyMatch } from "../../../types";
+import type { MyCompetition, MyMatch } from "../../../types";
 import { useCompetitionDetail, CompetitionDetailTab } from "../../../components/competition/management/useCompetitionDetail";
 import CompetitionBracketView from "../../../components/competition/bracket/CompetitionBracketView";
 import MatchScheduleList from "../../../components/competition/bracket/MatchScheduleList";
-import CompetitionChampionBanner from "../../../components/competition/bracket/CompetitionChampionBanner";
+import CompetitionPodium from "../../../components/competition/bracket/CompetitionPodium";
+import MyCompetitionCertificate from "../../../components/competition/certificate/MyCompetitionCertificate";
 import ChampionCertificateViewer from "../../../components/competition/bracket/ChampionCertificateViewer";
 import { formatDate, formatDateTime } from "../../../utils/formatDate";
 import { statusLabel } from "../../organizer/shared/organizerUi";
@@ -144,14 +147,19 @@ const CompetitionDetailPage: React.FC = () => {
 
   // My current match here, from /api/me/competitions
   const [myMatch, setMyMatch] = useState<MyMatch | null>(null);
+  // I am out of this competition while it still runs: I watch, no match actions
+  const [myOut, setMyOut] = useState<MyCompetition | null>(null);
   const loadMyMatch = useCallback(async () => {
     if (competitionId == null || user?.userId == null) return;
     try {
       const res = await competitionApi.getMyCompetitions("active");
       const mine = res?.success && Array.isArray(res.data) ? res.data.find((c) => c.competitionId === competitionId) : undefined;
-      setMyMatch(mine?.currentMatch ?? null);
+      const out = mine && isEliminated(mine) ? mine : null;
+      setMyOut(out);
+      setMyMatch(out ? null : (mine?.currentMatch ?? null));
     } catch {
       setMyMatch(null);
+      setMyOut(null);
     }
   }, [competitionId, user?.userId]);
   useEffect(() => {
@@ -317,6 +325,14 @@ const CompetitionDetailPage: React.FC = () => {
         </Link>
       );
     }
+    if (competition.status === "Ongoing" && myOut) {
+      if (currentTab === "bracket") return null;
+      return (
+        <button type="button" onClick={() => selectTab("bracket")} className={primaryBtn}>
+          <GitBranch size={16} aria-hidden="true" /> Xem nhánh đấu
+        </button>
+      );
+    }
     if (competition.status === "Ongoing" && d.isParticipantApproved) {
       return (
         <button type="button" onClick={() => selectTab("bracket")} className={primaryBtn}>
@@ -387,7 +403,15 @@ const CompetitionDetailPage: React.FC = () => {
       )}
 
       <ModerationBanner isBlocked={isBlocked} audience="learner" />
-      {myMatch && <MyMatchCard match={myMatch} title="Trận của bạn" competitionId={competition.competitionId} checkInDisabled={isBlocked} onChanged={() => void loadMyMatch()} />}
+      {myOut && competition.status === "Ongoing" && (
+        <section data-testid="my-eliminated" aria-label="Kết quả của bạn" className={`${surface} space-y-1 p-(--s-5)`}>
+          <p className="font-semibold">{eliminatedLabel(myOut)}</p>
+          {lastLossText(lastLostMatch(myOut)) && (
+            <p className="text-(length:--text-callout) tabular-nums text-label-secondary">Trận gần nhất: {lastLossText(lastLostMatch(myOut))}</p>
+          )}
+        </section>
+      )}
+      {myMatch && !myOut && <MyMatchCard match={myMatch} title="Trận của bạn" competitionId={competition.competitionId} checkInDisabled={isBlocked} onChanged={() => void loadMyMatch()} />}
 
       {/* Where things stand while the competition runs */}
       {competition.status === "Ongoing" && (
@@ -399,7 +423,9 @@ const CompetitionDetailPage: React.FC = () => {
           <div className="space-y-1">
             <p className="font-semibold">Giải đang diễn ra</p>
             <p className="text-(length:--text-callout) leading-(--leading-body) text-label-secondary">
-              {d.isParticipantApproved
+              {myOut
+                ? "Bạn đã dừng bước ở giải này. Bạn vẫn xem được nhánh đấu, kết quả các trận và theo dõi các trận đang diễn ra."
+                : d.isParticipantApproved
                 ? "Bạn đã được duyệt. Mở tab Nhánh đấu để xem trận và vào phòng tranh biện."
                 : d.isOrganizerOrJudge
                   ? "Theo dõi các cặp đấu ở tab Nhánh đấu. Chấm trận trong khu Ban tổ chức."
@@ -413,13 +439,20 @@ const CompetitionDetailPage: React.FC = () => {
 
       {competition.status === "Completed" && (
         <>
-          <CompetitionChampionBanner
-            championName={competition.championName}
-            championUserId={competition.championUserId}
-            championTeamId={competition.championTeamId}
-            competitionTitle={competition.title}
+          {/* Top 1 and top 2, then my certificate if I took part */}
+          <CompetitionPodium
+            competitionId={competition.competitionId}
             competitionType={competition.competitionType}
+            championName={competition.championName}
+            myUserId={user?.userId ?? null}
+            myTeamId={d.myTeam?.teamId ?? null}
           />
+          {user?.userId != null && (
+            <MyCompetitionCertificate
+              competitionId={competition.competitionId}
+              participated={Boolean(d.isParticipantApproved || d.myTeam)}
+            />
+          )}
           <ChampionCertificateViewer
             competitionId={competition.competitionId}
             championName={competition.championName}

@@ -69,9 +69,10 @@ describe("player check-in", () => {
     expect(onChanged).toHaveBeenCalled();
   });
 
-  it("both here: waits for the judge; presence marks for both sides", () => {
+  it("both here: the topic comes in the room (no judge start); presence marks for both sides", () => {
     renderCard(myMatch({ proReady: true, conReady: true, myCheckedIn: true, deadline: inMinutes(40) }));
-    expect(screen.getByText(/Đã có mặt ✓ · Chờ giám khảo bắt đầu/)).toBeInTheDocument();
+    expect(screen.getByText(/Đã có mặt ✓ · Đề sẽ được công bố trong phòng đấu/)).toBeInTheDocument();
+    expect(screen.queryByText(/giám khảo bắt đầu/)).not.toBeInTheDocument();
     expect(screen.getByLabelText("Bạn: đã có mặt")).toBeInTheDocument();
     expect(screen.getByLabelText("Bình: đã có mặt")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Tôi có mặt" })).not.toBeInTheDocument();
@@ -136,7 +137,7 @@ describe("organizer start and forfeit", () => {
       </MemoryRouter>
     );
 
-  it("start is off until both sides are here; a check-in event updates the marks at once", async () => {
+  it("no start button: waits for the players (x/y); a check-in event updates the marks and the count at once", async () => {
     api.getBracket.mockResolvedValue(ok(bracket));
     org.getMatches.mockResolvedValueOnce(ok([orgRow(true, false)])).mockResolvedValue(ok([orgRow(true, true)]));
     renderTab();
@@ -144,23 +145,26 @@ describe("organizer start and forfeit", () => {
     const [footer] = await screen.findAllByTestId("match-footer-101");
     const f = within(footer);
     await waitFor(() => expect(f.getByLabelText("CON: chưa có mặt")).toBeInTheDocument());
-    expect(f.getByRole("button", { name: /Bắt đầu trận/ })).toBeDisabled();
-    expect(f.getByText("Chờ cả hai bên có mặt")).toBeInTheDocument();
+    expect(f.queryByRole("button", { name: /Bắt đầu/ })).not.toBeInTheDocument();
+    expect(f.getByTestId("ready-wait-step")).toHaveTextContent("Đã chuẩn bị — chờ thí sinh sẵn sàng (1/2)");
+    expect(f.queryByRole("button", { name: "Công bố đề" })).not.toBeInTheDocument();
 
-    act(() => creditHub.emitMatchCheckIn({ competitionId: 5, matchId: 101, proReady: true, conReady: true }));
+    act(() => creditHub.emitMatchCheckIn({ competitionId: 5, matchId: 101, proReady: true, conReady: true, readyUserIds: [11, 12], totalPlayers: 2 }));
     await waitFor(() => expect(f.getByLabelText("CON: đã có mặt")).toBeInTheDocument());
-    await waitFor(() => expect(f.getByRole("button", { name: /Bắt đầu trận/ })).toBeEnabled());
+    expect(f.getByTestId("ready-wait-step")).toHaveTextContent("(2/2)");
+    // Everyone ready but the session is still Waiting (canStart from the server): the retry appears
+    expect(await f.findByRole("button", { name: "Công bố đề" })).toBeInTheDocument();
   });
 
-  it("the start confirm says you will judge the match", async () => {
+  it("'Công bố đề' asks first: the topic was not revealed by itself", async () => {
     api.getBracket.mockResolvedValue(ok(bracket));
     org.getMatches.mockResolvedValue(ok([orgRow(true, true)]));
     renderTab();
     const [footer] = await screen.findAllByTestId("match-footer-101");
-    const start = await within(footer).findByRole("button", { name: /Bắt đầu trận/ });
-    await waitFor(() => expect(start).toBeEnabled());
-    fireEvent.click(start);
-    expect(screen.getByRole("alertdialog")).toHaveTextContent("Bạn sẽ là giám khảo chấm trận này.");
+    fireEvent.click(await within(footer).findByRole("button", { name: "Công bố đề" }));
+    const dialog = screen.getByRole("alertdialog");
+    expect(dialog).toHaveTextContent("Công bố đề?");
+    expect(dialog).toHaveTextContent("đã sẵn sàng nhưng đề chưa được công bố");
   });
 
   it("both absent past the deadline shows the judge banner and the forfeit menu", async () => {

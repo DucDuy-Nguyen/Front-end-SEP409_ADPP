@@ -15,7 +15,9 @@ import type { CompetitionMatchContext, MatchSession, MatchSessionSide } from "..
 
 vi.mock("../hooks/useAuth", () => ({ useAuth: () => ({ user: { userId: 1, fullName: "BTC" }, isAuthenticated: true }) }));
 vi.mock("../api/organizerApi", () => ({ default: { getSessions: vi.fn() } }));
-vi.mock("../api/competitionApi", () => ({ default: { checkInMatch: vi.fn(), forfeitMatch: vi.fn(), prepareDebate: vi.fn() } }));
+vi.mock("../api/competitionApi", () => ({
+  default: { checkInMatch: vi.fn(), forfeitMatch: vi.fn(), prepareDebate: vi.fn(), getMatchDetail: vi.fn(), setMatchTiming: vi.fn() },
+}));
 vi.mock("../api/debateApi", () => ({
   default: { getCompetitionMatch: vi.fn(), getSessionDetails: vi.fn(), getTranscript: vi.fn(), startDebateSession: vi.fn() },
 }));
@@ -117,7 +119,7 @@ describe("sessions board: banner by state", () => {
   });
 
   it("both ready → green; past the deadline with nobody ready → orange", () => {
-    expect(sessionBanner(session({ bothReady: true }))).toEqual({ tone: "success", text: "Cả hai đã sẵn sàng" });
+    expect(sessionBanner(session({ bothReady: true }))).toEqual({ tone: "success", text: "Tất cả đã sẵn sàng — đang công bố đề" });
     expect(sessionBanner(session({ checkInDeadline: inMinutes(-1) }))).toEqual({
       tone: "warning",
       text: "Cả hai vắng mặt – cần giám khảo quyết định",
@@ -139,20 +141,36 @@ describe("sessions board: banner by state", () => {
 });
 
 describe("sessions board: card actions follow the flags", () => {
-  it("both ready + canStart: green banner with the start button inside", () => {
-    card(session({ bothReady: true, canStart: true, pro: side("PRO", 11, "An", true, true), con: side("CON", 12, "Bình", true, true) }));
+  it("all ready but still Waiting (canStart): green banner, no start button, only the 'Công bố đề' retry", () => {
+    const onStart = vi.fn();
+    render(
+      <MemoryRouter>
+        <MatchSessionCard
+          competitionId={5}
+          match={session({ bothReady: true, canStart: true, pro: side("PRO", 11, "An", true, true), con: side("CON", 12, "Bình", true, true) })}
+          now={Date.now()}
+          onPrepare={vi.fn()}
+          onStart={onStart}
+          onForfeit={vi.fn()}
+        />
+      </MemoryRouter>
+    );
     const banner = screen.getByTestId("session-banner");
     expect(banner).toHaveAttribute("data-tone", "success");
-    expect(banner).toHaveTextContent("Cả hai đã sẵn sàng");
-    expect(within(banner).getByRole("button", { name: /Bắt đầu trận/ })).toBeInTheDocument();
-    expect(screen.getAllByRole("button", { name: /Bắt đầu trận/ })).toHaveLength(1);
+    expect(banner).toHaveTextContent("Tất cả đã sẵn sàng — đang công bố đề");
+    expect(screen.queryByRole("button", { name: /Bắt đầu/ })).not.toBeInTheDocument();
+    expect(screen.getByTestId("ready-wait-step")).toHaveTextContent("Đã chuẩn bị — chờ thí sinh sẵn sàng (2/2)");
+    fireEvent.click(screen.getByRole("button", { name: "Công bố đề" }));
+    expect(onStart).toHaveBeenCalledTimes(1);
     expect(screen.getByLabelText("An: trong phòng")).toBeInTheDocument();
     expect(screen.getByLabelText("Bình: đã sẵn sàng")).toBeInTheDocument();
   });
 
-  it("no flags → no actions", () => {
-    card(session());
-    expect(screen.queryByRole("button", { name: /Bắt đầu trận/ })).not.toBeInTheDocument();
+  it("no flags → no actions; a prepared room shows who is ready (x/y)", () => {
+    card(session({ pro: side("PRO", 11, "An", true, true) }));
+    expect(screen.getByTestId("ready-wait-step")).toHaveTextContent("Đã chuẩn bị — chờ thí sinh sẵn sàng (1/2)");
+    expect(screen.queryByRole("button", { name: /Bắt đầu/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Công bố đề" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Chuẩn bị phiên" })).not.toBeInTheDocument();
     expect(screen.queryByRole("link", { name: /Quan sát/ })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Xử thua…" })).not.toBeInTheDocument();
@@ -180,7 +198,7 @@ describe("sessions board: realtime", () => {
   const board = (m: MatchSession) =>
     ok({ competitionId: 5, title: "Giải mùa thu", status: "Ongoing", forfeitAfterMinutes: 10, myRole: "Owner", serverTime: new Date().toISOString(), matches: [m] });
 
-  it("header shows the rule; BothReady shows a toast with Bắt đầu that opens the start confirm", async () => {
+  it("header shows the rule; BothReady says the topic is being revealed; 'Công bố đề' opens the retry confirm", async () => {
     org.getSessions.mockResolvedValue(board(session({ canStart: true })));
     render(
       <MemoryRouter>
@@ -195,11 +213,13 @@ describe("sessions board: realtime", () => {
     expect(screen.getByTestId("session-banner")).toHaveTextContent("Chờ Bình");
 
     act(() => creditHub.emitMatchBothReady({ matchId: 101 }));
-    const toast = await screen.findByText("Tứ kết · Trận 1: cả hai đã sẵn sàng");
+    const toast = await screen.findByText("Tứ kết · Trận 1: tất cả đã sẵn sàng, đề đang được công bố");
     expect(screen.getByTestId("session-card-101")).toHaveAttribute("data-highlighted", "true");
     const toastBox = toast.closest("[role=status]") as HTMLElement;
-    fireEvent.click(within(toastBox).getByRole("button", { name: "Bắt đầu" }));
-    expect(screen.getByRole("alertdialog")).toHaveTextContent("Bạn sẽ là giám khảo chấm trận này.");
+    expect(within(toastBox).getByRole("link", { name: "Quan sát" })).toHaveAttribute("href", "/organizer/sessions/900/watch");
+    expect(within(toastBox).queryByRole("button", { name: /Bắt đầu/ })).not.toBeInTheDocument();
+    fireEvent.click(within(screen.getByTestId("session-card-101")).getByRole("button", { name: "Công bố đề" }));
+    expect(screen.getByRole("alertdialog")).toHaveTextContent("đã sẵn sàng nhưng đề chưa được công bố");
   });
 
   it("an event of another competition's match is ignored", async () => {
@@ -211,7 +231,7 @@ describe("sessions board: realtime", () => {
     );
     await screen.findByTestId("session-card-101");
     act(() => creditHub.emitMatchBothReady({ matchId: 999 }));
-    expect(screen.queryByText(/cả hai đã sẵn sàng/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/tất cả đã sẵn sàng/)).not.toBeInTheDocument();
   });
 });
 
@@ -234,21 +254,22 @@ describe("player room: Chuẩn bị thi đấu", () => {
     ...over,
   });
 
-  it("Tôi đã sẵn sàng posts the check-in, then waits for the opponent, then for the organizer", async () => {
+  it("Sẵn sàng posts the check-in, then waits for the others, then says the topic is coming (never 'wait for the organizer')", async () => {
     debate.getCompetitionMatch.mockResolvedValue(ok(ctx()));
     comp.checkInMatch.mockResolvedValue(ok({}));
     render(<CompetitionReadyPanel sessionId={900} waiting />);
-    fireEvent.click(await screen.findByRole("button", { name: "Tôi đã sẵn sàng" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Sẵn sàng" }));
     await waitFor(() => expect(comp.checkInMatch).toHaveBeenCalledWith(5, 101));
-    expect(await screen.findByText(/Đã sẵn sàng ✓ · Chờ đối thủ/)).toBeInTheDocument();
+    expect(await screen.findByText(/Đã sẵn sàng · Chờ các thí sinh khác/)).toBeInTheDocument();
     expect(screen.getByLabelText("PRO: đã sẵn sàng")).toBeInTheDocument();
 
     act(() => creditHub.emitMatchCheckIn({ matchId: 101, userId: 12, proReady: true, conReady: true }));
-    expect(screen.getByText(/Chờ Ban tổ chức bắt đầu/)).toBeInTheDocument();
+    expect(screen.getByText(/Đang công bố đề…/)).toBeInTheDocument();
+    expect(screen.queryByText(/Ban tổ chức bắt đầu|giám khảo bắt đầu/)).not.toBeInTheDocument();
   });
 
   const reason = () => screen.getByTestId("ready-reason");
-  const button = () => screen.getByRole("button", { name: "Tôi đã sẵn sàng" });
+  const button = () => screen.getByRole("button", { name: "Sẵn sàng" });
 
   it("before check-in opens: button shown but off, with the local opening time and a countdown", async () => {
     const opensAt = inMinutes(10);
@@ -377,7 +398,10 @@ describe("watch mode", () => {
     expect(await screen.findByText("Luận điểm mở đầu")).toBeInTheDocument();
     // Opened directly: back to the competition's "Phiên thi đấu" tab
     expect(screen.getByRole("link", { name: "Quay lại Phiên thi đấu" })).toHaveAttribute("href", "/organizer/competitions/5/sessions");
-    expect(container.querySelectorAll("input, textarea, select, [contenteditable=true]")).toHaveLength(0);
+    // Nothing that speaks or sends: the only fields are the organizer's "Thời gian trận"
+    const timing = screen.getByTestId("match-timing");
+    const fields = [...container.querySelectorAll("input, textarea, select, [contenteditable=true]")].filter((el) => !timing.contains(el));
+    expect(fields).toHaveLength(0);
     expect(screen.queryByRole("button", { name: /Gửi|Nói|Ghi âm/ })).not.toBeInTheDocument();
     // Cameras of both debaters, watch only: no switch of my own
     expect(screen.getByTestId("room-video-grid")).toBeInTheDocument();

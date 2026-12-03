@@ -73,6 +73,12 @@ export interface CompetitionDetail {
   isBlocked?: boolean;
   /** Only for the owner, the judges and admins; null for everyone else */
   blockReason?: string | null;
+  /** Default preparation of every match, in seconds (60–900). */
+  matchPrepSeconds?: number | null;
+  /** Default time of each turn, in seconds (60–600). */
+  matchTurnSeconds?: number | null;
+  /** Preparation before each turn (between turns and at a new round), in seconds (0–300; 0 = speak at once). */
+  matchTurnPrepSeconds?: number | null;
 }
 
 export interface CreateCompetitionDto {
@@ -87,6 +93,12 @@ export interface CreateCompetitionDto {
   endDate?: string | null;
   isPublic?: boolean;
   forfeitAfterMinutes?: number;
+  /** Default preparation of a match, in seconds (60–900; BE default 300). */
+  matchPrepSeconds?: number;
+  /** Default time of each turn, in seconds (60–600; BE default 180). */
+  matchTurnSeconds?: number;
+  /** Preparation before each turn, in seconds (0–300; BE default 60). */
+  matchTurnPrepSeconds?: number;
 }
 
 export interface PatchCompetitionDto {
@@ -99,9 +111,14 @@ export interface PatchCompetitionDto {
   endDate?: string | null;
   isPublic?: boolean;
   forfeitAfterMinutes?: number;
+  matchPrepSeconds?: number;
+  matchTurnSeconds?: number;
+  matchTurnPrepSeconds?: number;
 }
 
 export interface CompetitionQueryFilter {
+  /** current (default for learners): upcoming or ongoing · past: completed or cancelled · all. */
+  scope?: "current" | "past" | "all";
   status?: string;
   competitionType?: string;
   isPublic?: boolean;
@@ -273,6 +290,39 @@ export interface TournamentMatch {
   participants?: MatchParticipant[];
 }
 
+/** Bounds of a match's own times (seconds), as the BE checks them. */
+export const MATCH_PREP_RANGE = { min: 60, max: 900 } as const;
+export const MATCH_TURN_RANGE = { min: 60, max: 600 } as const;
+
+/** PUT /api/competitions/{id}/matches/{matchId}/timing (null = the competition default). It replaces all three: always send them. */
+export interface MatchTimingRequest {
+  prepSeconds: number | null;
+  turnSeconds: number | null;
+  turnPrepSeconds: number | null;
+}
+
+/** The times of one match: its own (null = default) and the ones that apply. */
+export interface MatchTimingResponse {
+  matchId: number;
+  prepSeconds: number | null;
+  turnSeconds: number | null;
+  effectivePrepSeconds: number;
+  effectiveTurnSeconds: number;
+  /** The match's own preparation before each turn (null = competition default). */
+  turnPrepSeconds?: number | null;
+  effectiveTurnPrepSeconds?: number;
+  /** The topic is revealed: the times cannot change any more. */
+  locked: boolean;
+}
+
+/** GET /api/competitions/{id}/matches/{matchId} */
+export interface MatchDetailResponse extends TournamentMatch {
+  /** True while the topic is not revealed (topic is then null). */
+  isTopicHidden?: boolean;
+  topic?: unknown;
+  timing?: MatchTimingResponse | null;
+}
+
 export interface TournamentRound {
   roundId?: number;
   roundNumber: number;
@@ -369,6 +419,20 @@ export interface MatchCheckIn {
   canCheckIn?: boolean;
   /** The viewer already checked in. */
   myCheckedIn?: boolean;
+  /** Everyone who pressed "ready" so far. */
+  readyUserIds?: number[];
+  /** 1v1 = 2, 2v2 = 4. */
+  totalPlayers?: number;
+}
+
+/** POST .../check-in answer: who is ready so far. */
+export interface MatchCheckInResponse {
+  matchId?: number;
+  proReady?: boolean;
+  conReady?: boolean;
+  readyUserIds?: number[];
+  /** 1v1 = 2, 2v2 = 4. */
+  totalPlayers?: number;
 }
 
 export type MatchDecisionType = "AI" | "ACCEPT" | "OVERRIDE" | "MANUAL_FINALIZE" | "FORFEIT" | string;

@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from "react";
 import { Loader2, X } from "lucide-react";
 import competitionApi from "../../../api/competitionApi";
 import CompetitionTopicPicker from "../../../components/competition/match/CompetitionTopicPicker";
+import MatchTimingSection from "../../../components/competition/match/MatchTimingSection";
 import DialogError from "./DialogError";
 import { errorMessage, primaryBtn, secondaryBtn } from "./organizerUi";
 
@@ -12,12 +13,16 @@ interface Props {
   roundNumber?: number | null;
   matchId: number;
   title: string;
+  /** The competition's default times (seconds), shown by "Thời gian trận". */
+  defaultPrepSeconds?: number | null;
+  defaultTurnSeconds?: number | null;
+  defaultTurnPrepSeconds?: number | null;
   onDone: (message: string) => void;
   onClose: () => void;
 }
 
 /** Pick a topic, then POST /api/competitions/matches/{matchId}/prepare-debate. Errors stay in the sheet. */
-const PrepareSessionSheet: React.FC<Props> = ({ competitionId, roundNumber, matchId, title, onDone, onClose }) => {
+const PrepareSessionSheet: React.FC<Props> = ({ competitionId, roundNumber, matchId, title, defaultPrepSeconds, defaultTurnSeconds, defaultTurnPrepSeconds, onDone, onClose }) => {
   const [choice, setChoice] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -60,7 +65,7 @@ const PrepareSessionSheet: React.FC<Props> = ({ competitionId, roundNumber, matc
       className="fixed inset-0 z-50 flex items-end justify-center bg-(--scrim) p-4 backdrop-blur-sm sm:items-center"
       onClick={(e) => e.target === e.currentTarget && close.current()}
     >
-      <div ref={panelRef} className="w-full max-w-md space-y-(--s-4) rounded-ap-xl bg-elevated p-(--s-6) shadow-ap-lg">
+      <div ref={panelRef} className="max-h-[calc(100dvh-2rem)] w-full max-w-md space-y-(--s-4) overflow-y-auto rounded-ap-xl bg-elevated p-(--s-6) shadow-ap-lg">
         <div className="flex items-start justify-between gap-(--s-3)">
           <h2 id="prepare-session-title" className="text-(length:--text-headline) font-semibold">
             Chuẩn bị phiên · {title}
@@ -83,6 +88,13 @@ const PrepareSessionSheet: React.FC<Props> = ({ competitionId, roundNumber, matc
           onChange={setChoice}
           onError={setError}
           disabled={busy}
+        />
+        <MatchTimingSection
+          competitionId={competitionId}
+          matchId={matchId}
+          defaultPrepSeconds={defaultPrepSeconds}
+          defaultTurnSeconds={defaultTurnSeconds}
+          defaultTurnPrepSeconds={defaultTurnPrepSeconds}
         />
         <DialogError message={error} />
         <div className="flex justify-end gap-(--s-2)">

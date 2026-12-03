@@ -170,11 +170,15 @@ const MatchBriefing: React.FC<MatchBriefingProps> = ({
               <ClipboardList size={18} className="text-accent" aria-hidden="true" />
               Diễn biến 3 vòng
             </h3>
-            {(turnSeconds || preparationSeconds) && (
+            {(turnSeconds || preparationSeconds != null) && (
               <p className="flex flex-wrap items-center gap-x-(--s-4) gap-y-1 text-(length:--text-callout) text-label-secondary">
                 <Clock size={15} aria-hidden="true" />
                 {turnSeconds ? <span>Mỗi lượt nói tối đa {minutesText(turnSeconds)}</span> : null}
-                {preparationSeconds ? <span>{preparationSeconds} giây chuẩn bị trước mỗi lượt của bạn</span> : null}
+                {preparationSeconds ? (
+                  <span>{preparationSeconds} giây chuẩn bị trước mỗi lượt của bạn</span>
+                ) : preparationSeconds === 0 ? (
+                  <span>Không có thời gian chuẩn bị giữa các lượt: người tiếp theo nói ngay</span>
+                ) : null}
               </p>
             )}
             {isTeam && (

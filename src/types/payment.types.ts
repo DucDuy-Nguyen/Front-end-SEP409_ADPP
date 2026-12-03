@@ -266,6 +266,9 @@ export interface ArgumentHintResponse {
   creditsCharged: number;
   remainingBalance: number;
   hint: string;
+  /** The player already had this session's hint: the same content again (nothing new was made). */
+  alreadyProcessed?: boolean;
+  evaluation?: unknown;
 }
 
 export interface InsufficientCreditsErrorData {

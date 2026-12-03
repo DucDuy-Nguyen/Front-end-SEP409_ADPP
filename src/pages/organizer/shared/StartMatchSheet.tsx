@@ -1,6 +1,5 @@
 import React, { useState } from "react";
 import debateApi from "../../../api/debateApi";
-import { formatMatchTime, isBefore } from "../../../utils/competitionTime";
 import ConfirmSheet from "./ConfirmSheet";
 import { errorMessage } from "./organizerUi";
 
@@ -11,13 +10,14 @@ export interface StartMatchTarget {
   conName: string;
 }
 
-/** The question asked before starting: early (planned later) or a plain one. */
-export const startMatchQuestion = (t: Pick<StartMatchTarget, "scheduledAt" | "proName" | "conName">, now = Date.now()) =>
-  isBefore(t.scheduledAt, now)
-    ? `Trận dự kiến lúc ${formatMatchTime(t.scheduledAt)}. Bắt đầu ngay?`
-    : `Bắt đầu trận ${t.proName} vs ${t.conName}?`;
+/** The question of the retry: every player is ready but the topic was not revealed by itself. */
+export const revealTopicQuestion = (t: Pick<StartMatchTarget, "proName" | "conName">) =>
+  `Tất cả thí sinh trận ${t.proName} vs ${t.conName} đã sẵn sàng nhưng đề chưa được công bố. Công bố đề và bắt đầu thời gian chuẩn bị ngay?`;
 
-/** Confirm, then POST /api/debate/{sessionId}/start; the error stays in the sheet. */
+/**
+ * "Công bố đề": the BE reveals the topic by itself once every player is ready; this only retries it
+ * (POST /api/debate/{sessionId}/start) when the session stayed Waiting. The error stays in the sheet.
+ */
 const StartMatchSheet: React.FC<{ target: StartMatchTarget; onStarted: () => void; onCancel: () => void }> = ({ target, onStarted, onCancel }) => {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -29,16 +29,16 @@ const StartMatchSheet: React.FC<{ target: StartMatchTarget; onStarted: () => voi
       await debateApi.startDebateSession(target.debateSessionId);
       onStarted();
     } catch (err) {
-      setError(errorMessage(err, "Không bắt đầu được trận."));
+      setError(errorMessage(err, "Không công bố được đề."));
       setBusy(false);
     }
   };
 
   return (
     <ConfirmSheet
-      title="Bắt đầu trận?"
-      message={`${startMatchQuestion(target)} Bạn sẽ là giám khảo chấm trận này.`}
-      confirmLabel="Bắt đầu trận"
+      title="Công bố đề?"
+      message={revealTopicQuestion(target)}
+      confirmLabel="Công bố đề"
       busy={busy}
       error={error}
       onConfirm={() => void start()}

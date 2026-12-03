@@ -309,6 +309,14 @@ export interface DebateSessionResponse {
   /** UTC ISO: when the server built this response (to read the countdown on the server clock). */
   serverTime?: string;
   currentUserBalance?: number | null;
+  /** The competition this room belongs to (null outside a tournament). */
+  competitionId?: number | null;
+  competitionMatchId?: number | null;
+  /**
+   * True for a player while the topic is not revealed yet: title = "Trận đấu giải" and
+   * topic/motion/proGuide/conGuide = "". Staff always get the full topic (false).
+   */
+  isTopicHidden?: boolean;
 }
 
 /** SignalR "RoundStarted": a new round began (Round 2 or 3, or preparation skipped). Not sent when the 60 s run out. */

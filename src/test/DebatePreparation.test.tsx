@@ -70,6 +70,7 @@ describe("the preparation before Round 1 and the round announcements", () => {
   let canSkip = true;
   let serverStillPreparingUntilMs = 0; // the Backend keeps saying "preparing" until the server clock passes this
   let userInRoom = true;
+  let withGuides = false;
 
   const serverNow = () => Date.now() - machineOffsetMs;
 
@@ -101,6 +102,7 @@ describe("the preparation before Round 1 and the round announcements", () => {
               { userId: 1, side: userSide, isAI: false, speakerName: "Debater Test" },
               { userId: 2, side: userSide === 1 ? 2 : 1, isAI: false, speakerName: "Đối thủ" },
             ],
+      ...(withGuides ? { proGuide: "Chứng minh lợi ích của mạng xã hội.", conGuide: "Chứng minh tác hại của mạng xã hội." } : {}),
       preparationSeconds: 60,
       preparationEndsAt: new Date(prepEndsAtMs).toISOString(),
       isPreparing: preparing,
@@ -159,6 +161,7 @@ describe("the preparation before Round 1 and the round announcements", () => {
     canSkip = true;
     serverStillPreparingUntilMs = 0;
     userInRoom = true;
+    withGuides = false;
     hubCallbacks = {};
     vi.spyOn(console, "error").mockImplementation(() => {});
     mockGetSessionDetails.mockImplementation(async () => ({ success: true, data: sessionNow() }));
@@ -193,12 +196,10 @@ describe("the preparation before Round 1 and the round announcements", () => {
   it("shows the countdown, the motion and the side, locks recording and sending, and does not call the AI (AI speaks first)", async () => {
     await renderRoom("CON"); // the learner is CON: the AI (PRO) would open Round 1
 
-    expect(screen.getByTestId("preparation-panel")).toBeInTheDocument();
+    // AI room: no "Kiến nghị và phe của bạn" card (the clock and the right panel say it)
+    expect(screen.queryByTestId("preparation-panel")).not.toBeInTheDocument();
     expect(screen.getByTestId("round-clock-label")).toHaveTextContent("Chuẩn bị · CON");
     expect(screen.getByTestId("preparation-countdown")).toHaveTextContent("01:00");
-    expect(screen.getByTestId("preparation-motion")).toHaveTextContent("Mạng xã hội có hại hơn lợi?");
-    expect(screen.getByTestId("preparation-side")).toHaveTextContent("Phản đối (CON)");
-    expect(screen.getByText("Vòng 1 – Mở đầu sắp bắt đầu")).toBeInTheDocument();
     expect(screen.getByTestId("round-label")).toHaveTextContent("Vòng 1/3 · Mở đầu");
     // Nobody has spoken yet: the learner prepares their first speech
     expect(screen.getByTestId("round-status-text")).toHaveTextContent("Bạn có 1 phút chuẩn bị trước lượt nói");
@@ -292,17 +293,42 @@ describe("the preparation before Round 1 and the round announcements", () => {
     expect(screen.getByTestId("debate-countdown-timer")).toHaveTextContent("02:15");
   });
 
+  it("AI room: 'Nhiệm vụ của bạn' is a tab of the right panel, open at first on a wide screen; it closes and opens again", async () => {
+    withGuides = true;
+    const mm = vi.fn().mockReturnValue({ matches: true, addEventListener: vi.fn(), removeEventListener: vi.fn() });
+    const original = window.matchMedia;
+    Object.defineProperty(window, "matchMedia", { configurable: true, writable: true, value: mm });
+    try {
+      await renderRoom("CON");
+      const tab = screen.getByTestId("sidebar-task-tab");
+      expect(tab).toHaveTextContent("Chứng minh tác hại của mạng xã hội.");
+      // Only one task panel: the one in the right panel (none in the main column)
+      expect(screen.getAllByTestId("task-guide-panel")).toHaveLength(1);
+      expect(screen.getByRole("button", { name: "Nhiệm vụ của bạn" })).toHaveAttribute("aria-pressed", "true");
+
+      // The panel stays in the page (hidden by CSS when closed): the composer button says whether it is open
+      fireEvent.click(screen.getByRole("button", { name: "Thu gọn bảng bên phải" }));
+      expect(screen.getByRole("button", { name: "Nhiệm vụ của bạn" })).toHaveAttribute("aria-pressed", "false");
+
+      fireEvent.click(screen.getByRole("button", { name: "Nhiệm vụ của bạn" }));
+      expect(screen.getByRole("button", { name: "Nhiệm vụ của bạn" })).toHaveAttribute("aria-pressed", "true");
+      expect(screen.getByTestId("sidebar-task-tab")).toBeInTheDocument();
+    } finally {
+      Object.defineProperty(window, "matchMedia", { configurable: true, writable: true, value: original });
+    }
+  });
+
   it("when the server still says 'preparing' after 00:00 the room stays locked and asks again until Round 1 begins", async () => {
     serverStillPreparingUntilMs = SERVER_T0 + 64_000; // 4 s after the countdown reached zero
     await renderRoom("PRO");
 
     await advance(62_000);
-    expect(screen.getByTestId("preparation-panel")).toBeInTheDocument(); // still locked
+    expect(screen.getByTestId("preparation-countdown")).toBeInTheDocument(); // still locked
     expect(screen.getByLabelText("Lập luận của bạn")).toBeDisabled();
     expect(screen.queryByTestId("round-banner")).not.toBeInTheDocument();
 
     await advance(3_000);
-    expect(screen.queryByTestId("preparation-panel")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("preparation-countdown")).not.toBeInTheDocument();
     expect(screen.getByTestId("round-banner")).toHaveTextContent("Vòng 1 – Mở đầu");
   });
 

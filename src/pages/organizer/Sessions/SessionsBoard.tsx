@@ -126,13 +126,17 @@ const SessionsBoard: React.FC<Props> = ({ competitionId, embedded = false }) => 
       playChime();
       const target = startTarget({ ...match, debateSessionId: match.debateSessionId ?? e.debateSessionId ?? null });
       setToast({
-        message: `${match.roundName ? `${match.roundName} · ` : ""}Trận ${match.bracketPosition}: cả hai đã sẵn sàng`,
-        action: target ? { label: "Bắt đầu", onClick: () => setStarting(target) } : undefined,
+        message: `${match.roundName ? `${match.roundName} · ` : ""}Trận ${match.bracketPosition}: tất cả đã sẵn sàng, đề đang được công bố`,
+        action: target ? { label: "Quan sát", to: `/organizer/sessions/${target.debateSessionId}/watch` } : undefined,
       });
-      // canStart comes from the server
+      // canStart (the "Công bố đề" retry) comes from the server
       void load(true);
     },
     onForfeited: (e) => {
+      if (hasMatch(e.matchId)) void load(true);
+    },
+    // The topic was revealed: the room is now running
+    onTopicRevealed: (e) => {
       if (hasMatch(e.matchId)) void load(true);
     },
     // A match changed state: the badge now, then the board again (winner, next match)
@@ -258,7 +262,7 @@ const SessionsBoard: React.FC<Props> = ({ competitionId, embedded = false }) => 
           target={starting}
           onStarted={() => {
             setStarting(null);
-            setToast({ message: "Đã bắt đầu trận", action: { label: "Quan sát", to: `/organizer/sessions/${starting.debateSessionId}/watch` } });
+            setToast({ message: "Đã công bố đề", action: { label: "Quan sát", to: `/organizer/sessions/${starting.debateSessionId}/watch` } });
             void load(true);
           }}
           onCancel={() => setStarting(null)}

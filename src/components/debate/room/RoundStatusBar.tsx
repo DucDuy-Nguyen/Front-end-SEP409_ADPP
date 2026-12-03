@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { Bot, Check, Hourglass, Loader2, Mic, NotebookPen, Play, SkipForward } from "lucide-react";
 import { formatMinutesSeconds } from "../../../utils/debatePreparation";
+import { durationText } from "../../../utils/matchTiming";
 
 export type RoundClockMode = "prep" | "turn" | "ai";
 
@@ -8,9 +9,21 @@ export const MY_PREPARATION_TEXT = "Bạn có 1 phút chuẩn bị để phản 
 export const MY_FIRST_PREPARATION_TEXT = "Bạn có 1 phút chuẩn bị trước lượt nói";
 export const OPPONENT_PREPARING_TEXT = "Đối thủ đang chuẩn bị";
 
-/** What the preparation line says: to the one about to speak, to the other side, or to a viewer. */
-export function preparationText(prepIsMine: boolean | null | undefined, prepSide: string | null | undefined, afterASpeech: boolean): string {
-  if (prepIsMine === true) return afterASpeech ? MY_PREPARATION_TEXT : MY_FIRST_PREPARATION_TEXT;
+/**
+ * What the preparation line says: to the one about to speak, to the other side, or to a viewer.
+ * `prepSeconds` is the BE's preparationSeconds (a competition sets its own; unknown = the old 1 minute).
+ */
+export function preparationText(
+  prepIsMine: boolean | null | undefined,
+  prepSide: string | null | undefined,
+  afterASpeech: boolean,
+  prepSeconds?: number | null
+): string {
+  if (prepIsMine === true) {
+    if (prepSeconds == null || prepSeconds <= 0) return afterASpeech ? MY_PREPARATION_TEXT : MY_FIRST_PREPARATION_TEXT;
+    const d = durationText(prepSeconds);
+    return afterASpeech ? `Bạn có ${d} chuẩn bị để phản hồi lập luận vừa nghe` : `Bạn có ${d} chuẩn bị trước lượt nói`;
+  }
   if (prepIsMine === false) return OPPONENT_PREPARING_TEXT;
   return prepSide ? `${prepSide} đang chuẩn bị` : "Thời gian chuẩn bị";
 }
@@ -39,6 +52,8 @@ interface RoundStatusBarProps {
   roundLabel: string;
   /** A preparation minute is running (before every human turn). */
   isPreparing: boolean;
+  /** Length of this preparation (BE preparationSeconds): the progress bar runs over it. 0/unknown = no bar. */
+  prepTotalSeconds?: number | null;
   /** The side that prepares now (and then speaks). */
   prepSide?: "PRO" | "CON" | null;
   /** The minute is mine (true), the other side's (false), or I only watch (null). */
@@ -86,6 +101,7 @@ const RoundStatusBar: React.FC<RoundStatusBarProps> = ({
   totalRounds,
   roundLabel,
   isPreparing,
+  prepTotalSeconds = null,
   prepSide = null,
   prepIsMine = null,
   afterASpeech = false,
@@ -128,7 +144,7 @@ const RoundStatusBar: React.FC<RoundStatusBarProps> = ({
     : aiBusy
     ? "Đối thủ AI đang trình bày"
     : isPreparing
-    ? preparationText(prepIsMine, prepSide, afterASpeech)
+    ? preparationText(prepIsMine, prepSide, afterASpeech, prepTotalSeconds)
     : isExpired
     ? "Đã hết thời gian phát biểu"
     : canSpeak
@@ -306,6 +322,22 @@ const RoundStatusBar: React.FC<RoundStatusBarProps> = ({
               formatMinutesSeconds(Math.max(0, secondsRemaining))
             )}
           </div>
+          {mode === "prep" && !isPrepStarting && prepTotalSeconds != null && prepTotalSeconds > 0 && (
+            <div
+              data-testid="preparation-progress"
+              role="progressbar"
+              aria-label="Tiến độ thời gian chuẩn bị"
+              aria-valuemin={0}
+              aria-valuemax={prepTotalSeconds}
+              aria-valuenow={Math.min(prepTotalSeconds, Math.max(0, prepSecondsLeft))}
+              className="ml-auto mt-1.5 h-1 w-24 overflow-hidden rounded-full bg-slate-200 sm:w-28 dark:bg-slate-700"
+            >
+              <div
+                className="h-full rounded-full bg-blue-600 transition-[width] duration-1000 ease-linear motion-reduce:transition-none dark:bg-blue-400"
+                style={{ width: `${Math.min(100, Math.max(0, (prepSecondsLeft / prepTotalSeconds) * 100))}%` }}
+              />
+            </div>
+          )}
         </div>
       </div>
     </div>

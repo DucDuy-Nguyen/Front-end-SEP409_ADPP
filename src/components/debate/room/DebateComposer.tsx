@@ -1,5 +1,5 @@
 import React, { useRef, useEffect } from "react";
-import { Mic, Send, Lightbulb, BookOpen, Loader2, Video, Sparkles } from "lucide-react";
+import { Mic, Send, Lightbulb, BookOpen, Loader2, Video, Sparkles, Target } from "lucide-react";
 import { DebateRoleInRoom, FrameAnalysisResult } from "../../../types";
 
 export interface DebateComposerProps {
@@ -29,8 +29,10 @@ export interface DebateComposerProps {
   onSend: () => void;
   onToggleRecording: () => void;
   onRunSampleMultimodal?: () => void;
-  onToggleAssistantTab: (tab: "coach" | "caseplan" | "evaluator") => void;
+  onToggleAssistantTab: (tab: "coach" | "caseplan" | "evaluator" | "task") => void;
   onPassTurn?: () => void;
+  /** AI room with a task: a button for the "Nhiệm vụ" tab. */
+  showTaskTab?: boolean;
 }
 
 const DebateComposer: React.FC<DebateComposerProps> = ({
@@ -60,6 +62,7 @@ const DebateComposer: React.FC<DebateComposerProps> = ({
   onToggleRecording,
   onRunSampleMultimodal,
   onToggleAssistantTab,
+  showTaskTab = false,
   onPassTurn,
 }) => {
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
@@ -211,6 +214,22 @@ const DebateComposer: React.FC<DebateComposerProps> = ({
         >
           {/* Left Icon Actions: 1 Icon each for AI Hints, Case Plan, and Evaluation */}
           <div className="flex items-center gap-0.5 shrink-0 pb-0.5">
+            {showTaskTab && (
+              <button
+                type="button"
+                onClick={() => onToggleAssistantTab("task")}
+                aria-label="Nhiệm vụ của bạn"
+                aria-pressed={activeSidebarTab === "task"}
+                title="Nhiệm vụ của bạn"
+                className={`p-2 rounded-xl transition-colors cursor-pointer focus:outline-none focus:ring-2 focus:ring-[#0B5ED7]/30 ${
+                  activeSidebarTab === "task"
+                    ? "bg-[#EAF2FF] dark:bg-blue-950/60 text-[#0B5ED7] dark:text-[#60A5FA]"
+                    : "text-slate-500 hover:text-[#0B5ED7] dark:text-slate-400 dark:hover:text-[#60A5FA] hover:bg-slate-200/60 dark:hover:bg-slate-800"
+                }`}
+              >
+                <Target size={17} />
+              </button>
+            )}
             {/* AI Hints */}
             <button
               type="button"
