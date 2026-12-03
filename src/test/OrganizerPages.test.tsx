@@ -324,6 +324,7 @@ describe("Organizer pages", () => {
       "Sơ đồ thi đấu",
       "Lịch thi đấu",
       "Phiên thi đấu",
+      "Giấy chứng nhận",
     ]);
   });
 

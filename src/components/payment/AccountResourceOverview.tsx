@@ -20,8 +20,6 @@ export interface AccountResourceOverviewProps {
   onOpenPaymentTab?: (tab: "debater" | "custom" | "organizer" | "payment-history" | "usage-history" | "rewards") => void;
 }
 
-const AI_HINT_POINT_COST = 5;
-
 export const AccountResourceOverview: React.FC<AccountResourceOverviewProps> = ({
   variant = "dashboard",
   workspace = "debater",
@@ -61,7 +59,6 @@ export const AccountResourceOverview: React.FC<AccountResourceOverviewProps> = (
   const scaleCounts = organizerEntitlements?.remainingByScale ?? {};
 
   const rewardBalance = balance ?? 0;
-  const estimatedHints = Math.floor(rewardBalance / AI_HINT_POINT_COST);
 
   const debateProgressPct =
     totalGrantedPasses > 0

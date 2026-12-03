@@ -31,6 +31,7 @@ describe("Tournament Certificate Verification & Preview", () => {
   it("renders Valid certificate on public verify route", async () => {
     vi.mocked(certificateApi.verifyByCode).mockResolvedValue({
       success: true,
+      message: "OK",
       data: {
         verificationStatus: "Valid",
         certificateCode: "ADPP-2026-A8F92C71",
@@ -66,6 +67,7 @@ describe("Tournament Certificate Verification & Preview", () => {
   it("renders Revoked certificate with revocation reason", async () => {
     vi.mocked(certificateApi.verifyByCode).mockResolvedValue({
       success: true,
+      message: "OK",
       data: {
         verificationStatus: "Revoked",
         certificateCode: "ADPP-2026-REVOKED1",
@@ -100,6 +102,7 @@ describe("Tournament Certificate Verification & Preview", () => {
   it("renders NotFound state for unknown certificate code", async () => {
     vi.mocked(certificateApi.verifyByCode).mockResolvedValue({
       success: true,
+      message: "OK",
       data: {
         verificationStatus: "NotFound",
         certificateCode: "ADPP-2026-UNKNOWN0",
