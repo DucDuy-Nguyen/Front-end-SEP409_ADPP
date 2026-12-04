@@ -4527,7 +4527,7 @@ const DebateRoom: React.FC = () => {
   if (accessDenied) return <AccessDeniedScreen message={accessDenied} />;
   if (matchEnded) return <CompetitionMatchEnded info={matchEnded} notice={matchEndedNotice} />;
 
-  if (sessionLoadError && !sessionDetails) {
+  if (sessionLoadError && !sessionDetails && messages.length === 0) {
     return (
       <div
         data-testid="room-load-error"
