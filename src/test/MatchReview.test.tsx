@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, fireEvent, waitFor, within, act } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import MatchReview from "../pages/organizer/Review/MatchReview";
-import { groupRubrics, prefillScores } from "../pages/organizer/Review/reviewLogic";
+import { gridTotals, groupRubrics, prefillScores, scoreKey } from "../pages/organizer/Review/reviewLogic";
 import organizerApi from "../api/organizerApi";
 import debateApi from "../api/debateApi";
 import { creditHub } from "../services/creditHub";
@@ -59,6 +59,8 @@ const review = (over: Record<string, unknown> = {}) => ({
   roundRubrics: rubric,
   ...over,
 });
+
+const CLOSE_TEXT = "Hai bên chênh nhau không quá 0,5 điểm — vui lòng chấm lại để có chênh lệch lớn hơn.";
 
 const renderReview = () =>
   render(
@@ -171,14 +173,15 @@ describe("match review page", () => {
     expect(body.scores).toContainEqual({ roundId: 22, matchParticipantId: 102, criteriaId: 5, score: 3, feedback: "" });
   });
 
-  it("a 400 tie from the server reads the tie message", async () => {
+  it("an old-style 400 'tied' message (no code) still reads the too-close text", async () => {
     org.getMatchReview.mockResolvedValue(ok(review()));
     org.finalizeMatch.mockRejectedValue({ status: 400, message: "Scores are tied" });
     renderReview();
     fireEvent.click(await screen.findByRole("radio", { name: "Chấm lại" }));
     fireEvent.change(screen.getByLabelText(/Lý do quyết định/), { target: { value: "x" } });
     fireEvent.click(screen.getByRole("button", { name: "Chốt kết quả" }));
-    expect(await screen.findByText("Điểm đang hòa, hãy điều chỉnh")).toBeInTheDocument();
+    expect(await screen.findByRole("alert")).toHaveTextContent(CLOSE_TEXT);
+    expect(screen.queryByText(/tie/i)).not.toBeInTheDocument();
   });
 
   it("a generic 400 is not reported as a tie", async () => {
@@ -189,7 +192,134 @@ describe("match review page", () => {
     fireEvent.change(screen.getByLabelText(/Lý do quyết định/), { target: { value: "x" } });
     fireEvent.click(screen.getByRole("button", { name: "Chốt kết quả" }));
     expect(await screen.findByText("Thiếu lý do")).toBeInTheDocument();
-    expect(screen.queryByText("Điểm đang hòa, hãy điều chỉnh")).not.toBeInTheDocument();
+    expect(screen.queryByText(CLOSE_TEXT)).not.toBeInTheDocument();
+  });
+
+  describe("scores too close (≤ 0.5 apart) cannot be finalized", () => {
+    // Weights 2,1,1,1,1: a PRO/CON gap on "Lập luận" counts twice
+    const WEIGHTED = CRITERIA.map((c) => ({ ...c, weight: c.criteriaId === 1 ? 2 : 1 }));
+    const setAll = (side: "PRO" | "CON", value: string) => {
+      for (const round of [1, 2, 3])
+        for (const c of CRITERIA) fireEvent.change(screen.getByLabelText(`Vòng ${round}, ${c.name}, ${side}`), { target: { value } });
+    };
+
+    it("gridTotals multiplies each score by its criterion weight and rounds to 2 digits", () => {
+      const cells = {
+        [scoreKey(20, 101, 1)]: { score: "4", feedback: "" },
+        [scoreKey(20, 101, 2)]: { score: "3", feedback: "" },
+        [scoreKey(20, 102, 1)]: { score: "5", feedback: "" },
+        [scoreKey(20, 102, 3)]: { score: "", feedback: "" },
+      };
+      const parts = [
+        { matchParticipantId: 101, side: "PRO" },
+        { matchParticipantId: 102, side: "CON" },
+      ];
+      const crit = [
+        { criteriaId: 1, name: "A", maxScore: 5, weight: 0.35 },
+        { criteriaId: 2, name: "B", maxScore: 5, weight: 0.15 },
+        { criteriaId: 3, name: "C", maxScore: 5, weight: 0.5 },
+      ];
+      const totals = gridTotals(cells, parts, crit);
+      expect(totals.get(101)).toBe(1.85); // 4×0.35 + 3×0.15
+      expect(totals.get(102)).toBe(1.75); // 5×0.35, the empty cell counts nothing
+    });
+
+    it("acceptTooClose: a clear warning with the AI totals, 'Chốt theo kết quả AI' disabled, 'Chấm lại' opens the grid", async () => {
+      org.getMatchReview.mockResolvedValue(ok(review({ acceptScorePro: 7.25, acceptScoreCon: 7, acceptTooClose: true, closeScoreMargin: 0.5 })));
+      renderReview();
+      const warning = await screen.findByTestId("accept-too-close");
+      expect(warning).toHaveTextContent("PRO 7,25");
+      expect(warning).toHaveTextContent("CON 7");
+      expect(warning).toHaveTextContent(CLOSE_TEXT);
+      expect(screen.getByRole("button", { name: "Chốt theo kết quả AI" })).toBeDisabled();
+
+      fireEvent.click(within(warning).getByRole("button", { name: "Chấm lại" }));
+      expect(screen.getByRole("radio", { name: "Chấm lại" })).toHaveAttribute("aria-checked", "true");
+      expect(screen.queryByTestId("accept-too-close")).not.toBeInTheDocument();
+      expect(screen.getByLabelText("Vòng 1, Lập luận, PRO")).toBeInTheDocument();
+    });
+
+    it("weighted totals exactly 0.5 apart: warned on 'Tổng' and blocked on the client", async () => {
+      // Half weights: PRO 4 vs CON 3 on one criterion only → 0.5 × 1 = 0.5 apart
+      const HALF = CRITERIA.map((c) => ({ ...c, weight: 0.5 }));
+      org.getMatchReview.mockResolvedValue(ok(review({ criteria: HALF, closeScoreMargin: 0.5 })));
+      renderReview();
+      fireEvent.click(await screen.findByRole("radio", { name: "Chấm lại" }));
+      setAll("PRO", "3");
+      setAll("CON", "3");
+      fireEvent.change(screen.getByLabelText("Vòng 1, Lập luận, PRO"), { target: { value: "4" } });
+      const totalsRow = screen.getByTestId("grid-totals");
+      expect(totalsRow).toHaveTextContent("PRO 23 – CON 22,5");
+      expect(totalsRow).toHaveAttribute("data-too-close", "true");
+      expect(totalsRow).toHaveTextContent(CLOSE_TEXT);
+
+      fireEvent.change(screen.getByLabelText(/Lý do quyết định/), { target: { value: "Chấm lại" } });
+      fireEvent.click(screen.getByRole("button", { name: "Chốt kết quả" }));
+      expect(await screen.findByRole("alert")).toHaveTextContent(CLOSE_TEXT);
+      expect(org.finalizeMatch).not.toHaveBeenCalled();
+    });
+
+    it("weighted totals 0.51 apart can be sent", async () => {
+      // Weight 0.51 on 'Lập luận': one point more for PRO there → exactly 0.51 apart
+      const CRIT = CRITERIA.map((c) => ({ ...c, weight: c.criteriaId === 1 ? 0.51 : 0.49 }));
+      org.getMatchReview.mockResolvedValue(ok(review({ criteria: CRIT })));
+      org.finalizeMatch.mockResolvedValue(ok({}));
+      renderReview();
+      fireEvent.click(await screen.findByRole("radio", { name: "Chấm lại" }));
+      setAll("PRO", "3");
+      setAll("CON", "3");
+      fireEvent.change(screen.getByLabelText("Vòng 1, Lập luận, PRO"), { target: { value: "4" } });
+      const totalsRow = screen.getByTestId("grid-totals");
+      expect(totalsRow).not.toHaveAttribute("data-too-close");
+      fireEvent.change(screen.getByLabelText(/Lý do quyết định/), { target: { value: "Chấm lại" } });
+      fireEvent.click(screen.getByRole("button", { name: "Chốt kết quả" }));
+      await waitFor(() => expect(org.finalizeMatch).toHaveBeenCalledTimes(1));
+    });
+
+    it("the weight decides: equal raw sums but a 2× criterion puts them more than 0.5 apart", async () => {
+      org.getMatchReview.mockResolvedValue(ok(review({ criteria: WEIGHTED })));
+      renderReview();
+      fireEvent.click(await screen.findByRole("radio", { name: "Chấm lại" }));
+      setAll("PRO", "3");
+      setAll("CON", "3");
+      // Raw sums stay equal (PRO +1 on Lập luận ×2, −1 on Bằng chứng ×1) → weighted 55 vs 54
+      fireEvent.change(screen.getByLabelText("Vòng 1, Lập luận, PRO"), { target: { value: "4" } });
+      fireEvent.change(screen.getByLabelText("Vòng 1, Bằng chứng, PRO"), { target: { value: "2" } });
+      expect(screen.getByTestId("grid-totals")).toHaveTextContent("PRO 55 – CON 54");
+      expect(screen.getByTestId("grid-totals")).not.toHaveAttribute("data-too-close");
+    });
+
+    it("an empty grid (AI failed, nothing scored yet) is not flagged as too close", async () => {
+      org.getMatchReview.mockResolvedValue(ok(review({ evaluationStatus: "Failed", roundRubrics: [], rounds: [{ roundId: 20, roundNumber: 1, stage: "opening" }] })));
+      renderReview();
+      const totalsRow = await screen.findByTestId("grid-totals");
+      expect(totalsRow).not.toHaveAttribute("data-too-close");
+      expect(totalsRow).not.toHaveTextContent(CLOSE_TEXT);
+    });
+
+    it("a 400 with another error code is not read as too close, even if its message says 'equal'", async () => {
+      org.getMatchReview.mockResolvedValue(ok(review()));
+      org.finalizeMatch.mockRejectedValue({ status: 400, message: "Scores must be equal to 30 items", data: { errors: "INVALID_SCORES" } });
+      renderReview();
+      fireEvent.click(await screen.findByRole("button", { name: "Chốt theo kết quả AI" }));
+      expect(await screen.findByRole("alert")).toHaveTextContent("Scores must be equal to 30 items");
+      expect(screen.getByRole("radio", { name: "Đồng ý với AI" })).toHaveAttribute("aria-checked", "true");
+    });
+
+    it("a 400 SCORES_TOO_CLOSE on ACCEPT shows the text and switches to scoring again (OVERRIDE)", async () => {
+      org.getMatchReview.mockResolvedValue(ok(review()));
+      org.finalizeMatch.mockRejectedValue({
+        status: 400,
+        message: "Scores are a tie or too close to call",
+        data: { success: false, message: "Scores are a tie or too close to call", errors: "SCORES_TOO_CLOSE" },
+      });
+      renderReview();
+      fireEvent.click(await screen.findByRole("button", { name: "Chốt theo kết quả AI" }));
+      expect(await screen.findByRole("alert")).toHaveTextContent(CLOSE_TEXT);
+      expect(screen.getByRole("radio", { name: "Chấm lại" })).toHaveAttribute("aria-checked", "true");
+      expect(screen.getByLabelText("Vòng 1, Lập luận, PRO")).toBeInTheDocument();
+      expect(screen.queryByText(/tie/i)).not.toBeInTheDocument();
+    });
   });
 
   it("no evaluation status: no spinner, no polling, nothing to finalize yet", async () => {

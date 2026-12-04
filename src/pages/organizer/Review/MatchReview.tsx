@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import { AlertCircle, CheckCircle2, ChevronDown, ChevronLeft, Loader2, RefreshCw, Sparkles, Trophy } from "lucide-react";
+import { AlertCircle, AlertTriangle, CheckCircle2, ChevronDown, ChevronLeft, Loader2, RefreshCw, Sparkles, Trophy } from "lucide-react";
 import organizerApi from "../../../api/organizerApi";
 import debateApi from "../../../api/debateApi";
 import type { DebateTranscriptResponse, FinalizeDecisionRequest, MatchReviewDossier, RoundRubricRow } from "../../../types";
@@ -10,7 +10,12 @@ import { errorMessage, primaryBtn, surface } from "../shared/organizerUi";
 import {
   buildFinalizeScores,
   DECISION_LABEL,
+  DEFAULT_CLOSE_SCORE_MARGIN,
+  formatScore,
   gridTotals,
+  isScoresTooCloseError,
+  isTooClose,
+  tooCloseText,
   groupRubrics,
   prefillScores,
   scoreKey,
@@ -25,18 +30,13 @@ type Mode = "ACCEPT" | "OVERRIDE" | "MANUAL_FINALIZE";
 
 /** While the AI grades, ask again this often. */
 export const REVIEW_POLL_MS = 5_000;
-const TIE_TEXT = "Điểm đang hòa, hãy điều chỉnh";
 
 const isPending = (s?: string | null) => s === "Pending" || s === "Processing";
 const isFailed = (s?: string | null) => s === "Failed" || s === "TimedOut";
 
-/** A 400 from finalize on equal totals → the tie text; other errors as usual. */
-const finalizeError = (err: unknown) => {
-  const e = (err ?? {}) as { status?: number; statusCode?: number; message?: string };
-  const status = e.status || e.statusCode;
-  if (status === 400 && e.message && /tie|tied|draw|equal|hòa|bằng điểm/i.test(e.message)) return TIE_TEXT;
-  return errorMessage(err, "Không chốt được kết quả.");
-};
+/** SCORES_TOO_CLOSE (by code, the old message match as a fallback) → the Vietnamese text; other errors as usual. */
+const finalizeError = (err: unknown, margin: number = DEFAULT_CLOSE_SCORE_MARGIN) =>
+  isScoresTooCloseError(err) ? tooCloseText(margin) : errorMessage(err, "Không chốt được kết quả.");
 
 /** One AI score cell: "4/5", the feedback opens on click. */
 const AiScoreCell: React.FC<{ row?: RoundRubricRow; label: string }> = ({ row, label }) => {
@@ -187,9 +187,20 @@ const MatchReview: React.FC = () => {
   const suggestedSide = review.aiSuggestedWinnerSide ? sideOf(review.aiSuggestedWinnerSide) : null;
   const confidence =
     review.aiConfidenceScore != null ? Math.round(review.aiConfidenceScore <= 1 ? review.aiConfidenceScore * 100 : review.aiConfidenceScore) : null;
-  const totals = gridTotals(scores, participants);
+  const margin = Number.isFinite(Number(review.closeScoreMargin)) && review.closeScoreMargin != null ? Number(review.closeScoreMargin) : DEFAULT_CLOSE_SCORE_MARGIN;
+  const closeText = tooCloseText(margin);
+  const totals = gridTotals(scores, participants, criteria);
   const proTotal = totals.get(byside("PRO")?.matchParticipantId ?? -1) ?? 0;
   const conTotal = totals.get(byside("CON")?.matchParticipantId ?? -1) ?? 0;
+  // Only a complete grid is judged too close (an empty one is not "0 – 0")
+  const gridComplete = rounds.length > 0 && buildFinalizeScores(rounds, participants, criteria, scores) !== null;
+  const gridTooClose = gridComplete && isTooClose(proTotal, conTotal, margin);
+  // "Đồng ý với AI" would be refused: its totals are too close
+  const acceptBlocked = mode === "ACCEPT" && Boolean(review.acceptTooClose);
+  const goOverride = () => {
+    setSubmitError("");
+    setMode("OVERRIDE");
+  };
 
   const setCell = (k: string, patch: Partial<ScoreCell>) =>
     setScores((prev) => ({ ...prev, [k]: { score: prev[k]?.score ?? "", feedback: prev[k]?.feedback ?? "", ...patch } }));
@@ -198,13 +209,14 @@ const MatchReview: React.FC = () => {
     setSubmitError("");
     let body: FinalizeDecisionRequest;
     if (mode === "ACCEPT") {
+      if (review.acceptTooClose) return setSubmitError(closeText);
       body = { decisionType: "ACCEPT" };
     } else {
       if (!reason.trim()) return setSubmitError("Vui lòng nhập lý do quyết định.");
       if (rounds.length === 0) return setSubmitError("Thiếu dữ liệu vòng đấu để chấm tay.");
       const built = buildFinalizeScores(rounds, participants, criteria, scores);
       if (!built) return setSubmitError("Chấm đủ mọi tiêu chí của mọi vòng cho cả hai bên, mỗi ô từ 1 đến 5.");
-      if (proTotal === conTotal) return setSubmitError(TIE_TEXT);
+      if (gridTooClose) return setSubmitError(closeText);
       // No winner sent: the BE takes the higher total
       body = { decisionType: mode, decisionReason: reason.trim(), scores: built };
     }
@@ -213,7 +225,9 @@ const MatchReview: React.FC = () => {
       await organizerApi.finalizeMatch(id, mid, body);
       navigate(back.to, { replace: true, state: { finalizedMatchId: Number(mid) } });
     } catch (err) {
-      setSubmitError(finalizeError(err));
+      // Too close: nothing was saved; from ACCEPT the judge goes straight to scoring again
+      if (isScoresTooCloseError(err) && mode === "ACCEPT") setMode("OVERRIDE");
+      setSubmitError(finalizeError(err, margin));
     } finally {
       setSubmitting(false);
     }
@@ -417,6 +431,27 @@ const MatchReview: React.FC = () => {
                   </div>
                 )}
 
+                {acceptBlocked && (
+                  <div
+                    role="alert"
+                    data-testid="accept-too-close"
+                    className="flex flex-col gap-(--s-3) rounded-ap-md bg-ap-warning/15 p-(--s-4) text-(length:--text-callout) sm:flex-row sm:items-center"
+                  >
+                    <AlertTriangle size={18} className="shrink-0 text-ap-warning" aria-hidden="true" />
+                    <p className="min-w-0 flex-1 leading-(--leading-body)">
+                      Kết quả AI: <span className="font-semibold tabular-nums text-accent">PRO {formatScore(review.acceptScorePro)}</span> –{" "}
+                      <span className="font-semibold tabular-nums text-ap-danger">CON {formatScore(review.acceptScoreCon)}</span>. {closeText}
+                    </p>
+                    <button
+                      type="button"
+                      onClick={goOverride}
+                      className="inline-flex min-h-11 shrink-0 cursor-pointer items-center justify-center rounded-ap-pill bg-elevated px-(--s-5) text-(length:--text-callout) font-medium text-label shadow-ap-sm transition-[background-color,color,transform] duration-(--t-fast) ease-ap hover:text-accent active:scale-[0.97] motion-reduce:transition-none motion-reduce:active:scale-100 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-accent/30"
+                    >
+                      Chấm lại
+                    </button>
+                  </div>
+                )}
+
                 {manual && (
                   <div className="space-y-(--s-4)">
                     {rounds.length === 0 && (
@@ -482,14 +517,18 @@ const MatchReview: React.FC = () => {
 
                     <p
                       data-testid="grid-totals"
-                      className={`flex flex-wrap items-center gap-x-(--s-4) gap-y-1 rounded-ap-md p-(--s-3) text-(length:--text-callout) tabular-nums ${
-                        proTotal === conTotal ? "bg-ap-warning/15" : "bg-canvas-secondary"
+                      data-too-close={gridTooClose || undefined}
+                      aria-live="polite"
+                      className={`flex flex-wrap items-center gap-x-(--s-4) gap-y-1 rounded-ap-md p-(--s-3) text-(length:--text-callout) tabular-nums transition-colors duration-(--t-base) ease-ap motion-reduce:transition-none ${
+                        gridTooClose ? "bg-ap-warning/15 ring-1 ring-ap-warning/50" : "bg-canvas-secondary"
                       }`}
                     >
-                      <span>
-                        Tổng: <span className="font-semibold text-accent">PRO {proTotal}</span> – <span className="font-semibold text-ap-danger">CON {conTotal}</span>
+                      <span className="inline-flex items-center gap-(--s-2)">
+                        {gridTooClose && <AlertTriangle size={16} className="shrink-0 text-ap-warning" aria-hidden="true" />}
+                        Tổng (có trọng số): <span className="font-semibold text-accent">PRO {formatScore(proTotal)}</span> –{" "}
+                        <span className="font-semibold text-ap-danger">CON {formatScore(conTotal)}</span>
                       </span>
-                      <span className="text-label-secondary">{proTotal === conTotal ? TIE_TEXT : "Bên tổng cao hơn sẽ thắng"}</span>
+                      <span className={gridTooClose ? "font-medium text-label" : "text-label-secondary"}>{gridTooClose ? closeText : "Bên tổng cao hơn sẽ thắng"}</span>
                     </p>
 
                     <div className="space-y-(--s-2)">
@@ -514,7 +553,7 @@ const MatchReview: React.FC = () => {
                   </div>
                 )}
 
-                <button type="button" onClick={() => void submit()} disabled={submitting} className={`${primaryBtn} w-full sm:w-auto`}>
+                <button type="button" onClick={() => void submit()} disabled={submitting || acceptBlocked} className={`${primaryBtn} w-full sm:w-auto`}>
                   {submitting && <Loader2 size={16} className="animate-spin motion-reduce:animate-none" aria-hidden="true" />}
                   {mode === "ACCEPT" ? "Chốt theo kết quả AI" : "Chốt kết quả"}
                 </button>

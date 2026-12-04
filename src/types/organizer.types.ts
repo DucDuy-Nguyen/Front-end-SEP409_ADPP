@@ -144,6 +144,13 @@ export interface MatchReviewDossier {
   decisionType?: string | null;
   decisionReason?: string | null;
   finalizedByUserId?: number | null;
+  /** The totals "Đồng ý với AI" would finalize with (weighted, like the BE). */
+  acceptScorePro?: number | null;
+  acceptScoreCon?: number | null;
+  /** Those totals are within closeScoreMargin of each other: ACCEPT would be refused. */
+  acceptTooClose?: boolean;
+  /** Totals this close (or equal) cannot be finalized; 0.5 today. */
+  closeScoreMargin?: number;
 }
 
 export type FinalizeDecisionType = "ACCEPT" | "OVERRIDE" | "MANUAL_FINALIZE";
@@ -161,7 +168,7 @@ export type FinalizeDecisionRequest =
   | {
       decisionType: "OVERRIDE" | "MANUAL_FINALIZE";
       decisionReason: string;
-      /** Every round × side × criterion; the BE works out the winner from the totals (a tie answers 400). */
+      /** Every round × side × criterion; the BE works out the winner from the weighted totals (≤ 0.5 apart answers 400 SCORES_TOO_CLOSE). */
       scores: FinalizeScore[];
     };
 
