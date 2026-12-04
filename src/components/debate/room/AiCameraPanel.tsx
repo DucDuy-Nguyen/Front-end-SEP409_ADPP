@@ -7,6 +7,7 @@ export interface AiCameraPanelProps {
   isAnalyzingMultimodal: boolean;
   hasActiveCamera: boolean;
   canSpeak: boolean;
+  isPreparingRoom?: boolean;
   isAiGenerating: boolean;
   isTurnExpired: boolean;
   isDebateCompleted: boolean;
@@ -29,6 +30,7 @@ const AiCameraPanel: React.FC<AiCameraPanelProps> = ({
   isAnalyzingMultimodal,
   hasActiveCamera,
   canSpeak,
+  isPreparingRoom = false,
   isAiGenerating,
   isTurnExpired,
   isDebateCompleted,
@@ -41,7 +43,8 @@ const AiCameraPanel: React.FC<AiCameraPanelProps> = ({
   overlayCanvasRef,
   onToggleRecording,
 }) => {
-  const canStartRecording = canSpeak && !isAiGenerating && !isTurnExpired && !isDebateCompleted && !isAnalyzingMultimodal;
+  const canStartRecording =
+    canSpeak && !isPreparingRoom && !isAiGenerating && !isTurnExpired && !isDebateCompleted && !isAnalyzingMultimodal;
   const showVideo = isRecording && hasActiveCamera;
 
   return (
@@ -74,6 +77,11 @@ const AiCameraPanel: React.FC<AiCameraPanelProps> = ({
           <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold bg-rose-100 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300">
             <span className="w-2 h-2 rounded-full bg-rose-500 animate-ping" />
             Đang ghi hình
+          </span>
+        ) : isPreparingRoom ? (
+          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-blue-100/80 text-[#0B5ED7] dark:bg-blue-950/60 dark:text-blue-300">
+            <Loader2 size={12} className="animate-spin" />
+            Đang chuẩn bị
           </span>
         ) : isAiGenerating ? (
           <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-slate-200/80 text-slate-700 dark:bg-slate-800 dark:text-slate-300">
@@ -158,16 +166,20 @@ const AiCameraPanel: React.FC<AiCameraPanelProps> = ({
               <p className="text-sm font-bold text-slate-100">
                 {isDebateCompleted
                   ? "Phiên tranh biện đã hoàn thành"
-                  : isTurnExpired
-                    ? "Đã hết thời gian lượt nói"
-                    : isAiGenerating
-                      ? "Đối thủ AI đang phản hồi..."
-                      : "Camera đang ở chế độ chờ"}
+                  : isPreparingRoom
+                    ? "Đang chuẩn bị phòng..."
+                    : isTurnExpired
+                      ? "Đã hết thời gian lượt nói"
+                      : isAiGenerating
+                        ? "Đối thủ AI đang phản hồi..."
+                        : "Camera đang ở chế độ chờ"}
               </p>
               <p className="text-xs text-slate-400 leading-relaxed">
-                {canStartRecording
-                  ? "Bấm nút Bắt đầu nói bên dưới hoặc nút Micro ở khung chat để bật camera và thu âm."
-                  : "Camera sẽ tự bật khi bạn bắt đầu ghi âm ở lượt phát biểu của mình."}
+                {isPreparingRoom
+                  ? "Nút Bắt đầu nói sẽ hiện sau khi phòng chuẩn bị xong."
+                  : canStartRecording
+                    ? "Bấm nút Bắt đầu nói bên dưới hoặc nút Micro ở khung chat để bật camera và thu âm."
+                    : "Camera sẽ tự bật khi bạn bắt đầu ghi âm ở lượt phát biểu của mình."}
               </p>
             </div>
             {canStartRecording && (

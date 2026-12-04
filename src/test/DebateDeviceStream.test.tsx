@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, screen, fireEvent, act, waitFor } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
+import { debateHubService } from "../services/debateHub";
 import DebateRoom from "../pages/debater/DebatePractice/DebateRoom";
 
 window.HTMLElement.prototype.scrollIntoView = vi.fn();
@@ -181,6 +182,53 @@ describe("DebateRoom: the microphone is opened once, before the session starts, 
       await new Promise((r) => setTimeout(r, 50));
     });
     expect(mockStartDebateSession).toHaveBeenCalledTimes(1);
+  });
+
+  it("hides the camera start-speaking button while the room is still preparing, even after the AI opponent is ready", async () => {
+    let finishStart!: () => void;
+    let started = false;
+    setUserMedia(async () => makeStream(makeTrack()));
+    mockGetSessionDetails.mockImplementation(async () => ({
+      success: true,
+      data: { ...waitingAiSession(), status: started ? 2 : 1 },
+    }));
+    mockStartDebateSession.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          finishStart = () => {
+            started = true;
+            resolve({ success: true });
+          };
+        })
+    );
+
+    render(
+      <MemoryRouter initialEntries={["/debater/debate/123?role=PRO"]}>
+        <Routes>
+          <Route path="/debater/debate/:sessionId" element={<DebateRoom />} />
+        </Routes>
+      </MemoryRouter>
+    );
+
+    // Wait until all 3 setup items are done and startSession is in flight, while room-loading-panel is still visible
+    await waitFor(() => expect(mockStartDebateSession).toHaveBeenCalledTimes(1));
+    expect(screen.getByTestId("room-loading-panel")).toBeInTheDocument();
+    expect(screen.getByTestId("room-item-opponent")).toHaveAttribute("data-state", "done");
+    expect(screen.queryByRole("button", { name: /Bắt đầu nói/i })).not.toBeInTheDocument();
+    expect(screen.getByText("Đang chuẩn bị phòng...")).toBeInTheDocument();
+
+    // Once the room finishes starting (status -> InProgress via SignalR), the loading panel closes and the button appears
+    await act(async () => {
+      finishStart();
+      const connectCalls = (debateHubService.connect as ReturnType<typeof vi.fn>).mock.calls;
+      const callbacks = connectCalls[connectCalls.length - 1]?.[1] as
+        | { onSessionStarted?: (d: { sessionId: number }) => void }
+        | undefined;
+      callbacks?.onSessionStarted?.({ sessionId: 123 });
+      await new Promise((r) => setTimeout(r, 0));
+    });
+    await waitFor(() => expect(screen.queryByTestId("room-loading-panel")).not.toBeInTheDocument());
+    expect(await screen.findByRole("button", { name: /Bắt đầu nói/i })).toBeInTheDocument();
   });
 
   it("a refused microphone shows why and lets the learner go on without it, which starts the session", async () => {

@@ -1014,6 +1014,13 @@ const DebateRoom: React.FC = () => {
     ? hasAiParticipant
     : !isBackendSession || hasExplicitAiQuery;
 
+  // AI practice not started yet: the room first opens the microphone and camera, then starts the session
+  const isAiDeviceSetup =
+    isBackendSession &&
+    Boolean(sessionDetails) &&
+    isAiSession &&
+    (sessionDetails?.status === 1 || String(sessionDetails?.status) === "Waiting");
+
   const isP2pOr2v2 = sessionDetails
     ? !hasAiParticipant
     : isBackendSession && !hasExplicitAiQuery;
@@ -1321,6 +1328,7 @@ const DebateRoom: React.FC = () => {
 
   const canSpeak =
     userRoleInRoom === "Debater" &&
+    !isAiDeviceSetup &&
     !isPreparing &&
     (isP2pOr2v2
       ? isMyP2pTurn && !isSubmitting && !EffectiveDebateCompleted && !EffectiveExpired
@@ -1332,7 +1340,9 @@ const DebateRoom: React.FC = () => {
       ? "Bạn đang ở chế độ Giám sát/Khán giả theo dõi trận đấu (Read-only)."
       : EffectiveDebateCompleted
         ? "Đã hoàn thành 3 vòng tranh biện. Nhấn 'Nộp bài' ở góc trên để xem kết quả."
-        : isPreparing
+        : isAiDeviceSetup
+          ? "Đang chuẩn bị phòng..."
+          : isPreparing
           ? prepIsMine === false
             ? `${OPPONENT_PREPARING_TEXT}. Bạn chưa thể nói lúc này.`
             : "Đang trong thời gian chuẩn bị. Bạn được nói khi hết giờ chuẩn bị."
@@ -1815,13 +1825,6 @@ const DebateRoom: React.FC = () => {
     (isLoadingBackendSession ||
       sessionDetails?.status === 1 ||
       String(sessionDetails?.status) === "Waiting");
-
-  // AI practice not started yet: the room first opens the microphone and camera, then starts the session
-  const isAiDeviceSetup =
-    isBackendSession &&
-    Boolean(sessionDetails) &&
-    isAiSession &&
-    (sessionDetails?.status === 1 || String(sessionDetails?.status) === "Waiting");
 
   const isTerminalBackendStatus =
     sessionDetails?.status === 3 ||
@@ -5259,6 +5262,7 @@ const DebateRoom: React.FC = () => {
               isAnalyzingMultimodal={isAnalyzingMultimodal}
               hasActiveCamera={hasActiveCamera}
               canSpeak={canSpeak && !isSessionCancelled}
+              isPreparingRoom={isAiDeviceSetup}
               isAiGenerating={isAiGenerating || isWaitingForAiFirstTurn}
               isTurnExpired={EffectiveExpired}
               isDebateCompleted={EffectiveDebateCompleted}
