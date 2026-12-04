@@ -224,6 +224,7 @@ interface SendArgumentOptions {
   fallbackText?: string;
   text?: string;
   multimodal?: MultimodalTurnResult | null;
+  deliveryAnalyticsFallback?: DeliveryAnalytics | null;
   durationSeconds?: number;
 }
 
@@ -296,6 +297,74 @@ const normalizeDeliveryAnalytics = (raw?: DeliveryAnalytics | null): DeliveryAna
     overall_demeanor_score: raw.overall_demeanor_score ?? raw.overallDemeanorScore ?? 0,
     emotion_breakdown: raw.emotion_breakdown ?? raw.emotionBreakdown ?? {},
   };
+};
+
+/**
+ * Local fallback when /multimodal/analyze-turn times out or fails on a turn:
+ * computes voice pace + facial composure/eye-contact from the captured emotion timeline
+ * so the round is never dropped from the 3-round delivery summary.
+ */
+const buildFallbackDeliveryAnalytics = (
+  speechText: string,
+  durationSec: number,
+  timeline: EmotionSample[],
+  totalFrames: number
+): DeliveryAnalytics => {
+  const safeDuration = Math.max(1, durationSec);
+  const words = speechText.trim() ? speechText.trim().split(/\s+/).length : 0;
+  const wpm = Math.round((words / safeDuration) * 60);
+  const paceEvaluation =
+    wpm < 95 ? "Hơi chậm" : wpm > 175 ? "Hơi nhanh" : "Ổn định";
+  const paceScore =
+    wpm >= 110 && wpm <= 165 ? 88 : wpm >= 90 && wpm <= 185 ? 78 : 68;
+
+  const detected = timeline.filter((f) => f.face_detected);
+  const frameDenom = Math.max(totalFrames, timeline.length);
+  const eyeContactRate =
+    frameDenom > 0 ? Math.round((detected.length / frameDenom) * 100) : 0;
+
+  const counts: Record<string, number> = {};
+  for (const f of detected) {
+    const key = (f.dominant || "neutral").toLowerCase();
+    counts[key] = (counts[key] ?? 0) + 1;
+  }
+  let dominantEmotion = "neutral";
+  let maxCount = 0;
+  const emotionBreakdown: Record<string, number> = {};
+  if (detected.length > 0) {
+    for (const [k, c] of Object.entries(counts)) {
+      emotionBreakdown[k] = Math.round((c / detected.length) * 100);
+      if (c > maxCount) {
+        maxCount = c;
+        dominantEmotion = k;
+      }
+    }
+  }
+  const calmCount = (counts.neutral ?? 0) + (counts.happy ?? 0);
+  const composureScore =
+    detected.length > 0
+      ? Math.min(100, Math.max(55, Math.round((calmCount / detected.length) * 100)))
+      : 75;
+  const fluencyScore = words >= 10 ? 80 : 70;
+  const confidenceScore = Math.round((composureScore + paceScore) / 2);
+  const overallDemeanorScore =
+    frameDenom > 0
+      ? Math.round(composureScore * 0.35 + eyeContactRate * 0.25 + paceScore * 0.2 + fluencyScore * 0.2)
+      : Math.round(paceScore * 0.5 + fluencyScore * 0.5);
+
+  return normalizeDeliveryAnalytics({
+    dominantEmotion,
+    eyeContactRate,
+    composureScore,
+    confidenceScore,
+    wpm,
+    paceEvaluation,
+    paceScore,
+    fillerCount: 0,
+    fluencyScore,
+    overallDemeanorScore,
+    emotionBreakdown,
+  })!;
 };
 
 const ROUND_1_DEFAULT_SECONDS = 135; // 02:15
@@ -788,6 +857,7 @@ const DebateRoom: React.FC = () => {
   // Latest input text and submit function, read by the timeout handler (which runs from a timer)
   const argumentTextRef = useRef("");
   const sendArgumentRef = useRef<(opts?: SendArgumentOptions) => Promise<void>>(async () => { });
+  const stopRecordingAndSubmitRef = useRef<(opts?: { autoSubmit?: boolean; fallbackText?: string }) => Promise<void>>(async () => { });
   const opponentReadyRef = useRef<{ sessionId: string; promise: Promise<void> } | null>(null);
   const casePlanRequestedRef = useRef<string | null>(null);
   // The AI's opening is asked for once per opponent session; reset when it fails so the retry button can ask again
@@ -1727,9 +1797,18 @@ const DebateRoom: React.FC = () => {
       const isMyTurnToSpeak =
         (!isP2pOr2v2 || (isMyP2pTurn && !alreadySpokenByMeIn2v2Round)) && userRoleInRoom === "Debater";
       if (isMyTurnToSpeak) {
-        setIsRecording(false);
         const hasWritten = Boolean(argumentTextRef.current.trim());
         const fallbackText = hasWritten ? undefined : "(Thí sinh không đưa ra phát biểu - Hết thời gian)";
+        // If the speaker was actively recording with mic/camera when 00:00 hit, finalize & analyze before submitting
+        if (mediaRecorderRef.current && mediaRecorderRef.current.state !== "inactive") {
+          setRoomFeedback({
+            text: "Hết giờ! Đang hoàn tất phân tích lượt nói và tự động nộp...",
+            type: "info",
+          });
+          void stopRecordingAndSubmitRef.current({ autoSubmit: true, fallbackText });
+          return;
+        }
+        setIsRecording(false);
         void sendArgumentRef.current({ auto: true, fallbackText });
         setRoomFeedback({
           text: hasWritten
@@ -3590,8 +3669,9 @@ const DebateRoom: React.FC = () => {
     }
   }, []);
 
-  const handleToggleRecording = useCallback(async () => {
-    if (isRecording) {
+  const stopRecordingAndSubmit = useCallback(
+    async (opts: { autoSubmit?: boolean; fallbackText?: string } = {}) => {
+      const isAutoSubmit = opts.autoSubmit === true;
       // "Dừng & Gửi": stop, run /multimodal/analyze-turn (speech to text when there is no live text + delivery), then
       // send the turn at once so the AI answers without a second click
       setIsRecording(false);
@@ -3638,53 +3718,103 @@ const DebateRoom: React.FC = () => {
               })
           );
 
-          const turnRes = await aiApi.analyzeTurn({
+          const basePayload = {
             audio_base64: audioBase64,
             emotion_timeline: emotionTimelineRef.current,
             total_frames_captured: totalFramesCapturedRef.current,
             duration_seconds: durationSec,
             transcript_override: spokenText ?? (argumentTextRef.current.trim() || null),
-            include_report_chart: true,
-          });
+          };
 
-          analysis = turnRes;
-          setMultimodalResult(turnRes);
+          try {
+            const turnRes = await aiApi.analyzeTurn(
+              { ...basePayload, include_report_chart: !isAutoSubmit },
+              isAutoSubmit ? 7000 : 15000
+            );
+            analysis = turnRes;
+            setMultimodalResult(turnRes);
+          } catch (firstErr) {
+            if (!isAutoSubmit) {
+              // One fast retry without chart generation before falling back to local delivery metrics
+              console.warn("Retrying /multimodal/analyze-turn without chart:", firstErr);
+              const retryRes = await aiApi.analyzeTurn(
+                { ...basePayload, include_report_chart: false },
+                8000
+              );
+              analysis = retryRes;
+              setMultimodalResult(retryRes);
+            } else {
+              throw firstErr;
+            }
+          }
         } catch (err) {
-          console.error("Error analyzing multimodal turn:", err);
-          setRoomFeedback({
-            text: `Không thể phân tích giọng nói/biểu cảm: ${getErrorMessage(err, "Vui lòng kiểm tra AI Multimodal Service (port 8003)")}`,
-            type: "error",
-          });
+          console.error("Error analyzing multimodal turn (using local fallback):", err);
         } finally {
           setIsAnalyzingMultimodal(false);
         }
 
         // The written text (typed + live text) wins; without it, the transcript of the recording is the speech
-        const speech = argumentTextRef.current.trim() || analysis?.voice?.transcript_text?.trim() || "";
+        const speech =
+          argumentTextRef.current.trim() ||
+          analysis?.voice?.transcript_text?.trim() ||
+          (isAutoSubmit ? opts.fallbackText?.trim() || "" : "");
         if (!speech) {
           if (analysis) {
             setRoomFeedback({ text: "Không nghe được nội dung nào trong đoạn ghi âm. Hãy nói lại hoặc gõ lập luận.", type: "warning" });
+          } else {
+            setRoomFeedback({ text: "Không thể phân tích giọng nói lúc này. Hãy nói lại hoặc gõ lập luận.", type: "warning" });
           }
           return;
         }
+        const fallbackAnalytics = analysis
+          ? null
+          : buildFallbackDeliveryAnalytics(
+              speech,
+              durationSec,
+              emotionTimelineRef.current,
+              totalFramesCapturedRef.current
+            );
         setArgumentText(speech);
         if (analysis) {
           setRoomFeedback({
             text: `Đã gửi lượt nói (Điểm phong thái: ${analysis.overall_demeanor_score}/100, tốc độ: ${analysis.voice.wpm} WPM).`,
             type: "success",
           });
+        } else if (isAutoSubmit) {
+          setRoomFeedback({
+            text: "Hết giờ, đã tự động nộp lượt nói cùng chỉ số phong thái.",
+            type: "success",
+          });
         }
-        await sendArgumentRef.current({ text: speech, multimodal: analysis, durationSeconds: durationSec });
+        await sendArgumentRef.current({
+          text: speech,
+          multimodal: analysis,
+          deliveryAnalyticsFallback: fallbackAnalytics,
+          durationSeconds: durationSec,
+          auto: isAutoSubmit,
+        });
       } else {
         // Nothing was recorded (the recorder never started): send what is written, or say why nothing was sent
         stopMediaCaptureResources();
-        const written = argumentTextRef.current.trim();
+        const written = argumentTextRef.current.trim() || (isAutoSubmit ? opts.fallbackText?.trim() || "" : "");
         if (written) {
-          await sendArgumentRef.current({ text: written, multimodal: null, durationSeconds: durationSec });
+          await sendArgumentRef.current({
+            text: written,
+            multimodal: null,
+            durationSeconds: durationSec,
+            auto: isAutoSubmit,
+          });
         } else {
           setRoomFeedback({ text: "Không có bản ghi âm nào để gửi. Hãy ghi âm lại hoặc gõ lập luận.", type: "warning" });
         }
       }
+    },
+    [stopMediaCaptureResources]
+  );
+
+  const handleToggleRecording = useCallback(async () => {
+    if (isRecording) {
+      await stopRecordingAndSubmit();
       return;
     }
 
@@ -4058,7 +4188,9 @@ const DebateRoom: React.FC = () => {
         : multimodalResult !== consumedMultimodalRef.current
           ? multimodalResult
           : null;
-    const normalizedAnalytics = normalizeDeliveryAnalytics(currentMultimodal?.delivery_analytics);
+    const normalizedAnalytics = normalizeDeliveryAnalytics(
+      currentMultimodal?.delivery_analytics ?? opts.deliveryAnalyticsFallback
+    );
     const computedWordCount = currentText ? currentText.split(/\s+/).length : 0;
 
     // The Backend rejected (or could not receive) the argument: nothing was submitted, the user keeps
@@ -4088,10 +4220,16 @@ const DebateRoom: React.FC = () => {
           abortSubmission(getDebateErrorMessage(res, "Máy chủ từ chối lập luận của bạn. Vui lòng thử lại."));
           return;
         }
-        // My turn's recording: stopped now, uploaded in the background (the next turn does not wait for it)
+        // My turn's recording: stopped now; on the final round (Round 3) wait up to 5s so the upload finishes before room teardown
         if (turnRecorderRef.current?.isRecording) {
           recordedTurnKeyRef.current = null;
-          void saveTurnRecording(turnRecorderRef.current.stop(), (res.data as { argumentId?: number } | undefined)?.argumentId);
+          const uploadPromise = saveTurnRecording(
+            turnRecorderRef.current.stop(),
+            (res.data as { argumentId?: number } | undefined)?.argumentId
+          );
+          if (roundAtSubmission >= 3) {
+            await Promise.race([uploadPromise, new Promise((r) => window.setTimeout(r, 5000))]);
+          }
         }
         argumentsSubmittedRoundsRef.current.add(roundAtSubmission);
         if (res.data) {
@@ -4208,6 +4346,7 @@ const DebateRoom: React.FC = () => {
   useEffect(() => {
     argumentTextRef.current = argumentText;
     sendArgumentRef.current = handleSendArgument;
+    stopRecordingAndSubmitRef.current = stopRecordingAndSubmit;
   });
 
   // ── Free AI Hint (Rebuttal only) ──

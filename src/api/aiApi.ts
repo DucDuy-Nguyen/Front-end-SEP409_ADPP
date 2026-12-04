@@ -271,9 +271,10 @@ const aiApi = {
 
   // 2. POST /multimodal/analyze-turn - End-of-turn STT (Faster-Whisper) + facial metrics + chart PNG
   analyzeTurn: (
-    data: MultimodalTurnRequest
+    data: MultimodalTurnRequest,
+    timeoutMs?: number
   ): Promise<MultimodalTurnResult> =>
-    aiMultimodalClient.post("/analyze-turn", data),
+    aiMultimodalClient.post("/analyze-turn", data, timeoutMs ? { timeout: timeoutMs } : undefined),
 
   // 3. POST /multimodal/evaluate-speech - Integrated multimodal + content rubric evaluation
   evaluateSpeechMultimodal: (
