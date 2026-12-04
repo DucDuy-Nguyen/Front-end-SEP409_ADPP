@@ -118,6 +118,7 @@ export interface PackageUsageHistoryItemDto {
   entitlementId: number;
   packageCode?: string | null;
   packageName?: string | null;
+  competitionScale?: string | null;
   usageType: string;
   referenceType: string;
   referenceId: number;

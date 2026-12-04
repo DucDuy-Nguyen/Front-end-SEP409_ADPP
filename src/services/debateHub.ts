@@ -174,6 +174,7 @@ export interface DebateHubCallbacks {
   onPreparationReadyUpdated?: (data: PreparationReadyEvent) => void;
   onReconnecting?: () => void;
   onReconnected?: () => void;
+  onDisconnected?: () => void;
 }
 
 /** The text of a hub error, for the console (never the raw object). */
@@ -268,6 +269,12 @@ export class DebateHubService {
           this.callbacks.onJoinFailed?.(e);
         }
         this.callbacks.onReconnected?.();
+      }
+    });
+
+    conn.onclose(() => {
+      if (this.connection === conn) {
+        this.callbacks.onDisconnected?.();
       }
     });
 
@@ -396,24 +403,25 @@ export class DebateHubService {
     }
   }
 
-  public disconnect(): Promise<void> {
+  public disconnect(options?: { leaveRoom?: boolean }): Promise<void> {
     if (this.disconnectTimer !== null) {
       clearTimeout(this.disconnectTimer);
     }
 
+    const shouldInvokeLeaveRoom = options?.leaveRoom === true;
     return new Promise<void>((resolve) => {
       this.disconnectTimer = setTimeout(() => {
         this.disconnectTimer = null;
         this.connectGeneration++;
         this.opQueue = this.opQueue
           .catch(() => {})
-          .then(() => this.stopInternal())
+          .then(() => this.stopInternal(shouldInvokeLeaveRoom))
           .finally(resolve);
       }, 150);
     });
   }
 
-  private async stopInternal(): Promise<void> {
+  private async stopInternal(shouldInvokeLeaveRoom = false): Promise<void> {
     if (this.startPromise) {
       try {
         await this.startPromise;
@@ -429,7 +437,7 @@ export class DebateHubService {
 
     if (conn) {
       try {
-        if (sessionId && conn.state === signalR.HubConnectionState.Connected) {
+        if (shouldInvokeLeaveRoom && sessionId && conn.state === signalR.HubConnectionState.Connected) {
           await conn.invoke("LeaveRoom", sessionId);
         }
         if (conn.state !== signalR.HubConnectionState.Disconnected) {

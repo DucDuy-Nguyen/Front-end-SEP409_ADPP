@@ -66,7 +66,7 @@ const competitionApi = {
   },
 
   // ── Cover image ──────────────────────────────────────────────
-  /** PUT multipart, field "file" (PNG/JPG/WebP, ≤ 5 MB). Owner only. 400 bad file, 403 not the owner, 409 locked. */
+  /** PUT multipart, field "file" (PNG/JPG/WebP, ≤ 50 MB). Owner only. 400 bad file, 403 not the owner, 409 locked. */
   uploadImage: (
     id: number | string,
     file: File,
@@ -76,7 +76,7 @@ const competitionApi = {
     form.append("file", file, file.name);
     return axiosClient.put(`/competitions/${id}/image`, form, {
       headers: { "Content-Type": "multipart/form-data" },
-      timeout: 2 * 60_000,
+      timeout: 5 * 60_000,
       onUploadProgress: (e) => {
         if (onProgress && e.total) onProgress(Math.min(100, Math.round((e.loaded / e.total) * 100)));
       },

@@ -446,7 +446,7 @@ const DashboardHeader: React.FC<DashboardHeaderProps> = ({
                           className="inline-flex min-h-9 items-center gap-1 text-(length:--text-caption) font-medium text-ap-warning hover:underline"
                         >
                           <PlusCircle size={12} />
-                          <span>Mua gói Ban tổ chức</span>
+                          <span>Mua gói tổ chức</span>
                         </Link>
                       </div>
                     </div>

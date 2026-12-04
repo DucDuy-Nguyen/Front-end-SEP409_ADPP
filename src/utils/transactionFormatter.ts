@@ -3,6 +3,7 @@ import {
   PaymentHistoryItemDto,
   WalletTransactionItem,
 } from "../types";
+import { getScaleShortLabel } from "./organizerEntitlements";
 
 export interface FormattedWalletTransaction {
   id: number;
@@ -233,7 +234,7 @@ export function formatPackageUsageItem(item: PackageUsageHistoryItemDto): Format
       deltaText: isRefunded ? "+1 quyền" : "-1 quyền",
       isRefunded,
       statusLabel: isRefunded ? "Đã hoàn quyền" : "Đã sử dụng",
-      packageLabel: item.packageName || "Gói Organizer",
+      packageLabel: item.packageName || "Gói tổ chức",
       createdAt: item.createdAt,
     };
   }
@@ -309,7 +310,7 @@ export function formatPaymentPurposeLabel(item: Pick<PaymentHistoryItemDto, "pay
     case "CUSTOM_DEBATE_PASSES":
       return `Mua ${item.purchasedUses ?? 0} lượt AI Debate tự do`;
     case "ORGANIZER_PACKAGE":
-      return `Gói Organizer${item.competitionScale ? ` (${item.competitionScale})` : ""}`;
+      return `Gói tổ chức${item.competitionScale ? ` (${getScaleShortLabel(item.competitionScale)})` : ""}`;
     case "LEGACY_CREDIT_TOPUP":
       return "Nạp Credit (Cũ)";
     default:

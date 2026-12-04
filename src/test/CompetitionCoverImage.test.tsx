@@ -41,11 +41,17 @@ describe("resolveImageUrl", () => {
 });
 
 describe("validateCoverFile", () => {
-  it("accepts PNG/JPG/WebP up to 5 MB and refuses other types or bigger files", () => {
+  it("accepts PNG/JPG/WebP up to 50 MB (5/10/25/50 MB) and refuses other types, empty or >50 MB files", () => {
     expect(validateCoverFile(fileOf("a.png", "image/png"))).toBeNull();
-    expect(validateCoverFile(fileOf("a.webp", "image/webp"))).toBeNull();
+    expect(validateCoverFile(fileOf("5mb.png", "image/png", 5 * 1024 * 1024))).toBeNull();
+    expect(validateCoverFile(fileOf("10mb.jpg", "image/jpeg", 10 * 1024 * 1024))).toBeNull();
+    expect(validateCoverFile(fileOf("25mb.webp", "image/webp", 25 * 1024 * 1024))).toBeNull();
+    expect(validateCoverFile(fileOf("50mb.png", "image/png", 50 * 1024 * 1024))).toBeNull();
+    expect(validateCoverFile(fileOf("empty.png", "image/png", 0))).toMatch(/Tệp ảnh trống/);
     expect(validateCoverFile(fileOf("a.gif", "image/gif"))).toMatch(/PNG, JPG hoặc WebP/);
-    expect(validateCoverFile(fileOf("a.jpg", "image/jpeg", 5 * 1024 * 1024 + 1))).toMatch(/5 MB/);
+    expect(validateCoverFile(fileOf("a.jpg", "image/jpeg", 50 * 1024 * 1024 + 1))).toBe(
+      "Ảnh vượt quá 50 MB. Vui lòng chọn ảnh nhỏ hơn."
+    );
   });
 });
 
@@ -71,15 +77,20 @@ describe("CompetitionCover", () => {
 });
 
 describe("CompetitionCoverEditor", () => {
-  it("blocks a wrong file type and a file over 5 MB on the client, without uploading", () => {
+  it("blocks a wrong file type and a file over 50 MB on the client, while allowing 25 MB and showing file metadata", () => {
     render(<CompetitionCoverEditor competitionId={5} title="Giải A" imageUrl={null} />);
+    expect(screen.getByText(/Dung lượng ảnh tối đa: 50 MB\./)).toBeInTheDocument();
     pick(fileOf("doc.pdf", "application/pdf"));
     expect(screen.getByRole("alert")).toHaveTextContent("Chỉ nhận ảnh PNG, JPG hoặc WebP.");
-    pick(fileOf("big.png", "image/png", 5 * 1024 * 1024 + 1));
-    expect(screen.getByRole("alert")).toHaveTextContent("5 MB");
+    pick(fileOf("big.png", "image/png", 50 * 1024 * 1024 + 1));
+    expect(screen.getByRole("alert")).toHaveTextContent("Ảnh vượt quá 50 MB. Vui lòng chọn ảnh nhỏ hơn.");
     expect(screen.queryByTestId("cover-preview")).toBeNull();
     expect(screen.queryByRole("button", { name: /Tải ảnh lên/ })).toBeNull();
     expect(put).not.toHaveBeenCalled();
+
+    pick(fileOf("hero-25mb.png", "image/png", 25 * 1024 * 1024));
+    expect(screen.getByTestId("cover-preview")).toHaveAttribute("src", "blob:preview");
+    expect(screen.getByTestId("cover-file-meta")).toHaveTextContent("hero-25mb.png · 25.0 MB");
   });
 
   it("previews, uploads as multipart field \"file\" and shows the new imageUrl", async () => {

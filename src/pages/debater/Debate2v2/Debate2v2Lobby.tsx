@@ -23,13 +23,63 @@ import { SystemDebateSide } from "../../../types";
 import { IllustratedPageBanner, AdppMascot } from "../../../components/common";
 import debate2v2Bg from "../../../assets/images/banners/debate-2v2-bg.webp";
 
+type SlotRole = "PRO1" | "PRO2" | "CON1" | "CON2";
+
+interface TeamSlotConfig {
+  id: SlotRole;
+  side: "PRO" | "CON";
+  placeholderCode: "P1" | "P2";
+  emptyName: string;
+  roleLabel: string;
+  task: string;
+}
+
+const PRO_SLOTS: TeamSlotConfig[] = [
+  {
+    id: "PRO1",
+    side: "PRO",
+    placeholderCode: "P1",
+    emptyName: "Thành viên PRO 1",
+    roleLabel: "PRO 1 · Người mở đầu (First Speaker)",
+    task: "Nhiệm vụ: Trình bày định nghĩa kiến nghị & đưa ra 2 luận điểm trọng tâm ban đầu.",
+  },
+  {
+    id: "PRO2",
+    side: "PRO",
+    placeholderCode: "P2",
+    emptyName: "Thành viên PRO 2",
+    roleLabel: "PRO 2 · Người phản biện & Củng cố",
+    task: "Nhiệm vụ: Trực tiếp phản bác luận điểm của CON 1 và củng cố toàn diện case PRO.",
+  },
+];
+
+const CON_SLOTS: TeamSlotConfig[] = [
+  {
+    id: "CON1",
+    side: "CON",
+    placeholderCode: "P1",
+    emptyName: "Thành viên Phản đối 1",
+    roleLabel: "Phản đối 1 · Người mở đầu & Bác bỏ",
+    task: "Nhiệm vụ: Phản bác định nghĩa của phe Ủng hộ và đưa ra hệ thống luận điểm đối lập.",
+  },
+  {
+    id: "CON2",
+    side: "CON",
+    placeholderCode: "P2",
+    emptyName: "Thành viên Phản đối 2",
+    roleLabel: "Phản đối 2 · Người phản biện & Kết luận",
+    task: "Nhiệm vụ: Củng cố lập trường bên Phản đối và chốt lại luận cứ then chốt.",
+  },
+];
+
 const Debate2v2Lobby: React.FC = () => {
   const navigate = useNavigate();
   const { user } = useAuth();
 
   const [selectedTopic, setSelectedTopic] = useState<SelectedTopicOption | null>(null);
   const [isUserReady, setIsUserReady] = useState<boolean>(true);
-  const [selectedUserRole, setSelectedUserRole] = useState<"PRO1" | "PRO2" | "CON1" | "CON2">("PRO1");
+  const [selectedUserRole, setSelectedUserRole] = useState<SlotRole>("PRO1");
+  const [failedAvatarUrl, setFailedAvatarUrl] = useState<string | null>(null);
   const [roomTitle, setRoomTitle] = useState<string>("");
   const timeLimit = 180;
   const [roomVisibility, setRoomVisibility] = useState<"public" | "private" | null>(null);
@@ -125,6 +175,116 @@ const Debate2v2Lobby: React.FC = () => {
     `min-h-9 cursor-pointer rounded-full px-(--s-4) text-(length:--text-callout) font-medium transition-colors duration-(--t-fast) focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-accent/30 ${
       active ? "bg-accent text-accent-contrast" : "bg-canvas-secondary text-label-secondary hover:text-label"
     }`;
+
+  /** Renders either the occupied current-user card or a clickable empty slot placeholder. */
+  const renderSlotCard = (slot: TeamSlotConfig) => {
+    const isOccupied = selectedUserRole === slot.id;
+    const isPro = slot.side === "PRO";
+    const displayName = user?.fullName?.trim() || "Người dùng";
+    const initials = displayName.slice(0, 2).toUpperCase();
+    const showAvatarImg = Boolean(user?.avatarUrl && user.avatarUrl !== failedAvatarUrl);
+
+    if (isOccupied) {
+      return (
+        <div
+          key={slot.id}
+          data-testid={`slot-card-${slot.id}`}
+          data-occupied="true"
+          className={`space-y-(--s-3) rounded-ap-lg bg-elevated p-(--s-4) shadow-ap-sm ring-1 transition-all duration-200 ${
+            isPro ? "ring-accent/30" : "ring-ap-danger/30"
+          }`}
+        >
+          <div className="flex items-center justify-between gap-(--s-3)">
+            <div className="flex min-w-0 items-center gap-(--s-3)">
+              {showAvatarImg ? (
+                <img
+                  src={user!.avatarUrl}
+                  alt={displayName}
+                  onError={() => setFailedAvatarUrl(user!.avatarUrl ?? null)}
+                  className="h-10 w-10 shrink-0 rounded-full object-cover"
+                />
+              ) : (
+                <div
+                  className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-(length:--text-callout) font-semibold ${
+                    isPro
+                      ? "bg-gradient-to-br from-(--accent) to-(--accent-2) text-accent-contrast"
+                      : "bg-ap-danger text-white"
+                  }`}
+                >
+                  {initials}
+                </div>
+              )}
+              <div className="min-w-0">
+                <p className="flex items-center gap-(--s-2) text-(length:--text-callout) font-semibold">
+                  <span className="truncate">{displayName}</span>
+                  <span
+                    className={`rounded-full px-2 text-(length:--text-caption) font-medium ${
+                      isPro ? "bg-accent-soft text-accent" : "bg-ap-danger/15 text-ap-danger"
+                    }`}
+                  >
+                    Bạn
+                  </span>
+                </p>
+                <p className="text-(length:--text-caption) text-label-secondary">{slot.roleLabel}</p>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setIsUserReady(!isUserReady)}
+              aria-pressed={isUserReady}
+              className={`inline-flex min-h-9 shrink-0 cursor-pointer items-center gap-1 rounded-full px-(--s-4) text-(length:--text-caption) font-medium transition-colors focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-accent/30 ${
+                isUserReady
+                  ? "bg-accent text-accent-contrast"
+                  : "bg-canvas-secondary text-label-secondary hover:text-label"
+              }`}
+            >
+              {isUserReady ? <CheckCircle2 size={14} aria-hidden="true" /> : null}
+              <span>{isUserReady ? "Đã sẵn sàng" : "Chưa sẵn sàng"}</span>
+            </button>
+          </div>
+          <p className="text-(length:--text-caption) leading-(--leading-body) text-label-secondary">
+            {slot.task}
+          </p>
+        </div>
+      );
+    }
+
+    return (
+      <div
+        key={slot.id}
+        role="button"
+        tabIndex={0}
+        data-testid={`slot-card-${slot.id}`}
+        data-occupied="false"
+        onClick={() => setSelectedUserRole(slot.id)}
+        onKeyDown={(e) => {
+          if (e.key === "Enter" || e.key === " ") {
+            e.preventDefault();
+            setSelectedUserRole(slot.id);
+          }
+        }}
+        aria-label={`Chọn vị trí ${slot.id}`}
+        className="cursor-pointer space-y-(--s-3) rounded-ap-lg bg-elevated/60 p-(--s-4) transition-all duration-200 hover:bg-elevated/90 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-accent/30"
+      >
+        <div className="flex items-center justify-between gap-(--s-3)">
+          <div className="flex items-center gap-(--s-3)">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-canvas-secondary text-(length:--text-callout) font-medium text-label-tertiary">
+              {slot.placeholderCode}
+            </div>
+            <div>
+              <p className="text-(length:--text-callout) font-semibold">{slot.emptyName}</p>
+              <p className="text-(length:--text-caption) text-label-secondary">{slot.roleLabel}</p>
+            </div>
+          </div>
+          <span className={slotTag}>Chờ ghép đội</span>
+        </div>
+        <p className="text-(length:--text-caption) leading-(--leading-body) text-label-secondary">
+          {slot.task}
+        </p>
+      </div>
+    );
+  };
 
   return (
     <div className="mx-auto max-w-6xl space-y-(--s-7) pb-(--s-8) animate-fade-in motion-reduce:animate-none">
@@ -246,7 +406,12 @@ const Debate2v2Lobby: React.FC = () => {
             <select
               id="d2v2-side"
               value={selectedUserRole.startsWith("PRO") ? "PRO" : "CON"}
-              onChange={(e) => setSelectedUserRole(e.target.value === "PRO" ? "PRO1" : "CON1")}
+              onChange={(e) => {
+                const isSecond = selectedUserRole.endsWith("2");
+                setSelectedUserRole(
+                  e.target.value === "PRO" ? (isSecond ? "PRO2" : "PRO1") : isSecond ? "CON2" : "CON1"
+                );
+              }}
               aria-label="Phe của bạn"
               className={fieldClass}
             >
@@ -322,57 +487,7 @@ const Debate2v2Lobby: React.FC = () => {
               <span className="text-(length:--text-caption) font-semibold text-accent">Ủng hộ</span>
             </div>
 
-            {/* PRO 1: the host */}
-            <div className="space-y-(--s-3) rounded-ap-lg bg-elevated p-(--s-4) shadow-ap-sm">
-              <div className="flex items-center justify-between gap-(--s-3)">
-                <div className="flex min-w-0 items-center gap-(--s-3)">
-                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-(--accent) to-(--accent-2) text-(length:--text-callout) font-semibold text-accent-contrast">
-                    {user?.fullName?.slice(0, 2).toUpperCase() || "NL"}
-                  </div>
-                  <div className="min-w-0">
-                    <p className="flex items-center gap-(--s-2) text-(length:--text-callout) font-semibold">
-                      <span className="truncate">{user?.fullName || "Nguyễn Phi Long"}</span>
-                      <span className="rounded-full bg-accent-soft px-2 text-(length:--text-caption) font-medium text-accent">Bạn</span>
-                    </p>
-                    <p className="text-(length:--text-caption) text-label-secondary">PRO 1 · Người mở đầu (First Speaker)</p>
-                  </div>
-                </div>
-
-                <button
-                  type="button"
-                  onClick={() => setIsUserReady(!isUserReady)}
-                  aria-pressed={isUserReady}
-                  className={`inline-flex min-h-9 shrink-0 cursor-pointer items-center gap-1 rounded-full px-(--s-4) text-(length:--text-caption) font-medium transition-colors focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-accent/30 ${
-                    isUserReady ? "bg-accent text-accent-contrast" : "bg-canvas-secondary text-label-secondary hover:text-label"
-                  }`}
-                >
-                  {isUserReady ? <CheckCircle2 size={14} aria-hidden="true" /> : null}
-                  <span>{isUserReady ? "Đã sẵn sàng" : "Chưa sẵn sàng"}</span>
-                </button>
-              </div>
-              <p className="text-(length:--text-caption) leading-(--leading-body) text-label-secondary">
-                Nhiệm vụ: Trình bày định nghĩa kiến nghị &amp; đưa ra 2 luận điểm trọng tâm ban đầu.
-              </p>
-            </div>
-
-            {/* PRO 2 */}
-            <div className="space-y-(--s-3) rounded-ap-lg bg-elevated/60 p-(--s-4)">
-              <div className="flex items-center justify-between gap-(--s-3)">
-                <div className="flex items-center gap-(--s-3)">
-                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-canvas-secondary text-(length:--text-callout) font-medium text-label-tertiary">
-                    P2
-                  </div>
-                  <div>
-                    <p className="text-(length:--text-callout) font-semibold">Thành viên PRO 2</p>
-                    <p className="text-(length:--text-caption) text-label-secondary">PRO 2 · Người phản biện &amp; Củng cố</p>
-                  </div>
-                </div>
-                <span className={slotTag}>Chờ ghép đội</span>
-              </div>
-              <p className="text-(length:--text-caption) leading-(--leading-body) text-label-secondary">
-                Nhiệm vụ: Trực tiếp phản bác luận điểm của CON 1 và củng cố toàn diện case PRO.
-              </p>
-            </div>
+            {PRO_SLOTS.map(renderSlotCard)}
           </div>
 
           <div className="flex items-center justify-between gap-(--s-3) text-(length:--text-callout) text-label-secondary">
@@ -411,31 +526,29 @@ const Debate2v2Lobby: React.FC = () => {
               <span className="text-(length:--text-caption) font-semibold text-label">Phản đối</span>
             </div>
 
-            {[
-              { id: "P1", name: "Thành viên Phản đối 1", role: "Phản đối 1 · Người mở đầu & Bác bỏ", task: "Nhiệm vụ: Phản bác định nghĩa của phe Ủng hộ và đưa ra hệ thống luận điểm đối lập." },
-              { id: "P2", name: "Thành viên Phản đối 2", role: "Phản đối 2 · Người phản biện & Kết luận", task: "Nhiệm vụ: Củng cố lập trường bên Phản đối và chốt lại luận cứ then chốt." },
-            ].map((slot) => (
-              <div key={slot.id} className="space-y-(--s-3) rounded-ap-lg bg-elevated/60 p-(--s-4)">
-                <div className="flex items-center justify-between gap-(--s-3)">
-                  <div className="flex items-center gap-(--s-3)">
-                    <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-canvas-secondary text-(length:--text-callout) font-medium text-label-tertiary">
-                      {slot.id}
-                    </div>
-                    <div>
-                      <p className="text-(length:--text-callout) font-semibold">{slot.name}</p>
-                      <p className="text-(length:--text-caption) text-label-secondary">{slot.role}</p>
-                    </div>
-                  </div>
-                  <span className={slotTag}>Chờ người tham gia</span>
-                </div>
-                <p className="text-(length:--text-caption) leading-(--leading-body) text-label-secondary">{slot.task}</p>
-              </div>
-            ))}
+            {CON_SLOTS.map(renderSlotCard)}
           </div>
 
           <div className="flex items-center justify-between gap-(--s-3) text-(length:--text-callout) text-label-secondary">
-            <span>Trạng thái đội Phản đối:</span>
-            <span className="font-medium text-label">Chờ ghép đội sau khi tạo phòng</span>
+            <span>Vai trò chọn:</span>
+            <div className="flex items-center gap-(--s-2)">
+              <button
+                type="button"
+                onClick={() => setSelectedUserRole("CON1")}
+                aria-pressed={selectedUserRole === "CON1"}
+                className={roleButton(selectedUserRole === "CON1")}
+              >
+                CON 1
+              </button>
+              <button
+                type="button"
+                onClick={() => setSelectedUserRole("CON2")}
+                aria-pressed={selectedUserRole === "CON2"}
+                className={roleButton(selectedUserRole === "CON2")}
+              >
+                CON 2
+              </button>
+            </div>
           </div>
         </div>
       </section>
@@ -490,6 +603,8 @@ const Debate2v2Lobby: React.FC = () => {
         isOpen={showJoinModal}
         onClose={() => setShowJoinModal(false)}
         title="Tham gia phòng 2 vs 2"
+        closeOnOutsideClick={false}
+        disableClose={isJoining}
         footer={
           <>
             <Button variant="secondary" size="sm" onClick={() => setShowJoinModal(false)}>Hủy</Button>

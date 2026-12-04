@@ -480,6 +480,12 @@ const DebateRoom: React.FC = () => {
   const [cancelledNotice, setCancelledNotice] = useState<{ message: string; secondsLeft: number } | null>(null);
   const [roomAccessDenied, setRoomAccessDenied] = useState<string | null>(null);
   const [roomUnavailableMessage, setRoomUnavailableMessage] = useState<string | null>(null);
+  const [roomUnavailableKind, setRoomUnavailableKind] = useState<"not_found" | "cancelled" | null>(null);
+  const [sessionLoadError, setSessionLoadError] = useState<string | null>(null);
+  const [connectionBanner, setConnectionBanner] = useState<
+    "reconnecting" | "restoring" | "reconnected" | "disconnected" | null
+  >(null);
+  const reconnectedBannerTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   // Which AI turn owns the live text (and so the reader a late-started or re-enabled voice creates)
   const liveTurnMetaRef = useRef<ReaderMeta | null>(null);
   // The AI is reading a turn aloud: the learner's clock waits, and starts afresh once the reading is over
@@ -1446,6 +1452,8 @@ const DebateRoom: React.FC = () => {
       if (res?.success && res.data) {
         setRoomAccessDenied(null);
         setRoomUnavailableMessage(null);
+        setRoomUnavailableKind(null);
+        setSessionLoadError(null);
         setIsReconnecting(false);
         syncServerClock(res.data);
         setSessionDetails(res.data);
@@ -1510,8 +1518,11 @@ const DebateRoom: React.FC = () => {
         setRoomAccessDenied(res.message || "Phòng tranh biện đã đầy. Bạn không có quyền truy cập vào phòng này.");
         void debateHubService.disconnect();
       } else if (res && !res.success && (res.message?.toLowerCase().includes("not found") || res.message?.includes("không tồn tại"))) {
-        setRoomUnavailableMessage("Phòng tranh biện không tồn tại hoặc đã bị hủy.");
+        setRoomUnavailableKind("not_found");
+        setRoomUnavailableMessage("Không tìm thấy phiên tranh biện này.");
         void debateHubService.disconnect();
+      } else if (res && !res.success) {
+        setSessionLoadError(res.message || "Không thể tải thông tin phiên tranh biện. Vui lòng thử lại.");
       }
       return null;
     } catch (e) {
@@ -1549,13 +1560,19 @@ const DebateRoom: React.FC = () => {
         errMsg.toLowerCase().includes("not found") ||
         errMsg.includes("không tồn tại")
       ) {
-        setRoomUnavailableMessage("Phòng tranh biện không tồn tại hoặc đã bị hủy.");
+        setRoomUnavailableKind("not_found");
+        setRoomUnavailableMessage("Không tìm thấy phiên tranh biện này.");
         void debateHubService.disconnect();
         return null;
       }
-      if (isP2pOr2v2) {
+      const status = errObj?.response?.status;
+      if (status && status >= 500) {
+        setSessionLoadError("Lỗi hệ thống khi tải phiên tranh biện. Vui lòng thử lại sau giây lát.");
+      } else if (isP2pOr2v2) {
         setIsReconnecting(true);
+        setConnectionBanner("reconnecting");
       } else {
+        setSessionLoadError(getDebateErrorMessage(e, "Không tải được thông tin phiên tranh biện. Vui lòng thử lại."));
         setRoomFeedback({
           text: getDebateErrorMessage(e, "Không tải được thông tin phiên tranh biện."),
           type: "error",
@@ -2723,12 +2740,35 @@ const DebateRoom: React.FC = () => {
       }
     },
     onReconnecting: () => {
+      if (reconnectedBannerTimerRef.current) {
+        clearTimeout(reconnectedBannerTimerRef.current);
+        reconnectedBannerTimerRef.current = null;
+      }
       setIsReconnecting(true);
+      setConnectionBanner("reconnecting");
     },
     onReconnected: () => {
       setIsReconnecting(false);
-      loadBackendSession(numSessionId);
-      loadBackendTranscript(numSessionId);
+      setConnectionBanner("restoring");
+      void Promise.all([
+        loadBackendSession(numSessionId),
+        loadBackendTranscript(numSessionId),
+      ]).finally(() => {
+        if (unmountedRef.current) return;
+        setConnectionBanner("reconnected");
+        if (reconnectedBannerTimerRef.current) clearTimeout(reconnectedBannerTimerRef.current);
+        reconnectedBannerTimerRef.current = setTimeout(() => {
+          if (!unmountedRef.current) setConnectionBanner(null);
+        }, 3500);
+      });
+    },
+    onDisconnected: () => {
+      if (reconnectedBannerTimerRef.current) {
+        clearTimeout(reconnectedBannerTimerRef.current);
+        reconnectedBannerTimerRef.current = null;
+      }
+      setIsReconnecting(true);
+      setConnectionBanner("disconnected");
     },
   };
 
@@ -2762,6 +2802,7 @@ const DebateRoom: React.FC = () => {
         if (!disposed) setVideoJoinedKey((k) => k + 1);
         hubCallbacksRef.current.onReconnected?.();
       },
+      onDisconnected: () => hubCallbacksRef.current.onDisconnected?.(),
     })
     )
       .then(() => {
@@ -4486,7 +4527,50 @@ const DebateRoom: React.FC = () => {
   if (accessDenied) return <AccessDeniedScreen message={accessDenied} />;
   if (matchEnded) return <CompetitionMatchEnded info={matchEnded} notice={matchEndedNotice} />;
 
+  if (sessionLoadError && !sessionDetails) {
+    return (
+      <div
+        data-testid="room-load-error"
+        className="flex flex-col items-center justify-center min-h-[calc(100vh-8rem)] p-6 text-center"
+      >
+        <div className="w-full max-w-md rounded-2xl border border-rose-200 dark:border-rose-900/60 bg-white dark:bg-[#0F1726] p-7 shadow-xl space-y-4">
+          <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-rose-50 dark:bg-rose-950/60 text-rose-600 dark:text-rose-400">
+            <AlertCircle size={28} />
+          </div>
+          <div className="space-y-1.5">
+            <h2 className="text-lg font-black text-slate-900 dark:text-slate-100">
+              Không thể tải phiên tranh biện
+            </h2>
+            <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
+              {sessionLoadError}
+            </p>
+          </div>
+          <div className="flex flex-col sm:flex-row items-center gap-2 pt-1">
+            <button
+              type="button"
+              onClick={() => {
+                setSessionLoadError(null);
+                void loadBackendSession(numSessionId);
+              }}
+              className="w-full sm:flex-1 py-2.5 rounded-xl bg-[#0B5ED7] hover:bg-[#0a4fb4] text-white text-xs sm:text-sm font-bold transition-colors cursor-pointer"
+            >
+              Thử lại
+            </button>
+            <button
+              type="button"
+              onClick={() => navigate("/debater/dashboard")}
+              className="w-full sm:flex-1 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 hover:bg-slate-100 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs sm:text-sm font-bold transition-colors cursor-pointer"
+            >
+              Quay về trang chủ
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   if (roomUnavailableMessage || isOpenedAlreadyCancelled) {
+    const isActuallyCancelled = isOpenedAlreadyCancelled || roomUnavailableKind === "cancelled";
     return (
       <div
         data-testid="room-unavailable"
@@ -4498,11 +4582,13 @@ const DebateRoom: React.FC = () => {
           </div>
           <div className="space-y-1.5">
             <h2 className="text-lg font-black text-slate-900 dark:text-slate-100">
-              Phòng không tồn tại hoặc đã bị hủy
+              {isActuallyCancelled ? "Phiên tranh biện đã bị hủy" : "Không tìm thấy phiên tranh biện"}
             </h2>
             <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
               {roomUnavailableMessage ||
-                "Phòng tranh biện này đã bị hủy hoặc không còn tồn tại nên bạn không thể truy cập."}
+                (isActuallyCancelled
+                  ? "Phiên tranh biện này đã bị hủy trước đó nên không thể tiếp tục."
+                  : "Không tìm thấy phiên tranh biện này hoặc đường dẫn không hợp lệ.")}
             </p>
           </div>
           <div className="flex flex-col sm:flex-row items-center gap-2 pt-1">
@@ -4689,14 +4775,30 @@ const DebateRoom: React.FC = () => {
 
       {isNotesDebater && notes.open && <DebateNotesPanel notes={notes} roundLabel={displayRoundLabel} />}
 
-      {/* Reconnecting Indicator */}
-      {isReconnecting && isDebateActivelyInProgress && (
+      {/* Reconnecting / Restoring / Disconnected Indicator */}
+      {(connectionBanner || (isReconnecting && isDebateActivelyInProgress)) && (
         <div
           data-testid="debate-reconnecting-indicator"
-          className="px-4 py-1.5 bg-amber-50/90 dark:bg-amber-950/40 border-b border-amber-200/80 dark:border-amber-800/50 text-amber-800 dark:text-amber-300 text-xs font-semibold flex items-center justify-center gap-2 shrink-0"
+          className={`px-4 py-1.5 border-b text-xs font-semibold flex items-center justify-center gap-2 shrink-0 ${
+            connectionBanner === "reconnected"
+              ? "bg-emerald-50/90 dark:bg-emerald-950/40 border-emerald-200/80 dark:border-emerald-800/50 text-emerald-800 dark:text-emerald-300"
+              : connectionBanner === "disconnected"
+                ? "bg-rose-50/90 dark:bg-rose-950/40 border-rose-200/80 dark:border-rose-800/50 text-rose-800 dark:text-rose-300"
+                : "bg-amber-50/90 dark:bg-amber-950/40 border-amber-200/80 dark:border-amber-800/50 text-amber-800 dark:text-amber-300"
+          }`}
         >
-          <Loader2 size={13} className="animate-spin text-amber-600" />
-          <span>Đang kết nối lại phiên tranh biện... Thời gian và nội dung tranh biện được giữ nguyên.</span>
+          {(connectionBanner === "reconnecting" || connectionBanner === "restoring" || (!connectionBanner && isReconnecting)) && (
+            <Loader2 size={13} className="animate-spin text-amber-600" />
+          )}
+          <span>
+            {connectionBanner === "restoring"
+              ? "Đang khôi phục phiên tranh biện..."
+              : connectionBanner === "reconnected"
+                ? "Đã kết nối lại thành công."
+                : connectionBanner === "disconnected"
+                  ? "Mất kết nối. Vui lòng kiểm tra mạng."
+                  : "Đang kết nối lại..."}
+          </span>
         </div>
       )}
 
