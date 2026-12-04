@@ -103,14 +103,48 @@ export const buildFinalizeScores = (
   return out;
 };
 
-/** Totals of the judge's grid per participant (to warn about a tie before sending). */
-export const gridTotals = (cells: Record<string, ScoreCell>, participants: ReviewParticipant[]) => {
+/** Totals this close (equal included) cannot be finalized, when the dossier does not say otherwise. */
+export const DEFAULT_CLOSE_SCORE_MARGIN = 0.5;
+
+const round2 = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100;
+
+/** "0,5", "7,25": Vietnamese decimals, at most 2 digits. */
+export const formatScore = (n: number | null | undefined) =>
+  n == null || !Number.isFinite(Number(n)) ? "—" : Number(n).toLocaleString("vi-VN", { maximumFractionDigits: 2 });
+
+/** The text for totals too close to finalize (client check and the BE's SCORES_TOO_CLOSE). */
+export const tooCloseText = (margin: number = DEFAULT_CLOSE_SCORE_MARGIN) =>
+  `Hai bên chênh nhau không quá ${formatScore(margin)} điểm — vui lòng chấm lại để có chênh lệch lớn hơn.`;
+
+/** |pro − con| ≤ margin (both already rounded to 2 digits; the epsilon only absorbs float noise). */
+export const isTooClose = (pro: number, con: number, margin: number = DEFAULT_CLOSE_SCORE_MARGIN) =>
+  Math.abs(pro - con) <= margin + 1e-9;
+
+/** The finalize error for totals too close: by code first, the old message match as a fallback. */
+export const isScoresTooCloseError = (err: unknown) => {
+  const e = (err ?? {}) as { status?: number; statusCode?: number; message?: string; errors?: unknown; code?: string; data?: { errors?: unknown; code?: string } | null };
+  if (e.data?.errors === "SCORES_TOO_CLOSE" || e.errors === "SCORES_TOO_CLOSE" || e.code === "SCORES_TOO_CLOSE" || e.data?.code === "SCORES_TOO_CLOSE") return true;
+  // Another error code: never this one, whatever the message says
+  const otherCode = [e.data?.errors, e.errors, e.code, e.data?.code].some((v) => typeof v === "string" && v.trim() !== "");
+  const status = e.status || e.statusCode;
+  return !otherCode && status === 400 && Boolean(e.message) && /tie|tied|draw|equal|hòa|bằng điểm/i.test(String(e.message));
+};
+
+/**
+ * Totals of the judge's grid per participant, computed like the BE: Σ(score × criterion.weight), rounded to 2 digits.
+ * A criterion missing from `criteria` counts with weight 1.
+ */
+export const gridTotals = (cells: Record<string, ScoreCell>, participants: ReviewParticipant[], criteria: ReviewCriterion[] = []) => {
+  const weights = new Map(criteria.map((c) => [c.criteriaId, Number.isFinite(Number(c.weight)) ? Number(c.weight) : 1]));
   const totals = new Map<number, number>(participants.map((p) => [p.matchParticipantId, 0]));
   for (const [k, cell] of Object.entries(cells)) {
-    const mp = Number(k.split("-")[1]);
+    const [, mpPart, criteriaPart] = k.split("-");
+    const mp = Number(mpPart);
     const v = Number(cell.score);
-    if (totals.has(mp) && Number.isFinite(v)) totals.set(mp, (totals.get(mp) ?? 0) + v);
+    if (!totals.has(mp) || cell.score === "" || !Number.isFinite(v)) continue;
+    totals.set(mp, (totals.get(mp) ?? 0) + v * (weights.get(Number(criteriaPart)) ?? 1));
   }
+  for (const [mp, t] of totals) totals.set(mp, round2(t));
   return totals;
 };
 
