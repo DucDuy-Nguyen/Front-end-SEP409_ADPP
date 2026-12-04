@@ -18,6 +18,7 @@ import CompetitionStatusBadge from "../../../components/competition/CompetitionS
 import CompetitionTypeBadge from "../../../components/competition/CompetitionTypeBadge";
 import MyCompetitionsPanel from "./MyCompetitionsPanel";
 import { useCompetitionStarted, useMyMatchEvents } from "../../../hooks/useCompetitionStarted";
+import { useNotificationCreated } from "../../../hooks/useNotificationCreated";
 import CompetitionTime from "../../../components/competition/common/CompetitionTime";
 import { formatDate } from "../../../utils/formatDate";
 import { IllustratedPageBanner, AdppMascot, EmptyState } from "../../../components/common";
@@ -113,6 +114,22 @@ const Competitions: React.FC = () => {
     void fetchCompetitions();
     void fetchMyActive();
     setMyRefresh((k) => k + 1);
+  });
+  // Realtime registration / team approval, rejection, removal, or match-ready updates
+  useNotificationCreated((n) => {
+    if (
+      n.type === "COMPETITION_REGISTRATION_APPROVED" ||
+      n.type === "COMPETITION_REGISTRATION_REJECTED" ||
+      n.type === "COMPETITION_REGISTRATION_REMOVED" ||
+      n.type === "COMPETITION_PARTICIPANT_ADDED" ||
+      n.type === "TEAM_APPROVED" ||
+      n.type === "TEAM_REJECTED" ||
+      n.type === "TEAM_REMOVED" ||
+      n.type === "COMPETITION_MATCH_READY"
+    ) {
+      void fetchMyActive();
+      setMyRefresh((k) => k + 1);
+    }
   });
   // A match of mine got a room or a time: reload /api/me/competitions
   const reloadMine = () => {

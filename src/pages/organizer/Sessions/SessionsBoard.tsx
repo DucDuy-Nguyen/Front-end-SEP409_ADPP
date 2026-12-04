@@ -116,6 +116,9 @@ const SessionsBoard: React.FC<Props> = ({ competitionId, embedded = false }) => 
   };
 
   useMyMatchEvents({
+    onReady: (e) => {
+      if (Number(e.competitionId) === Number(competitionId) || hasMatch(e.matchId)) void load(true);
+    },
     onPresence: (e) => hasMatch(e.matchId) && patch(e.matchId, (m) => applyPresence(m, e.onlineUserIds ?? [])),
     onCheckIn: (e) => hasMatch(e.matchId) && patch(e.matchId, (m) => applyCheckIn(m, e)),
     onBothReady: (e) => {

@@ -23,6 +23,7 @@ import {
 } from "lucide-react";
 import { useAuth } from "../../../hooks/useAuth";
 import { useCompetitionStarted, useMyMatchEvents } from "../../../hooks/useCompetitionStarted";
+import { useNotificationCreated } from "../../../hooks/useNotificationCreated";
 import MyMatchCard from "../../../components/competition/common/MyMatchCard";
 import { eliminatedLabel, isEliminated, lastLossText, lastLostMatch } from "../../../utils/myCompetitionStanding";
 import ModerationBanner from "../../../components/competition/moderation/ModerationBanner";
@@ -172,6 +173,28 @@ const CompetitionDetailPage: React.FC = () => {
   useCompetitionStarted((e) => {
     if (competitionId != null && e.competitionId === competitionId) {
       void d.loadData();
+      void loadMyMatch();
+      setBracketReload((k) => k + 1);
+    }
+  });
+  // Realtime registration / team approval, rejection, removal, or match-ready notifications
+  useNotificationCreated((n) => {
+    if (competitionId == null) return;
+    const notifCompId = Number(n.data?.competitionId);
+    if (notifCompId !== competitionId) return;
+    if (
+      n.type === "COMPETITION_REGISTRATION_APPROVED" ||
+      n.type === "COMPETITION_REGISTRATION_REJECTED" ||
+      n.type === "COMPETITION_REGISTRATION_REMOVED" ||
+      n.type === "COMPETITION_PARTICIPANT_ADDED" ||
+      n.type === "TEAM_APPROVED" ||
+      n.type === "TEAM_REJECTED" ||
+      n.type === "TEAM_REMOVED"
+    ) {
+      void d.loadData();
+      void d.refreshTeams();
+      void loadMyMatch();
+    } else if (n.type === "COMPETITION_MATCH_READY") {
       void loadMyMatch();
       setBracketReload((k) => k + 1);
     }
