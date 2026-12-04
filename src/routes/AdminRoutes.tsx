@@ -12,6 +12,7 @@ import AdminCompetitionDetail from "../pages/admin/CompetitionManagement/AdminCo
 import AdminCompetitionReviews from "../pages/admin/CompetitionReviews/AdminCompetitionReviews";
 import AdminCompetitionReviewDetail from "../pages/admin/CompetitionReviews/AdminCompetitionReviewDetail";
 import AdminCertificateManagement from "../pages/admin/CertificateManagement/CertificateManagement";
+import AdminOrganizerVerifications from "../pages/admin/OrganizerVerifications/AdminOrganizerVerifications";
 import PaymentManagement from "../pages/admin/PaymentManagement/PaymentManagement";
 import SystemManagement from "../pages/admin/SystemManagement/SystemManagement";
 import AuditMonitoring from "../pages/admin/AuditMonitoring/AuditMonitoring";
@@ -24,6 +25,7 @@ const AdminRoutes: React.FC = () => {
     <Routes>
       <Route path="dashboard" element={<AdminDashboard />} />
       <Route path="users" element={<UserManagement />} />
+      <Route path="organizer-verifications" element={<AdminOrganizerVerifications />} />
       <Route path="roles" element={<RoleManagement />} />
       <Route path="topics" element={<AdminTopicManagement />} />
       <Route path="knowledge-base" element={<KnowledgeBaseManagement />} />

@@ -21,6 +21,8 @@ export interface UserInfoDto {
   phoneNumber?: string | null;
   organizationName?: string | null;
   organizationType?: string | null;
+  organizerVerificationStatus?: string;
+  canJudgeMatches?: boolean;
   roles: string[];
 }
 
@@ -39,6 +41,9 @@ export interface User {
   phoneNumber?: string;
   organizationName?: string | null;
   organizationType?: string | null;
+  organizerVerificationStatus?: string;
+  organizerVerifiedAt?: string | null;
+  canJudgeMatches?: boolean;
   isEmailVerified?: boolean;
   isActive?: boolean;
   createdAt?: string;
@@ -116,6 +121,9 @@ export interface UserProfileResponse {
   phoneNumber?: string;
   organizationName?: string | null;
   organizationType?: string | null;
+  organizerVerificationStatus?: string;
+  organizerVerifiedAt?: string | null;
+  canJudgeMatches?: boolean;
   isEmailVerified: boolean;
   isActive: boolean;
   createdAt: string;

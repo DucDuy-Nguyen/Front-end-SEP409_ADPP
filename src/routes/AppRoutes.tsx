@@ -39,6 +39,7 @@ import AdminCompetitionReviewDetail from "../pages/admin/CompetitionReviews/Admi
 import TermsPage from "../pages/public/Terms/TermsPage";
 import VerifyCertificatePage from "../pages/public/VerifyCertificate/VerifyCertificatePage";
 import AdminCertificateManagement from "../pages/admin/CertificateManagement/CertificateManagement";
+import AdminOrganizerVerifications from "../pages/admin/OrganizerVerifications/AdminOrganizerVerifications";
 import OrganizerTermsGate from "../components/terms/OrganizerTermsGate";
 import SystemManagement from "../pages/admin/SystemManagement/SystemManagement";
 import AuditMonitoring from "../pages/admin/AuditMonitoring/AuditMonitoring";
@@ -179,6 +180,7 @@ const AppRoutes: React.FC = () => {
         <Route path="competitions/:id" element={<AdminCompetitionDetail />} />
         <Route path="competition-reviews" element={<AdminCompetitionReviews />} />
         <Route path="competition-reviews/:id" element={<AdminCompetitionReviewDetail />} />
+        <Route path="organizer-verifications" element={<AdminOrganizerVerifications />} />
         <Route path="certificates" element={<AdminCertificateManagement />} />
         <Route path="audit-monitoring" element={<AuditMonitoring />} />
         <Route path="system" element={<SystemManagement />} />

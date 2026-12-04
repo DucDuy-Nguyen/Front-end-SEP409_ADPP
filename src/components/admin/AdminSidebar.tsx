@@ -81,6 +81,7 @@ const AdminSidebar: React.FC<AdminSidebarProps> = ({
       title: "NGƯỜI DÙNG & VAI TRÒ",
       items: [
         { label: "Quản lý người dùng", path: "/admin/users", icon: Users },
+        { label: "Duyệt hồ sơ Organizer", path: "/admin/organizer-verifications", icon: ShieldCheck },
         { label: "Phân quyền vai trò", path: "/admin/roles", icon: ShieldCheck },
       ],
     },

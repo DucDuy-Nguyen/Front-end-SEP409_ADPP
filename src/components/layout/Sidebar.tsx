@@ -32,6 +32,7 @@ import {
   PanelLeftOpen,
   Database,
   Gavel,
+  ShieldCheck,
   ChevronDown,
   Library,
   Activity,
@@ -209,6 +210,7 @@ const Sidebar: React.FC<SidebarProps> = ({
           title: "BAN TỔ CHỨC",
           items: [
             { label: "Tổng quan", path: "/organizer/dashboard", icon: LayoutDashboard },
+            { label: "Xác minh hồ sơ", path: "/organizer/verification", icon: ShieldCheck },
             ...organizerItems,
             { label: "Kho tri thức & Dẫn chứng", path: "/organizer/knowledge-base", icon: Database },
             { label: "Gói tổ chức & Thanh toán", path: "/organizer/payments", icon: CreditCard },

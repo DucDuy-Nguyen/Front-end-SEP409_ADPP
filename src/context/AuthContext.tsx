@@ -85,6 +85,9 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
             phoneNumber: profile.phoneNumber,
             organizationName: profile.organizationName ?? null,
             organizationType: profile.organizationType ?? null,
+            organizerVerificationStatus: profile.organizerVerificationStatus,
+            organizerVerifiedAt: profile.organizerVerifiedAt ?? null,
+            canJudgeMatches: Boolean(profile.canJudgeMatches),
             isActive: profile.isActive,
             createdAt: profile.createdAt || new Date().toISOString(),
           };
@@ -123,7 +126,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   }, []);
 
   const applyLoginResponse = useCallback(
-    (data: { accessToken: string; refreshToken?: string; user: { userId: number; userCode?: string | null; email: string; fullName: string; phoneNumber?: string | null; organizationName?: string | null; organizationType?: string | null; roles?: string[] } }): User => {
+    (data: { accessToken: string; refreshToken?: string; user: { userId: number; userCode?: string | null; email: string; fullName: string; phoneNumber?: string | null; organizationName?: string | null; organizationType?: string | null; organizerVerificationStatus?: string; canJudgeMatches?: boolean; roles?: string[] } }): User => {
       const roles = data.user?.roles || [];
       const mappedRole = mapRoleFromRoles(roles);
 
@@ -136,6 +139,8 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
         phoneNumber: data.user.phoneNumber ?? undefined,
         organizationName: data.user.organizationName ?? null,
         organizationType: data.user.organizationType ?? null,
+        organizerVerificationStatus: data.user.organizerVerificationStatus,
+        canJudgeMatches: Boolean(data.user.canJudgeMatches),
         role: mappedRole,
         roles,
         isActive: true,

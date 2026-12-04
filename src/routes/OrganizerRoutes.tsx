@@ -1,6 +1,7 @@
 import React from "react";
 import { Route, Routes, Navigate } from "react-router-dom";
 import OrganizerDashboard from "../pages/organizer/Dashboard/Dashboard";
+import OrganizerVerificationPage from "../pages/organizer/Verification/OrganizerVerificationPage";
 import OrganizerProfile from "../pages/organizer/Profile/Profile";
 import OrganizerCompetitions from "../pages/organizer/Competitions/OrganizerCompetitions";
 import OrganizerCompetitionDetail from "../pages/organizer/Competitions/OrganizerCompetitionDetail";
@@ -35,6 +36,7 @@ const OrganizerRoutes: React.FC = () => {
           but still tops up credit to create competitions. */}
       <Route element={<RoleProtectedRoute allowedRoles={[ROLES.ORGANIZER]} />}>
         <Route path="dashboard" element={<OrganizerDashboard />} />
+        <Route path="verification" element={<OrganizerVerificationPage />} />
         <Route path="knowledge-base" element={<KnowledgeBaseManagement />} />
         <Route path="profile" element={<OrganizerProfile />} />
         <Route path="payments" element={<Payments workspace="organizer" />} />
