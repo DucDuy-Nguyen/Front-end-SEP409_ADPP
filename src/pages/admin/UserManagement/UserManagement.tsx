@@ -146,10 +146,11 @@ const UserManagement: React.FC = () => {
         // ignore
       }
     }
-    // Map current roles by name to role IDs
+    // Map current role by name to a single role ID (single-role-per-user policy)
     const currentRoleIds = rolesList
       .filter((r) => u.roles.some((roleName) => roleName.toLowerCase() === r.roleName.toLowerCase()))
-      .map((r) => r.roleId);
+      .map((r) => r.roleId)
+      .slice(0, 1);
     setSelectedRoleIds(currentRoleIds);
   };
 
@@ -195,16 +196,14 @@ const UserManagement: React.FC = () => {
     }
   };
 
-  // Toggle Role Checkbox
+  // Select Single Role (Radio)
   const toggleRoleSelection = (roleId: number) => {
     const role = availableRoles.find((r) => r.roleId === roleId);
-    if (isCurrentAdminSelf && role?.roleName.toLowerCase() === "admin") {
+    if (isCurrentAdminSelf && role?.roleName.toLowerCase() !== "admin") {
       setErrorMsg("Bạn không thể tự gỡ bỏ quyền Quản trị viên của chính mình.");
       return;
     }
-    setSelectedRoleIds((prev) =>
-      prev.includes(roleId) ? prev.filter((id) => id !== roleId) : [...prev, roleId]
-    );
+    setSelectedRoleIds([roleId]);
   };
 
   // Toggle Status: PATCH /api/admin/users/{id}/status
@@ -699,7 +698,7 @@ const UserManagement: React.FC = () => {
 
             <div className="space-y-2.5">
               <span className="text-xs font-bold text-slate-500 uppercase tracking-wider block">
-                Chọn các vai trò áp dụng:
+                Chọn 1 vai trò áp dụng (mỗi tài khoản chỉ giữ 1 vai trò):
               </span>
               {availableRoles.map((role) => {
                 const isChecked = selectedRoleIds.includes(role.roleId);
@@ -708,7 +707,7 @@ const UserManagement: React.FC = () => {
                   roleNameLower === "admin"
                     ? "Quản trị viên"
                     : roleNameLower === "lecturer" || roleNameLower === "educator" || roleNameLower === "organizer"
-                    ? "Giảng viên"
+                    ? "Người tổ chức"
                     : roleNameLower === "member" || roleNameLower === "learner" || roleNameLower === "debater"
                     ? "Học viên"
                     : roleNameLower === "moderator"
@@ -728,12 +727,13 @@ const UserManagement: React.FC = () => {
 
                 const isAdminRole = roleNameLower === "admin";
                 const isSelfAdmin = isCurrentAdminSelf && isAdminRole;
+                const isDisabledForSelfAdmin = isCurrentAdminSelf && !isAdminRole;
 
                 return (
                   <label
                     key={role.roleId}
                     className={`flex items-start gap-3 p-3 rounded-2xl border transition-all ${
-                      isSelfAdmin ? "cursor-not-allowed opacity-90" : "cursor-pointer"
+                      isSelfAdmin || isDisabledForSelfAdmin ? "cursor-not-allowed opacity-80" : "cursor-pointer"
                     } ${
                       isChecked
                         ? "bg-blue-50/60 dark:bg-blue-950/30 border-[#0B5ED7] text-slate-900 dark:text-slate-100"
@@ -741,11 +741,12 @@ const UserManagement: React.FC = () => {
                     }`}
                   >
                     <input
-                      type="checkbox"
+                      type="radio"
+                      name="user-single-role"
                       checked={isChecked}
-                      disabled={isSelfAdmin}
+                      disabled={isDisabledForSelfAdmin}
                       onChange={() => toggleRoleSelection(role.roleId)}
-                      className="mt-0.5 accent-[#0B5ED7] w-4 h-4 rounded cursor-pointer disabled:cursor-not-allowed"
+                      className="mt-0.5 accent-[#0B5ED7] w-4 h-4 cursor-pointer disabled:cursor-not-allowed"
                     />
                     <div>
                       <div className="flex items-center gap-2 flex-wrap">
