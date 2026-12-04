@@ -36,31 +36,30 @@ interface RevealProps {
   animate: boolean;
 }
 
-/** The topic just revealed, with the preparation clock counting to turn 1. */
+/** The topic just revealed, rendered as a compact strip so it never pushes the camera or chat off-screen. */
 export const TopicRevealCard: React.FC<RevealProps> = ({ motion, secondsLeft, animate }) => (
   <section
     data-testid="topic-reveal-card"
     aria-labelledby="topic-reveal-title"
-    className="mx-auto my-(--s-3) w-[calc(100%-2rem)] max-w-3xl rounded-ap-xl bg-elevated p-(--s-5) shadow-ap-md sm:p-(--s-6)"
+    className="mx-3 sm:mx-5 mt-2 shrink-0 rounded-xl bg-elevated px-4 py-2.5 shadow-ap-sm ring-1 ring-accent/20"
   >
-    <div className="flex flex-col gap-(--s-4) sm:flex-row sm:items-center sm:justify-between">
-      <div className={`min-w-0 space-y-1 ${animate ? "animate-adpp-topic-reveal" : ""}`}>
-        <p id="topic-reveal-title" className="inline-flex items-center gap-1 text-(length:--text-caption) font-semibold uppercase tracking-wide text-accent">
-          <Megaphone size={13} aria-hidden="true" /> Đề đã được công bố
+    <div className="flex flex-wrap items-center justify-between gap-2 sm:flex-nowrap sm:gap-3">
+      <div className={`min-w-0 flex-1 flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5 ${animate ? "animate-adpp-topic-reveal" : ""}`}>
+        <p id="topic-reveal-title" className="inline-flex shrink-0 items-center gap-1 text-[11px] font-bold uppercase tracking-wide text-accent">
+          <Megaphone size={12} aria-hidden="true" /> Đề đã được công bố:
         </p>
-        <p data-testid="revealed-motion" className="text-(length:--text-title) font-semibold leading-(--leading-tight) text-label">
+        <p data-testid="revealed-motion" className="min-w-0 text-sm sm:text-[15px] font-bold leading-snug text-label">
           {motion}
         </p>
       </div>
       <div
-        className="flex shrink-0 flex-col items-start rounded-ap-lg bg-canvas-secondary px-(--s-4) py-(--s-3) sm:items-end"
+        className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-canvas-secondary px-3 py-1"
         role="timer"
         aria-label={`Thời gian chuẩn bị còn ${prepClock(secondsLeft)}`}
       >
-        <span className="inline-flex items-center gap-1 text-(length:--text-caption) font-medium text-label-secondary">
-          <Hourglass size={13} aria-hidden="true" /> Chuẩn bị
-        </span>
-        <span data-testid="prep-clock" className="font-mono text-(length:--text-title) font-semibold tabular-nums text-label">
+        <Hourglass size={12} className="text-label-secondary" aria-hidden="true" />
+        <span className="text-[11px] font-medium text-label-secondary">Chuẩn bị</span>
+        <span data-testid="prep-clock" className="font-mono text-xs font-bold tabular-nums text-label">
           {prepClock(secondsLeft)}
         </span>
       </div>

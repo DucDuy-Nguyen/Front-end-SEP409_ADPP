@@ -104,7 +104,10 @@ const SlotRow: React.FC<SlotRowProps> = ({ slot, side, isTeam, advances, decided
     body = (
       <>
         <EntrantAvatar entrant={slot.entrant} isTeam={isTeam} size={26} />
-        <span className={`min-w-0 flex-1 truncate ${isMe ? "font-semibold text-accent" : slot.isWinner ? "font-semibold text-label" : ""}`}>
+        <span
+          title={slot.entrant.displayName}
+          className={`min-w-0 flex-1 line-clamp-2 break-words leading-snug ${isMe ? "font-semibold text-accent" : slot.isWinner ? "font-semibold text-label" : ""}`}
+        >
           {slot.entrant.displayName}
         </span>
         {isMe && <span className="shrink-0 rounded-full bg-accent px-1.5 text-[11px] font-medium leading-[18px] text-accent-contrast">Bạn</span>}
@@ -137,13 +140,13 @@ const SlotRow: React.FC<SlotRowProps> = ({ slot, side, isTeam, advances, decided
       onFocus={() => onHover(key)}
       onBlur={() => onHover(null)}
       aria-label={`${side}: ${slotText(slot)}${isMe ? " (bạn)" : ""}${slot.isWinner ? ", thắng" : ""}${slot.score != null ? `, ${slot.score} điểm` : ""}`}
-      className={`flex h-11 w-full items-center gap-(--s-2) px-(--s-3) text-left text-(length:--text-callout) transition-[background-color,opacity] duration-(--t-fast) ease-ap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent/50 ${
+      className={`flex min-h-[52px] w-full items-center gap-(--s-2) px-(--s-3) py-1.5 text-left text-(length:--text-callout) transition-[background-color,opacity] duration-(--t-fast) ease-ap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent/50 ${
         onOpen ? "cursor-pointer hover:bg-canvas-secondary" : "cursor-default"
       } ${loser ? (isMe ? "opacity-75" : "opacity-50") : ""} ${
         highlighted ? "bg-accent-soft" : isMe ? "bg-accent-soft/70 shadow-[inset_3px_0_0_var(--accent)]" : ""
       }`}
     >
-      <span className={`w-8 shrink-0 text-[10px] font-semibold tracking-wide ${side === "PRO" ? "text-accent" : "text-ap-danger"}`} aria-hidden="true">
+      <span className={`w-7 shrink-0 text-[10px] font-semibold tracking-wide ${side === "PRO" ? "text-accent" : "text-ap-danger"}`} aria-hidden="true">
         {side}
       </span>
       {body}

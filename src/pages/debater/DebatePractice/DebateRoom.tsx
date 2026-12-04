@@ -4193,8 +4193,13 @@ const DebateRoom: React.FC = () => {
   const handlePassTurn = useCallback(() => {
     if (!canSpeak || isSubmitting || isAiGenerating || EffectiveExpired || secondsRemaining <= 0 || EffectiveDebateCompleted) return;
     void handleSendArgument({ auto: true, fallbackText: "(Thí sinh chủ động bỏ lượt)" });
-    setRoomFeedback({ text: "Bạn đã bỏ lượt. Đang chuyển lượt sang Đối thủ AI...", type: "warning" });
-  }, [canSpeak, isSubmitting, isAiGenerating, EffectiveExpired, secondsRemaining, EffectiveDebateCompleted]);
+    setRoomFeedback({
+      text: isP2pOr2v2
+        ? "Bạn đã bỏ lượt. Đang chuyển lượt sang đối thủ..."
+        : "Bạn đã bỏ lượt. Đang chuyển lượt sang Đối thủ AI...",
+      type: "warning",
+    });
+  }, [canSpeak, isSubmitting, isAiGenerating, EffectiveExpired, secondsRemaining, EffectiveDebateCompleted, isP2pOr2v2]);
 
   useEffect(() => {
     messagesRef.current = messages;

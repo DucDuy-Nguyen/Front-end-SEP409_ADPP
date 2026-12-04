@@ -241,7 +241,7 @@ const P2pCameraPanel: React.FC<P2pCameraPanelProps> = ({
   return (
     <aside
       data-testid="p2p-camera-panel"
-      className="w-full lg:w-[44%] lg:max-w-[520px] lg:min-w-[320px] shrink-0 border-b lg:border-b-0 lg:border-r border-slate-200/80 dark:border-slate-800 bg-slate-50/80 dark:bg-[#0A1322] p-3 sm:p-3.5 flex flex-col gap-2.5 lg:h-full lg:overflow-hidden"
+      className="w-full lg:w-[32%] lg:max-w-[380px] lg:min-w-[260px] shrink-0 border-b lg:border-b-0 lg:border-r border-slate-200/80 dark:border-slate-800 bg-slate-50/80 dark:bg-[#0A1322] p-3 sm:p-3.5 flex flex-col gap-2.5 lg:h-full lg:overflow-hidden"
     >
       {/* Header */}
       <div className="flex items-center justify-between gap-2 shrink-0">

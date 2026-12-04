@@ -206,62 +206,13 @@ const DebateComposer: React.FC<DebateComposerProps> = ({
               onSend();
             }
           }}
-          className={`flex items-end gap-1.5 sm:gap-2 rounded-2xl border px-2.5 py-1.5 transition-all ${
+          className={`flex flex-col gap-1 rounded-2xl border px-3 py-2 transition-all ${
             isLocked
               ? "bg-slate-100/70 dark:bg-[#0C1321] border-slate-200/80 dark:border-slate-800"
               : "bg-slate-50/90 dark:bg-[#0F1726] border-slate-200/90 dark:border-slate-700/80 hover:border-slate-300 focus-within:bg-white dark:focus-within:bg-[#0F1726] focus-within:border-[#0B5ED7] focus-within:ring-2 focus-within:ring-[#0B5ED7]/15 shadow-2xs"
           }`}
         >
-          {/* Left Icon Actions: 1 Icon each for AI Hints, Case Plan, and Evaluation */}
-          <div className="flex items-center gap-0.5 shrink-0 pb-0.5">
-            {showTaskTab && (
-              <button
-                type="button"
-                onClick={() => onToggleAssistantTab("task")}
-                aria-label="Nhiệm vụ của bạn"
-                aria-pressed={activeSidebarTab === "task"}
-                title="Nhiệm vụ của bạn"
-                className={`p-2 rounded-xl transition-colors cursor-pointer focus:outline-none focus:ring-2 focus:ring-[#0B5ED7]/30 ${
-                  activeSidebarTab === "task"
-                    ? "bg-[#EAF2FF] dark:bg-blue-950/60 text-[#0B5ED7] dark:text-[#60A5FA]"
-                    : "text-slate-500 hover:text-[#0B5ED7] dark:text-slate-400 dark:hover:text-[#60A5FA] hover:bg-slate-200/60 dark:hover:bg-slate-800"
-                }`}
-              >
-                <Target size={17} />
-              </button>
-            )}
-            {/* AI Hints */}
-            <button
-              type="button"
-              onClick={() => onToggleAssistantTab("coach")}
-              aria-label="Gợi ý phản biện AI"
-              title="Gợi ý phản biện AI"
-              className={`p-2 rounded-xl transition-colors cursor-pointer focus:outline-none focus:ring-2 focus:ring-[#0B5ED7]/30 ${
-                activeSidebarTab === "coach"
-                  ? "bg-[#EAF2FF] dark:bg-blue-950/60 text-[#0B5ED7] dark:text-[#60A5FA]"
-                  : "text-slate-500 hover:text-[#0B5ED7] dark:text-slate-400 dark:hover:text-[#60A5FA] hover:bg-slate-200/60 dark:hover:bg-slate-800"
-              }`}
-            >
-              <Lightbulb size={17} />
-            </button>
-
-            {/* Case Plan */}
-            <button
-              type="button"
-              onClick={() => onToggleAssistantTab("caseplan")}
-              aria-label="Kế hoạch lập luận"
-              title="Kế hoạch lập luận"
-              className={`p-2 rounded-xl transition-colors cursor-pointer focus:outline-none focus:ring-2 focus:ring-[#0B5ED7]/30 ${
-                activeSidebarTab === "caseplan"
-                  ? "bg-[#EAF2FF] dark:bg-blue-950/60 text-[#0B5ED7] dark:text-[#60A5FA]"
-                  : "text-slate-500 hover:text-[#0B5ED7] dark:text-slate-400 dark:hover:text-[#60A5FA] hover:bg-slate-200/60 dark:hover:bg-slate-800"
-              }`}
-            >
-              <BookOpen size={17} />
-            </button>
-          </div>
-
-          {/* Auto-expanding Multiline Input */}
+          {/* Auto-expanding Multiline Input (full width so text never wraps vertically) */}
           <label htmlFor="debate-argument-textarea" className="sr-only">
             Lập luận của bạn
           </label>
@@ -285,11 +236,61 @@ const DebateComposer: React.FC<DebateComposerProps> = ({
             }
             disabled={isLocked}
             rows={1}
-            className="flex-1 min-w-0 text-sm sm:text-[15px] leading-[1.5] bg-transparent outline-none resize-none text-slate-900 dark:text-[#F8FAFC] placeholder:text-slate-400 dark:placeholder:text-slate-500 max-h-[140px] min-h-[36px] py-1.5 px-1.5 disabled:cursor-not-allowed"
+            className="w-full min-w-0 text-sm sm:text-[15px] leading-[1.5] bg-transparent outline-none resize-none text-slate-900 dark:text-[#F8FAFC] placeholder:text-slate-400 dark:placeholder:text-slate-500 max-h-[140px] min-h-[36px] py-1 px-0.5 disabled:cursor-not-allowed"
           />
 
-          {/* Right Controls: Character Count (only near limit) + Mic + Emphasized Send Button */}
-          <div className="flex items-center gap-1.5 shrink-0 pb-0.5">
+          {/* Bottom Toolbar: Assistant tabs on left, Mic / Pass / Send on right */}
+          <div className="flex items-center justify-between gap-2 pt-0.5">
+            <div className="flex items-center gap-0.5 shrink-0">
+              {showTaskTab && (
+                <button
+                  type="button"
+                  onClick={() => onToggleAssistantTab("task")}
+                  aria-label="Nhiệm vụ của bạn"
+                  aria-pressed={activeSidebarTab === "task"}
+                  title="Nhiệm vụ của bạn"
+                  className={`p-1.5 rounded-xl transition-colors cursor-pointer focus:outline-none focus:ring-2 focus:ring-[#0B5ED7]/30 ${
+                    activeSidebarTab === "task"
+                      ? "bg-[#EAF2FF] dark:bg-blue-950/60 text-[#0B5ED7] dark:text-[#60A5FA]"
+                      : "text-slate-500 hover:text-[#0B5ED7] dark:text-slate-400 dark:hover:text-[#60A5FA] hover:bg-slate-200/60 dark:hover:bg-slate-800"
+                  }`}
+                >
+                  <Target size={17} />
+                </button>
+              )}
+              {/* AI Hints */}
+              <button
+                type="button"
+                onClick={() => onToggleAssistantTab("coach")}
+                aria-label="Gợi ý phản biện AI"
+                title="Gợi ý phản biện AI"
+                className={`p-1.5 rounded-xl transition-colors cursor-pointer focus:outline-none focus:ring-2 focus:ring-[#0B5ED7]/30 ${
+                  activeSidebarTab === "coach"
+                    ? "bg-[#EAF2FF] dark:bg-blue-950/60 text-[#0B5ED7] dark:text-[#60A5FA]"
+                    : "text-slate-500 hover:text-[#0B5ED7] dark:text-slate-400 dark:hover:text-[#60A5FA] hover:bg-slate-200/60 dark:hover:bg-slate-800"
+                }`}
+              >
+                <Lightbulb size={17} />
+              </button>
+
+              {/* Case Plan */}
+              <button
+                type="button"
+                onClick={() => onToggleAssistantTab("caseplan")}
+                aria-label="Kế hoạch lập luận"
+                title="Kế hoạch lập luận"
+                className={`p-1.5 rounded-xl transition-colors cursor-pointer focus:outline-none focus:ring-2 focus:ring-[#0B5ED7]/30 ${
+                  activeSidebarTab === "caseplan"
+                    ? "bg-[#EAF2FF] dark:bg-blue-950/60 text-[#0B5ED7] dark:text-[#60A5FA]"
+                    : "text-slate-500 hover:text-[#0B5ED7] dark:text-slate-400 dark:hover:text-[#60A5FA] hover:bg-slate-200/60 dark:hover:bg-slate-800"
+                }`}
+              >
+                <BookOpen size={17} />
+              </button>
+            </div>
+
+            {/* Right Controls: Character Count (only near limit) + Mic + Emphasized Send Button */}
+            <div className="flex items-center gap-1.5 shrink-0">
             {showCharCount && (
               <span
                 className={`text-[11px] font-mono px-1 ${
@@ -338,7 +339,7 @@ const DebateComposer: React.FC<DebateComposerProps> = ({
                 onClick={onPassTurn}
                 disabled={isLocked}
                 aria-label="Bỏ lượt"
-                title="Bỏ qua lượt này và chuyển sang Đối thủ AI"
+                title="Bỏ qua lượt này và chuyển lượt cho đối thủ"
                 className="px-2.5 py-1.5 text-xs font-medium rounded-xl border border-slate-300 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-850 transition-all disabled:opacity-35 disabled:cursor-not-allowed cursor-pointer shrink-0"
               >
                 Bỏ lượt
@@ -360,6 +361,7 @@ const DebateComposer: React.FC<DebateComposerProps> = ({
                 <Send size={16} />
               )}
             </button>
+            </div>
           </div>
         </form>
       </div>

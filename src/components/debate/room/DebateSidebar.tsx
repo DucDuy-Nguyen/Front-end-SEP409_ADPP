@@ -159,7 +159,7 @@ const DebateSidebar: React.FC<DebateSidebarProps> = ({
       <aside
         className={`
           fixed lg:static top-0 right-0 bottom-0 z-50 lg:z-auto
-          w-[320px] sm:w-[350px] lg:w-[340px] xl:w-[360px] shrink-0 h-full bg-white dark:bg-[#0B1321] border-l border-slate-200 dark:border-[rgba(148,163,184,0.18)]
+          w-[300px] sm:w-[320px] lg:w-[290px] xl:w-[320px] shrink-0 h-full bg-white dark:bg-[#0B1321] border-l border-slate-200 dark:border-[rgba(148,163,184,0.18)]
           flex flex-col transition-all duration-300 ease-in-out shadow-xl lg:shadow-none
           ${isOpen ? "translate-x-0" : "translate-x-full lg:hidden"}
         `}

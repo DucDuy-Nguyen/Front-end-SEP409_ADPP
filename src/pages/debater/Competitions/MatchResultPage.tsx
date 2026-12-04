@@ -167,21 +167,23 @@ const CriteriaComparison: React.FC<{ r: MatchResult }> = ({ r }) => {
 
 const NoteList: React.FC<{ title: string; items?: string[]; icon: React.ReactNode }> = ({ title, items, icon }) =>
   items && items.length > 0 ? (
-    <div className="space-y-(--s-2) rounded-ap-md bg-canvas-secondary p-(--s-4)">
+    <div className="space-y-(--s-2) overflow-hidden rounded-ap-md bg-canvas-secondary p-(--s-4)">
       <p className="flex items-center gap-(--s-2) text-(length:--text-callout) font-semibold">
         {icon}
         {title}
       </p>
-      <ul className="list-disc space-y-1 pl-5 text-(length:--text-callout) leading-(--leading-body) text-label">
+      <ul className="list-disc space-y-1.5 pl-5 text-(length:--text-callout) leading-(--leading-body) text-label">
         {items.map((t, i) => (
-          <li key={i}>{t}</li>
+          <li key={i} className="break-words">
+            {t}
+          </li>
         ))}
       </ul>
     </div>
   ) : null;
 
 const Notes: React.FC<{ strengths?: string[]; weaknesses?: string[]; suggestions?: string[] }> = ({ strengths, weaknesses, suggestions }) => (
-  <div className="grid gap-(--s-3) md:grid-cols-3">
+  <div className="space-y-(--s-3)">
     <NoteList title="Điểm mạnh" items={strengths} icon={<ThumbsUp size={15} className="text-ap-success" aria-hidden="true" />} />
     <NoteList title="Điểm yếu" items={weaknesses} icon={<ThumbsDown size={15} className="text-ap-danger" aria-hidden="true" />} />
     <NoteList title="Gợi ý" items={suggestions} icon={<Lightbulb size={15} className="text-ap-warning" aria-hidden="true" />} />

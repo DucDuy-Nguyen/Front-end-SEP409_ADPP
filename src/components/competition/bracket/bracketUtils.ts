@@ -2,10 +2,10 @@ import type { BracketEntrant, BracketMatch, BracketRound, BracketSlot } from "..
 
 /** Sizes of the desktop tree, in px. Kept in one place: positions and connectors both use them. */
 export const LAYOUT = {
-  colWidth: 264,
+  colWidth: 312,
   colGap: 56,
   /** Two slot rows and the divider. */
-  cardHeight: 89,
+  cardHeight: 105,
   /** Organizer controls under a card. */
   footerHeight: 48,
   rowGap: 24,
