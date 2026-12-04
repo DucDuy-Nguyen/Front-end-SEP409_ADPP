@@ -26,6 +26,7 @@ import { useCompetitionStarted, useMyMatchEvents } from "../../../hooks/useCompe
 import MyMatchCard from "../../../components/competition/common/MyMatchCard";
 import { eliminatedLabel, isEliminated, lastLossText, lastLostMatch } from "../../../utils/myCompetitionStanding";
 import ModerationBanner from "../../../components/competition/moderation/ModerationBanner";
+import CompetitionCover from "../../../components/competition/cover/CompetitionCover";
 import TeamInviteSearch from "../../../components/competition/team/TeamInviteSearch";
 import AppToast from "../../../components/common/AppToast";
 import { UserCodeTag } from "../../../components/common/UserCode";
@@ -366,6 +367,13 @@ const CompetitionDetailPage: React.FC = () => {
       {/* Header */}
       <section className="space-y-(--s-4) pt-(--s-4)">
         {backLink}
+        <CompetitionCover
+          imageUrl={competition.imageUrl}
+          title={competition.title}
+          size="banner"
+          eager
+          className="aspect-video w-full rounded-ap-xl shadow-ap-sm sm:aspect-[21/9]"
+        />
         <div className="flex flex-col gap-(--s-5) sm:flex-row sm:items-end sm:justify-between">
           <div className="min-w-0 space-y-(--s-3)">
             <div className="flex flex-wrap items-center gap-(--s-2)">

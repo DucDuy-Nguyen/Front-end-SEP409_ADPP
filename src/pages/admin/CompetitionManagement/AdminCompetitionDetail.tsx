@@ -4,6 +4,7 @@ import { AlertCircle, ChevronLeft, ClipboardCheck, EyeOff, Loader2, Lock, Refres
 import adminApi from "../../../api/adminApi";
 import competitionApi from "../../../api/competitionApi";
 import AppToast from "../../../components/common/AppToast";
+import AdminCoverPanel from "../../../components/competition/cover/AdminCoverPanel";
 import CompetitionStatusBadge from "../../../components/competition/common/CompetitionStatusBadge";
 import ModerationDialog, { MODERATION_COPY, runModeration, type CompetitionModerationAction } from "../../../components/competition/moderation/ModerationDialog";
 import VisibilityBadge from "../../../components/competition/moderation/VisibilityBadge";
@@ -169,6 +170,15 @@ const AdminCompetitionDetailPage: React.FC = () => {
         <Link to="/admin/competitions" className="inline-flex min-h-9 items-center gap-1 text-(length:--text-callout) text-accent hover:underline">
           <ChevronLeft size={16} aria-hidden="true" /> Quản lý cuộc thi
         </Link>
+        <AdminCoverPanel
+          competitionId={c.competitionId}
+          title={c.title}
+          imageUrl={c.imageUrl}
+          onRemoved={() => {
+            setDetail((d) => (d ? { ...d, competition: { ...d.competition, competition: { ...d.competition.competition, imageUrl: null } } } : d));
+            setToast("Đã gỡ ảnh bìa");
+          }}
+        />
         <div className="flex flex-wrap items-center gap-(--s-2)">
           <span className={`${badge} bg-canvas-secondary text-label-secondary`}>{typeLabel(c.competitionType)}</span>
           <CompetitionStatusBadge status={c.status} />

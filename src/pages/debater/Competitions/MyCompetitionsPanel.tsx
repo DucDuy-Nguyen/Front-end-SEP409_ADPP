@@ -5,6 +5,7 @@ import competitionApi from "../../../api/competitionApi";
 import { MyCompetition, MyCompetitionScope, MyMatch } from "../../../types";
 import { statusLabel } from "../../organizer/shared/organizerUi";
 import CompetitionTime from "../../../components/competition/common/CompetitionTime";
+import CompetitionCover from "../../../components/competition/cover/CompetitionCover";
 import MyMatchCard, { forfeitText } from "../../../components/competition/common/MyMatchCard";
 import { MatchStatusBadge } from "../../../components/competition/bracket/BracketMatchCard";
 import { hasOfficialResult } from "../../../components/competition/matchStatus";
@@ -165,7 +166,8 @@ const CompetitionCard: React.FC<{ c: MyCompetition; history: boolean; onView: ()
         aria-controls={listId}
         className="flex w-full cursor-pointer items-start justify-between gap-(--s-3) rounded-ap-md text-left focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-accent/30"
       >
-        <span className="min-w-0 space-y-1">
+        <CompetitionCover imageUrl={c.imageUrl} title={c.title} size="thumb" inline className="aspect-video w-20 shrink-0 rounded-ap-md sm:w-28" />
+        <span className="min-w-0 flex-1 space-y-1">
           <span className="block text-(length:--text-headline) font-semibold leading-(--leading-snug)">{c.title}</span>
           <span className="flex flex-wrap items-center gap-(--s-2) text-(length:--text-callout) text-label-secondary">
             {history ? (

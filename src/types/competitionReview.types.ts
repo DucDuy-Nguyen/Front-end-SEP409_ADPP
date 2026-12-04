@@ -66,6 +66,8 @@ export interface AdminCompetitionReviewItem {
   startDate: string | null;
   documentCount: number;
   reviewedAt: string | null;
+  /** Cover image: a relative "/api/competitions/{id}/image?v=…" (use resolveImageUrl), null when none. */
+  imageUrl?: string | null;
 }
 
 export interface AdminCompetitionReviewList {

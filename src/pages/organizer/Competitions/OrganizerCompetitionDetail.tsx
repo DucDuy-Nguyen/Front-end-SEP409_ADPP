@@ -1,11 +1,14 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
-import { AlertCircle, ChevronLeft, RefreshCw } from "lucide-react";
+import { AlertCircle, ChevronLeft, ImagePlus, RefreshCw } from "lucide-react";
 import competitionApi from "../../../api/competitionApi";
 import organizerApi from "../../../api/organizerApi";
 import { useAuth } from "../../../hooks/useAuth";
 import { useNotificationCreated } from "../../../hooks/useNotificationCreated";
 import ModerationBanner from "../../../components/competition/moderation/ModerationBanner";
+import CompetitionCover from "../../../components/competition/cover/CompetitionCover";
+import CompetitionCoverEditor from "../../../components/competition/cover/CompetitionCoverEditor";
+import Modal from "../../../components/common/Modal";
 import { CompetitionDetail, CompetitionJudge, OrganizerRole } from "../../../types";
 import { badge, errorMessage, roleLabel, statusLabel, surface, typeLabel } from "../shared/organizerUi";
 import OverviewTab from "./tabs/OverviewTab";
@@ -40,6 +43,8 @@ const OrganizerCompetitionDetail: React.FC = () => {
   const [error, setError] = useState("");
   // "Chờ duyệt" of the dashboard (pendingRegistrations): the badge of the registrations tab
   const [pendingCount, setPendingCount] = useState(0);
+  // "Ảnh bìa" (owner): opened from the banner
+  const [coverOpen, setCoverOpen] = useState(false);
   const refreshPendingCount = useCallback(() => {
     organizerApi
       .getMyCompetitions()
@@ -180,6 +185,28 @@ const OrganizerCompetitionDetail: React.FC = () => {
         <Link to={COMPETITIONS_PATH} className="inline-flex min-h-9 items-center gap-1 text-(length:--text-callout) text-accent hover:underline">
           <ChevronLeft size={16} aria-hidden="true" /> Quản lý giải đấu
         </Link>
+        <div className="relative">
+          <CompetitionCover
+            imageUrl={competition.imageUrl}
+            title={competition.title}
+            size="banner"
+            eager
+            className="aspect-video w-full rounded-ap-xl shadow-ap-sm sm:aspect-[21/9]"
+          />
+          {isOwner && (
+            <button
+              type="button"
+              data-testid="open-cover-editor"
+              onClick={() => setCoverOpen(true)}
+              disabled={Boolean(competition.isBlocked)}
+              title={competition.isBlocked ? "Giải đang bị khóa" : undefined}
+              className="absolute bottom-(--s-3) right-(--s-3) inline-flex min-h-11 cursor-pointer items-center gap-(--s-2) rounded-ap-pill bg-(--glass-bg) px-(--s-4) text-(length:--text-callout) font-medium text-label shadow-ap-sm backdrop-blur-md transition-transform duration-(--t-fast) ease-ap hover:text-accent active:scale-[0.97] motion-reduce:transition-none motion-reduce:active:scale-100 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-accent/40 disabled:cursor-not-allowed disabled:opacity-60"
+            >
+              <ImagePlus size={16} aria-hidden="true" />
+              {competition.imageUrl ? "Đổi ảnh bìa" : "Thêm ảnh bìa"}
+            </button>
+          )}
+        </div>
         <div className="flex flex-wrap items-center gap-(--s-2)">
           {role && <span className={`${badge} ${isOwner ? "bg-accent-soft text-accent" : "bg-canvas-secondary text-label-secondary"}`}>{roleLabel(role)}</span>}
           <span className={`${badge} bg-canvas-secondary text-label-secondary`}>{typeLabel(competition.competitionType)}</span>
@@ -234,6 +261,18 @@ const OrganizerCompetitionDetail: React.FC = () => {
         )}
         {activeTab === "certificate" && <CertificateTab competition={competition} />}
       </div>
+
+      {isOwner && coverOpen && (
+        <Modal isOpen={coverOpen} onClose={() => setCoverOpen(false)} title="Ảnh bìa giải đấu" maxWidth="max-w-2xl">
+          <CompetitionCoverEditor
+            competitionId={competition.competitionId}
+            title={competition.title}
+            imageUrl={competition.imageUrl ?? null}
+            disabled={Boolean(competition.isBlocked)}
+            onChange={() => void loadCompetition()}
+          />
+        </Modal>
+      )}
     </div>
   );
 };

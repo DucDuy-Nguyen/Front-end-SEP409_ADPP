@@ -4,6 +4,7 @@ import {
   Bracket,
   AssignMatchJudgeRequest,
   CompetitionDetail,
+  CompetitionImageResult,
   CompetitionDocumentDto,
   CompetitionReviewResponse,
   CompetitionTopicDto,
@@ -63,6 +64,28 @@ const competitionApi = {
       },
     });
   },
+
+  // ── Cover image ──────────────────────────────────────────────
+  /** PUT multipart, field "file" (PNG/JPG/WebP, ≤ 5 MB). Owner only. 400 bad file, 403 not the owner, 409 locked. */
+  uploadImage: (
+    id: number | string,
+    file: File,
+    onProgress?: (percent: number) => void
+  ): Promise<ApiResponse<CompetitionImageResult>> => {
+    const form = new FormData();
+    form.append("file", file, file.name);
+    return axiosClient.put(`/competitions/${id}/image`, form, {
+      headers: { "Content-Type": "multipart/form-data" },
+      timeout: 2 * 60_000,
+      onUploadProgress: (e) => {
+        if (onProgress && e.total) onProgress(Math.min(100, Math.round((e.loaded / e.total) * 100)));
+      },
+    });
+  },
+
+  /** Owner or admin; data.imageUrl is null afterwards. */
+  deleteImage: (id: number | string): Promise<ApiResponse<CompetitionImageResult>> =>
+    axiosClient.delete(`/competitions/${id}/image`),
 
   deleteDocument: (id: number | string, documentId: number | string): Promise<ApiResponse<object>> =>
     axiosClient.delete(`/competitions/${id}/documents/${documentId}`),

@@ -274,6 +274,29 @@ describe("Organizer pages", () => {
     expect(await screen.findByRole("tab", { name: "Quản lý đội" })).toBeInTheDocument();
   });
 
+  it("the owner adds the cover from the banner (dialog with the 'Ảnh bìa' block); a judge has no such button", async () => {
+    org.getMyCompetitions.mockResolvedValue(ok([item()]) as never);
+    comp.getCompetitionById.mockResolvedValue(ok(detail({ imageUrl: null })) as never);
+    const { unmount } = renderDetail();
+    fireEvent.click(await screen.findByRole("button", { name: "Thêm ảnh bìa" }));
+    const dialog = screen.getByRole("dialog", { name: "Ảnh bìa giải đấu" });
+    expect(within(dialog).getByTestId("cover-editor")).toBeInTheDocument();
+    expect(within(dialog).getByRole("button", { name: /Kéo thả ảnh vào đây/ })).toBeInTheDocument();
+    unmount();
+
+    // A blocked competition: the button is there but cannot be used
+    comp.getCompetitionById.mockResolvedValue(ok(detail({ imageUrl: null, isBlocked: true })) as never);
+    const blocked = renderDetail();
+    expect(await screen.findByRole("button", { name: "Thêm ảnh bìa" })).toBeDisabled();
+    blocked.unmount();
+
+    org.getMyCompetitions.mockResolvedValue(ok([item({ myRole: "Judge" })]) as never);
+    comp.getCompetitionById.mockResolvedValue(ok(detail({ imageUrl: "/api/competitions/5/image?v=1" })) as never);
+    renderDetail();
+    expect(await screen.findByRole("tab", { name: "Tổng quan" })).toBeInTheDocument();
+    expect(screen.queryByTestId("open-cover-editor")).not.toBeInTheDocument();
+  });
+
   it("owner of a Draft competition opens registration; a 409 shows the server message", async () => {
     org.getMyCompetitions.mockResolvedValue(ok([item()]) as never);
     // Registration planned for later, whatever today is (a fixed date stops being "later" once it is reached)

@@ -35,6 +35,8 @@ export interface CompetitionListItem {
   /** Real start/end (UTC ISO); startDate/endDate are only planned. */
   startedAt?: string | null;
   completedAt?: string | null;
+  /** Cover image: a relative "/api/competitions/{id}/image?v=…" (use resolveImageUrl), null when none. */
+  imageUrl?: string | null;
 }
 
 export interface CompetitionDetail {
@@ -79,6 +81,8 @@ export interface CompetitionDetail {
   matchTurnSeconds?: number | null;
   /** Preparation before each turn (between turns and at a new round), in seconds (0–300; 0 = speak at once). */
   matchTurnPrepSeconds?: number | null;
+  /** Cover image: a relative "/api/competitions/{id}/image?v=…" (use resolveImageUrl), null when none. */
+  imageUrl?: string | null;
 }
 
 export interface CreateCompetitionDto {
@@ -498,6 +502,8 @@ export interface MyCompetition {
   totalRounds: number;
   currentMatch?: MyMatch | null;
   matches: MyMatch[];
+  /** Cover image: a relative "/api/competitions/{id}/image?v=…" (use resolveImageUrl), null when none. */
+  imageUrl?: string | null;
 }
 
 export type MyCompetitionScope = "active" | "history";
@@ -698,4 +704,11 @@ export interface MatchResult {
   con?: MatchResultSide | null;
   aiSummary?: string | null;
   aiOverallFeedback?: string | null;
+}
+
+/** PUT / DELETE /api/competitions/{id}/image */
+export interface CompetitionImageResult {
+  competitionId: number;
+  imageUrl: string | null;
+  imageUpdatedAt?: string | null;
 }

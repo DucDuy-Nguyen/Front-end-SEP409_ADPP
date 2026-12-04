@@ -3,6 +3,7 @@ import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { AlertCircle, ChevronLeft, ChevronRight, ClipboardCheck, EyeOff, Loader2, Lock, MoreHorizontal, Search } from "lucide-react";
 import adminApi from "../../../api/adminApi";
 import AppToast from "../../../components/common/AppToast";
+import CompetitionCover from "../../../components/competition/cover/CompetitionCover";
 import CompetitionStatusBadge from "../../../components/competition/common/CompetitionStatusBadge";
 import ModerationDialog, { MODERATION_COPY, runModeration, type CompetitionModerationAction } from "../../../components/competition/moderation/ModerationDialog";
 import VisibilityBadge from "../../../components/competition/moderation/VisibilityBadge";
@@ -312,10 +313,15 @@ const AdminCompetitionManagement: React.FC = () => {
               {items.map((c) => (
                 <tr key={c.competitionId} data-testid="competition-row" className="transition-colors duration-(--t-fast) hover:bg-canvas-secondary">
                   <td className="px-(--s-4) py-(--s-3)">
-                    <Link to={`/admin/competitions/${c.competitionId}`} className="font-medium text-label hover:text-accent focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-accent/30">
-                      {c.title}
-                    </Link>
-                    <p className="text-(length:--text-caption) text-label-secondary">{typeLabel(c.competitionType)}</p>
+                    <div className="flex items-center gap-(--s-3)">
+                      <CompetitionCover imageUrl={c.imageUrl} title={c.title} size="thumb" className="aspect-video w-16 shrink-0 rounded-ap-sm" />
+                      <div className="min-w-0">
+                        <Link to={`/admin/competitions/${c.competitionId}`} className="font-medium text-label hover:text-accent focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-accent/30">
+                          {c.title}
+                        </Link>
+                        <p className="text-(length:--text-caption) text-label-secondary">{typeLabel(c.competitionType)}</p>
+                      </div>
+                    </div>
                   </td>
                   <td className="px-(--s-4) py-(--s-3)">
                     <p className="font-medium">{c.organizerName}</p>
