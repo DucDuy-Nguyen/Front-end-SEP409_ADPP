@@ -30,7 +30,7 @@ const Mark: React.FC<{ ready: boolean; label: string; compact?: boolean }> = ({ 
 );
 
 /** Who is here: PRO ✓/✗, CON ✓/✗, and the deadline. */
-const CheckInStatus: React.FC<Props> = ({ checkIn, proLabel = "PRO", conLabel = "CON", compact }) => (
+const CheckInStatus: React.FC<Props> = ({ checkIn, proLabel = "Ủng hộ", conLabel = "Phản đối", compact }) => (
   <span className={`flex flex-wrap items-center ${compact ? "gap-x-(--s-3) text-(length:--text-caption)" : "gap-x-(--s-4) gap-y-1 text-(length:--text-callout)"}`}>
     <Mark ready={checkIn.proReady} label={proLabel} compact={compact} />
     <Mark ready={checkIn.conReady} label={conLabel} compact={compact} />

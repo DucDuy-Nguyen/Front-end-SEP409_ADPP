@@ -199,7 +199,7 @@ describe("Active-Debate Navigation Protection (AI 1v1, P2P 1v1, P2P 2v2)", () =>
     const { unmount } = await renderWithSidebarAndRoutes("/debater/debate/101");
     await act(async () => {});
 
-    expect(screen.getByText("Phòng chờ (Waiting)")).toBeInTheDocument();
+    expect(screen.getByText("Phòng chờ")).toBeInTheDocument();
 
     // Navigating away while in Waiting Lobby
     await act(async () => {

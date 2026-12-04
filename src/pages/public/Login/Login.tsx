@@ -92,7 +92,7 @@ const Login: React.FC = () => {
   return (
     <AppleAuthShell
       title="Chào mừng trở lại"
-      subtitle="Đăng nhập để tiếp tục với AI Debate Platform"
+      subtitle="Đăng nhập để tiếp tục với Nền tảng Tranh biện AI"
       footer={
         <>
           Chưa có tài khoản?{" "}

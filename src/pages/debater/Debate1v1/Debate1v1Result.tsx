@@ -312,7 +312,7 @@ const Debate1v1Result: React.FC = () => {
         <div className="relative mt-5 pt-5 border-t border-white/20 flex flex-wrap gap-4 text-xs text-white/70">
           <div className="flex items-center gap-1.5"><Clock size={12} />{match.duration}</div>
           <div className="flex items-center gap-1.5"><FileText size={12} />{match.rules}</div>
-          <div className="flex items-center gap-1.5"><Gavel size={12} />AI Judge</div>
+          <div className="flex items-center gap-1.5"><Gavel size={12} />Giám khảo AI</div>
           <div className="flex items-center gap-1.5">{match.date}</div>
         </div>
       </div>
@@ -388,7 +388,7 @@ const Debate1v1Result: React.FC = () => {
               <div className="p-1.5 rounded-lg bg-violet-50 border border-violet-200">
                 <Gavel size={15} className="text-violet-600" />
               </div>
-              <h3 className="text-sm font-black text-slate-900">Phán quyết của AI Judge</h3>
+              <h3 className="text-sm font-black text-slate-900">Phán quyết của Giám khảo AI</h3>
             </div>
             <p className="text-sm text-slate-700 bg-slate-50 p-3.5 rounded-xl border border-slate-100 leading-relaxed">
               {match.aiJudgeVerdict}
@@ -397,7 +397,7 @@ const Debate1v1Result: React.FC = () => {
 
           {/* Judge comments */}
           <div className="bg-white rounded-2xl border border-slate-200 shadow-xs p-5 space-y-3">
-            <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500">Nhận xét chi tiết của AI Judge</h3>
+            <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500">Nhận xét chi tiết của Giám khảo AI</h3>
             <ul className="space-y-2">
               {match.judgeComments.map((comment, i) => (
                 <li key={i} className="flex items-start gap-2.5 text-sm text-slate-700">

@@ -325,7 +325,7 @@ const Payments: React.FC<PaymentsProps> = ({ workspace = "debater" }) => {
         if (organizerRes?.success && Array.isArray(organizerRes.data)) {
           setOrganizerPackages(organizerRes.data);
         } else {
-          setPackagesError("Không thể tải danh sách gói Organizer từ máy chủ.");
+          setPackagesError("Không thể tải danh sách gói Ban tổ chức từ máy chủ.");
         }
       }
 
@@ -350,7 +350,7 @@ const Payments: React.FC<PaymentsProps> = ({ workspace = "debater" }) => {
         setUsageHistoryError(
           isOrganizer
             ? "Không thể tải lịch sử sử dụng quyền giải đấu."
-            : "Không thể tải lịch sử sử dụng lượt AI Debate."
+            : "Không thể tải lịch sử sử dụng lượt Tranh biện AI."
         );
       }
 
@@ -660,7 +660,7 @@ const Payments: React.FC<PaymentsProps> = ({ workspace = "debater" }) => {
       if (res?.success && res.data) {
         await Promise.all([refreshBalance(), refreshEntitlements(), loadAllData()]);
         setPaymentSuccessMsg(
-          `Đã quy đổi thành công ${res.data.passesGranted} lượt AI Debate (-${res.data.pointsSpent} điểm thưởng)!`
+          `Đã quy đổi thành công ${res.data.passesGranted} lượt Tranh biện AI (-${res.data.pointsSpent} điểm thưởng)!`
         );
       } else {
         setPaymentError(res?.message || "Không thể quy đổi điểm thưởng lúc này.");
@@ -677,11 +677,11 @@ const Payments: React.FC<PaymentsProps> = ({ workspace = "debater" }) => {
     <div className="mx-auto max-w-6xl space-y-6 pb-10">
       <AppPageHeader
         eyebrow={isOrganizer ? "Gói tổ chức & Thanh toán" : "Gói dịch vụ & Điểm thưởng"}
-        title={isOrganizer ? "Quyền tạo giải & Gói Organizer" : "Gói AI Debate & Điểm thưởng"}
+        title={isOrganizer ? "Quyền tạo giải & Gói Ban tổ chức" : "Gói Tranh biện AI & Điểm thưởng"}
         subtitle={
           isOrganizer
-            ? "Quản lý quyền tạo cuộc thi theo quy mô (SMALL / MEDIUM / LARGE), thanh toán PayOS và lịch sử sử dụng."
-            : "Mua gói lượt AI Debate, mua lượt tự do bằng VNĐ qua PayOS và nhận Điểm thưởng hàng ngày."
+            ? "Quản lý quyền tạo cuộc thi theo quy mô (Nhỏ / Trung bình / Lớn), thanh toán PayOS và lịch sử sử dụng."
+            : "Mua gói lượt Tranh biện AI, mua lượt tự do bằng VNĐ qua PayOS và nhận Điểm thưởng hàng ngày."
         }
         actions={
           <div className="flex flex-wrap items-center gap-2">
@@ -804,7 +804,7 @@ const Payments: React.FC<PaymentsProps> = ({ workspace = "debater" }) => {
           <div className="flex items-center gap-2.5 text-xs sm:text-sm font-medium text-emerald-900 dark:text-emerald-200">
             <Gift className="h-5 w-5 text-emerald-600 dark:text-emerald-400" />
             <span>
-              Bạn có thể nhận <strong>+{rewardStatus.dailyLoginAmount} điểm thưởng</strong> điểm danh hôm nay (đủ {redeemCost} điểm đổi 1 lượt AI Debate).
+              Bạn có thể nhận <strong>+{rewardStatus.dailyLoginAmount} điểm thưởng</strong> điểm danh hôm nay (đủ {redeemCost} điểm đổi 1 lượt Tranh biện AI).
             </span>
           </div>
           <button
@@ -827,12 +827,12 @@ const Payments: React.FC<PaymentsProps> = ({ workspace = "debater" }) => {
       >
         {(isOrganizer
           ? ([
-              { id: "organizer", label: "Gói Organizer", Icon: Trophy },
+              { id: "organizer", label: "Gói Ban tổ chức", Icon: Trophy },
               { id: "payment-history", label: "Lịch sử thanh toán", Icon: Receipt },
               { id: "usage-history", label: "Lịch sử sử dụng quyền", Icon: History },
             ] as const)
           : ([
-              { id: "debater", label: "Gói Debater", Icon: Sparkles },
+              { id: "debater", label: "Gói Người tranh biện", Icon: Sparkles },
               { id: "custom", label: "Mua lượt tự do", Icon: CreditCard },
               { id: "payment-history", label: "Lịch sử thanh toán", Icon: Receipt },
               { id: "usage-history", label: "Lịch sử sử dụng", Icon: History },
@@ -910,7 +910,7 @@ const Payments: React.FC<PaymentsProps> = ({ workspace = "debater" }) => {
                         {pkg.priceVnd.toLocaleString("vi-VN")}đ
                       </p>
                       <p className="mt-1 text-sm font-semibold text-indigo-600 dark:text-indigo-300">
-                        {pkg.grantedUses} lượt AI Debate
+                        {pkg.grantedUses} lượt Tranh biện AI
                       </p>
                       <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
                         Trung bình ~{perPass.toLocaleString("vi-VN")}đ / lượt
@@ -952,7 +952,7 @@ const Payments: React.FC<PaymentsProps> = ({ workspace = "debater" }) => {
           >
             <div>
               <h3 className="text-lg font-semibold text-slate-900 dark:text-white">
-                Mua lượt AI Debate tự do theo VNĐ
+                Mua lượt Tranh biện AI tự do theo VNĐ
               </h3>
               <p className="mt-1 text-xs sm:text-sm text-slate-600 dark:text-slate-400">
                 Đơn giá 2.500đ = 1 lượt. Tối thiểu 10.000đ, tối đa 1.000.000đ, chia hết cho 2.500đ.
@@ -1027,7 +1027,7 @@ const Payments: React.FC<PaymentsProps> = ({ workspace = "debater" }) => {
               {quoteLoading ? (
                 <div className="flex items-center gap-2 py-4 text-xs text-indigo-700 dark:text-indigo-300">
                   <RefreshCw className="h-4 w-4 animate-spin" />
-                  <span>Đang lấy báo giá từ Backend...</span>
+                  <span>Đang lấy báo giá từ hệ thống...</span>
                 </div>
               ) : customQuote && amountValidation.isValid ? (
                 <div className="space-y-3 rounded-2xl bg-white p-4 shadow-xs dark:bg-slate-900">
@@ -1048,13 +1048,13 @@ const Payments: React.FC<PaymentsProps> = ({ workspace = "debater" }) => {
                       Số lượt nhận
                     </span>
                     <span className="font-bold tabular-nums text-indigo-600 dark:text-cyan-400">
-                      {customQuote.grantedPasses} lượt AI Debate
+                      {customQuote.grantedPasses} lượt Tranh biện AI
                     </span>
                   </div>
                 </div>
               ) : (
                 <div className="rounded-2xl bg-white/80 p-4 text-xs text-slate-500 dark:bg-slate-900/80 dark:text-slate-400">
-                  Nhập số tiền hợp lệ để xem báo giá chính thức từ Backend.
+                  Nhập số tiền hợp lệ để xem báo giá chính thức từ hệ thống.
                 </div>
               )}
             </div>
@@ -1075,7 +1075,7 @@ const Payments: React.FC<PaymentsProps> = ({ workspace = "debater" }) => {
           <div className="flex items-start gap-2.5 rounded-2xl border border-amber-200/80 bg-amber-50/70 px-4 py-3 text-xs text-amber-900 dark:border-amber-800/50 dark:bg-amber-950/30 dark:text-amber-200">
             <Info className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
             <span>
-              Gói Organizer cấp quyền khởi tạo giải đấu theo quy mô. Không dùng chung hoặc trộn lẫn với lượt AI Debate. Tham gia thi đấu trong giải luôn miễn phí.
+              Gói Ban tổ chức cấp quyền khởi tạo giải đấu theo quy mô. Không dùng chung hoặc trộn lẫn với lượt Tranh biện AI. Tham gia thi đấu trong giải luôn miễn phí.
             </span>
           </div>
 
@@ -1137,7 +1137,7 @@ const Payments: React.FC<PaymentsProps> = ({ workspace = "debater" }) => {
                       </>
                     ) : (
                       <>
-                        <span>Mua gói Organizer</span>
+                        <span>Mua gói Ban tổ chức</span>
                         <ExternalLink className="h-4 w-4" />
                       </>
                     )}
@@ -1158,7 +1158,7 @@ const Payments: React.FC<PaymentsProps> = ({ workspace = "debater" }) => {
                 Lịch sử thanh toán PayOS
               </h3>
               <p className="text-xs text-slate-500 dark:text-slate-400">
-                Theo dõi các đơn hàng mua gói Debater, lượt tự do và gói Organizer bằng VNĐ.
+                Theo dõi các đơn hàng mua gói Người tranh biện, lượt tự do và gói Ban tổ chức bằng VNĐ.
               </p>
             </div>
             <button
@@ -1214,9 +1214,9 @@ const Payments: React.FC<PaymentsProps> = ({ workspace = "debater" }) => {
               className="rounded-2xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-medium text-slate-800 outline-none focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-800 dark:text-white"
             >
               <option value="">Tất cả sản phẩm</option>
-              <option value="DEBATER_PACKAGE">Gói Debater</option>
+              <option value="DEBATER_PACKAGE">Gói Người tranh biện</option>
               <option value="CUSTOM_DEBATE_PASSES">Mua lượt tự do</option>
-              <option value="ORGANIZER_PACKAGE">Gói Organizer</option>
+              <option value="ORGANIZER_PACKAGE">Gói Ban tổ chức</option>
             </select>
           </div>
 
@@ -1244,14 +1244,14 @@ const Payments: React.FC<PaymentsProps> = ({ workspace = "debater" }) => {
                 Bạn chưa có giao dịch thanh toán nào.
               </p>
               <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-                Khám phá các gói luyện tập AI Debate hoặc gói Organizer để bắt đầu.
+                Khám phá các gói luyện tập Tranh biện AI hoặc gói Ban tổ chức để bắt đầu.
               </p>
               <button
                 type="button"
                 onClick={() => handleTabChange("debater")}
                 className="mt-4 rounded-full bg-[#172554] px-4 py-2 text-xs font-semibold text-white hover:bg-indigo-700 dark:bg-indigo-600"
               >
-                Xem các gói Debater
+                Xem các gói Người tranh biện
               </button>
             </div>
           ) : (
@@ -1288,7 +1288,7 @@ const Payments: React.FC<PaymentsProps> = ({ workspace = "debater" }) => {
                               <p className="text-[11px] text-slate-500">
                                 {item.entitlementType === "ORGANIZER_RIGHT"
                                   ? `${item.purchasedUses} quyền (${item.competitionScale || "SMALL"})`
-                                  : `${item.purchasedUses} lượt AI Debate`}
+                                  : `${item.purchasedUses} lượt Tranh biện AI`}
                               </p>
                             ) : null}
                           </td>
@@ -1409,12 +1409,12 @@ const Payments: React.FC<PaymentsProps> = ({ workspace = "debater" }) => {
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <h3 className="text-base sm:text-lg font-semibold text-slate-900 dark:text-white">
-                {isOrganizer ? "Lịch sử sử dụng quyền giải đấu" : "Lịch sử sử dụng lượt AI Debate"}
+                {isOrganizer ? "Lịch sử sử dụng quyền giải đấu" : "Lịch sử sử dụng lượt Tranh biện AI"}
               </h3>
               <p className="text-xs text-slate-500 dark:text-slate-400">
                 {isOrganizer
                   ? "Ghi nhận từng quyền tạo cuộc thi đã sử dụng theo quy mô giải."
-                  : "Ghi nhận từng lượt AI Debate đã tiêu hao hoặc hoàn trả."}
+                  : "Ghi nhận từng lượt Tranh biện AI đã tiêu hao hoặc hoàn trả."}
               </p>
             </div>
           </div>
@@ -1504,14 +1504,14 @@ const Payments: React.FC<PaymentsProps> = ({ workspace = "debater" }) => {
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
               <h3 className="text-base sm:text-lg font-semibold text-slate-900 dark:text-white">
-                Biến động Điểm thưởng (Reward Points)
+                Biến động Điểm thưởng
               </h3>
               <p className="text-xs text-slate-500 dark:text-slate-400">
                 Số dư hiện tại:{" "}
                 <strong className="text-emerald-700 dark:text-emerald-400">
                   {balance !== null ? balance.toLocaleString("vi-VN") : "0"} điểm
                 </strong>
-                . Tích lũy đủ <strong>{redeemCost} điểm thưởng</strong> để quy đổi thành <strong>1 lượt AI Debate</strong>.
+                . Tích lũy đủ <strong>{redeemCost} điểm thưởng</strong> để quy đổi thành <strong>1 lượt Tranh biện AI</strong>.
               </p>
             </div>
             {!isOrganizer && (
@@ -1524,7 +1524,7 @@ const Payments: React.FC<PaymentsProps> = ({ workspace = "debater" }) => {
                 <Sparkles className="h-3.5 w-3.5" />
                 {redeemingPass
                   ? "Đang quy đổi..."
-                  : `Đổi ${redeemCost} điểm → 1 lượt AI Debate`}
+                  : `Đổi ${redeemCost} điểm → 1 lượt Tranh biện AI`}
               </button>
             )}
           </div>
@@ -1547,7 +1547,7 @@ const Payments: React.FC<PaymentsProps> = ({ workspace = "debater" }) => {
                 Chưa có biến động điểm thưởng nào.
               </p>
               <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-                Điểm danh hàng ngày hoặc sử dụng AI Hint trong phòng tranh biện để xem lịch sử tại đây.
+                Điểm danh hàng ngày hoặc sử dụng Gợi ý AI trong phòng tranh biện để xem lịch sử tại đây.
               </p>
             </div>
           ) : (
@@ -1635,7 +1635,7 @@ const Payments: React.FC<PaymentsProps> = ({ workspace = "debater" }) => {
               <p className="mt-0.5 text-xs text-slate-600 dark:text-slate-400">
                 {canUseOrganizer
                   ? "Tài khoản của bạn đã có quyền Người tổ chức. Truy cập khu vực Organizer để mua và quản lý quyền tạo giải."
-                  : "Đăng ký thêm quyền Người tổ chức để mở khóa tạo giải đấu, quản lý đội thi và mua các gói quy mô SMALL / MEDIUM / LARGE."}
+                  : "Đăng ký thêm quyền Ban tổ chức để mở khóa tạo giải đấu, quản lý đội thi và mua các gói quy mô Nhỏ / Trung bình / Lớn."}
               </p>
             </div>
           </div>
@@ -1645,7 +1645,7 @@ const Payments: React.FC<PaymentsProps> = ({ workspace = "debater" }) => {
               to="/organizer/payments"
               className="inline-flex shrink-0 items-center justify-center gap-2 rounded-full bg-amber-600 px-5 py-2.5 text-xs font-semibold text-white shadow-sm transition hover:bg-amber-700"
             >
-              <span>Đến Gói Organizer</span>
+              <span>Đến Gói Ban tổ chức</span>
               <ArrowRight className="h-4 w-4" />
             </Link>
           ) : (
@@ -1679,7 +1679,7 @@ const Payments: React.FC<PaymentsProps> = ({ workspace = "debater" }) => {
                   Trở thành Người tổ chức
                 </h3>
                 <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-                  Quyền Người tranh biện, lượt AI Debate và Điểm thưởng hiện tại của bạn vẫn được giữ nguyên.
+                  Quyền Người tranh biện, lượt Tranh biện AI và Điểm thưởng hiện tại của bạn vẫn được giữ nguyên.
                 </p>
               </div>
               <button

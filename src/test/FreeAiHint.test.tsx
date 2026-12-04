@@ -118,7 +118,7 @@ describe("free AI Hint (Rebuttal only)", () => {
 
     expect(hint).toHaveBeenCalledTimes(1);
     expect(hint.mock.calls[0][0]).toMatchObject({ sessionId: 42, roundNumber: 2 });
-    expect(await screen.findByText("Gợi ý phản biện (AI Hint — Miễn phí)")).toBeInTheDocument();
+    expect(await screen.findByText("Gợi ý phản biện AI (Miễn phí)")).toBeInTheDocument();
     expect(screen.getByText(/Bác bỏ giả định về thời gian dùng mạng/)).toBeInTheDocument();
     expect(screen.queryByTestId("free-hint-status")).not.toBeInTheDocument();
   });
@@ -223,7 +223,7 @@ describe("free AI Hint (Rebuttal only)", () => {
     await renderRoom();
     await flush();
 
-    fireEvent.click(screen.getByLabelText("Gợi ý phản biện (AI Hints)"));
+    fireEvent.click(screen.getByLabelText("Gợi ý phản biện AI"));
     expect(screen.getByText("Gợi ý phản biện sẽ mở ở Vòng 2")).toBeInTheDocument();
     expect(screen.queryByText(/Yêu cầu phân tích AI/i)).not.toBeInTheDocument();
     expect(hint).not.toHaveBeenCalled();
@@ -235,8 +235,8 @@ describe("free AI Hint (Rebuttal only)", () => {
     await renderRoom();
     await flush();
 
-    fireEvent.click(screen.getByLabelText("Gợi ý phản biện (AI Hints)"));
-    expect(screen.getByText("Gợi ý phản biện (AI Hint — Miễn phí)")).toBeInTheDocument();
+    fireEvent.click(screen.getByLabelText("Gợi ý phản biện AI"));
+    expect(screen.getByText("Gợi ý phản biện AI (Miễn phí)")).toBeInTheDocument();
     expect(screen.getByText("Gợi ý phản biện từ Vòng 2")).toBeInTheDocument();
     expect(hint).not.toHaveBeenCalled();
   });

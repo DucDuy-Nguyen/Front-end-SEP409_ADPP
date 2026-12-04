@@ -225,8 +225,8 @@ describe("the admin topic form", () => {
     renderPage();
     fireEvent.click(await screen.findByText("Thêm chủ đề mới"));
 
-    const pro = screen.getByLabelText("Nhiệm vụ phe PRO") as HTMLTextAreaElement;
-    const con = screen.getByLabelText("Nhiệm vụ phe CON") as HTMLTextAreaElement;
+    const pro = screen.getByLabelText("Nhiệm vụ phe Ủng hộ") as HTMLTextAreaElement;
+    const con = screen.getByLabelText("Nhiệm vụ phe Phản đối") as HTMLTextAreaElement;
     expect(pro.maxLength).toBe(1000);
     expect(con.maxLength).toBe(1000);
     expect(screen.getByTestId("topic-create-pro-guide-counter")).toHaveTextContent("0/1000");
@@ -241,7 +241,7 @@ describe("the admin topic form", () => {
     fireEvent.click(await screen.findByText("Thêm chủ đề mới"));
     fireEvent.change(screen.getByPlaceholderText(/Chúng tôi tin rằng/), { target: { value: "Chủ đề mới" } });
     fireEvent.change(screen.getByTestId("topic-category-select"), { target: { value: "technology" } }); // required
-    fireEvent.change(screen.getByLabelText("Nhiệm vụ phe PRO"), { target: { value: "Nhiệm vụ PRO mới" } });
+    fireEvent.change(screen.getByLabelText("Nhiệm vụ phe Ủng hộ"), { target: { value: "Nhiệm vụ PRO mới" } });
     fireEvent.click(screen.getByText("Tạo chủ đề"));
 
     await waitFor(() => expect(mockCreate).toHaveBeenCalled());
@@ -254,8 +254,8 @@ describe("the admin topic form", () => {
     renderPage();
     await openEdit("Chủ đề mặc định");
 
-    const pro = screen.getByLabelText("Nhiệm vụ phe PRO") as HTMLTextAreaElement;
-    const con = screen.getByLabelText("Nhiệm vụ phe CON") as HTMLTextAreaElement;
+    const pro = screen.getByLabelText("Nhiệm vụ phe Ủng hộ") as HTMLTextAreaElement;
+    const con = screen.getByLabelText("Nhiệm vụ phe Phản đối") as HTMLTextAreaElement;
     expect(pro.value).toBe("");
     expect(con.value).toBe("");
     expect(pro.placeholder).toBe("Hướng dẫn mặc định PRO");
@@ -277,7 +277,7 @@ describe("the admin topic form", () => {
   it("edit, a default topic with a typed guide: only that guide is sent", async () => {
     renderPage();
     await openEdit("Chủ đề mặc định");
-    fireEvent.change(screen.getByLabelText("Nhiệm vụ phe CON"), { target: { value: "Nhiệm vụ CON riêng" } });
+    fireEvent.change(screen.getByLabelText("Nhiệm vụ phe Phản đối"), { target: { value: "Nhiệm vụ CON riêng" } });
     fireEvent.click(screen.getByText("Lưu thay đổi"));
 
     await waitFor(() => expect(mockUpdate).toHaveBeenCalled());
@@ -289,10 +289,10 @@ describe("the admin topic form", () => {
   it("edit, a topic with its own guides: they fill the fields; untouched = left out; cleared = ''", async () => {
     renderPage();
     await openEdit("Chủ đề riêng");
-    expect((screen.getByLabelText("Nhiệm vụ phe PRO") as HTMLTextAreaElement).value).toBe("Hướng dẫn riêng PRO");
-    expect((screen.getByLabelText("Nhiệm vụ phe CON") as HTMLTextAreaElement).value).toBe("Hướng dẫn riêng CON");
+    expect((screen.getByLabelText("Nhiệm vụ phe Ủng hộ") as HTMLTextAreaElement).value).toBe("Hướng dẫn riêng PRO");
+    expect((screen.getByLabelText("Nhiệm vụ phe Phản đối") as HTMLTextAreaElement).value).toBe("Hướng dẫn riêng CON");
 
-    fireEvent.change(screen.getByLabelText("Nhiệm vụ phe PRO"), { target: { value: "" } }); // back to the default
+    fireEvent.change(screen.getByLabelText("Nhiệm vụ phe Ủng hộ"), { target: { value: "" } }); // back to the default
     fireEvent.click(screen.getByText("Lưu thay đổi"));
 
     await waitFor(() => expect(mockUpdate).toHaveBeenCalled());

@@ -723,7 +723,7 @@ const DebateResult: React.FC = () => {
           className="text-xs sm:text-sm font-semibold text-slate-600 hover:text-slate-900 flex items-center gap-1.5 transition-colors self-start sm:self-auto"
         >
           <FileText size={15} />
-          <span>Xem lại toàn bộ transcript</span>
+          <span>Xem lại toàn bộ bản ghi lời nói</span>
         </Link>
 
         <div className="flex items-center gap-3 w-full sm:w-auto justify-end">

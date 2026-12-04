@@ -43,7 +43,7 @@ const AdminLayout: React.FC = () => {
       >
         <DashboardHeader
           title="Bảng điều khiển Quản trị viên"
-          subtitle="Cổng kiểm soát toàn diện nền tảng AI Debate Practice Platform"
+          subtitle="Cổng kiểm soát toàn diện Nền tảng Luyện tập Tranh biện AI (ADPP)"
           onMenuClick={() => setSidebarOpen(!sidebarOpen)}
         />
         <main className="flex-1 p-4 sm:p-6 lg:p-8 max-w-7xl w-full mx-auto animate-fade-in">

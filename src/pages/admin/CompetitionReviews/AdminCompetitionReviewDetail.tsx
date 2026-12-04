@@ -228,7 +228,7 @@ const AdminCompetitionReviewDetailPage: React.FC = () => {
           </span>
         </div>
         <h1 className="text-(length:--text-title) font-bold leading-(--leading-tight) tracking-(--tracking-display)">{c.title}</h1>
-        <p className="text-(length:--text-callout) text-label-secondary">Admin chỉ xem thông tin giải. Giải do organizer chỉnh sửa.</p>
+        <p className="text-(length:--text-callout) text-label-secondary">Quản trị viên chỉ xem thông tin giải. Giải do ban tổ chức chỉnh sửa.</p>
       </section>
 
       {error && (
@@ -261,7 +261,7 @@ const AdminCompetitionReviewDetailPage: React.FC = () => {
 
           <section className={`${surface} space-y-(--s-3) p-(--s-5)`} aria-labelledby="rv-org">
             <h2 id="rv-org" className="text-(length:--text-headline) font-semibold">
-              Organizer
+              Ban tổ chức
             </h2>
             <dl className="space-y-(--s-2)">
               <Row k="Tên">{organizerName}</Row>
@@ -275,7 +275,7 @@ const AdminCompetitionReviewDetailPage: React.FC = () => {
           <ReviewStatusCard review={review} />
           {review.requestNote && review.approvalStatus !== "Pending" && (
             <section className={`${surface} space-y-(--s-1) p-(--s-5)`}>
-              <h2 className="text-(length:--text-callout) font-semibold">Lời nhắn của organizer</h2>
+              <h2 className="text-(length:--text-callout) font-semibold">Lời nhắn của ban tổ chức</h2>
               <p className="whitespace-pre-line text-(length:--text-callout) text-label-secondary">{review.requestNote}</p>
             </section>
           )}

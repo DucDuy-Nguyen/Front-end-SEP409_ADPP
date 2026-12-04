@@ -924,7 +924,7 @@ const Debate1v1: React.FC = () => {
       >
         <div className="space-y-3.5">
           <div className="rounded-ap-md bg-accent-soft p-(--s-3) text-(length:--text-callout) leading-(--leading-body) text-label">
-            Phòng P2P khởi tạo ở trạng thái <strong>Chờ đối thủ (Waiting)</strong>. Sau khi tạo, chia sẻ Mã phòng cho đối phương và bấm bắt đầu khi đủ 2 người.
+            Phòng đấu 1v1 khởi tạo ở trạng thái <strong>Chờ đối thủ</strong>. Sau khi tạo, chia sẻ Mã phòng cho đối phương và bấm bắt đầu khi đủ 2 người.
           </div>
 
           <TopicSelectCombobox
@@ -946,15 +946,15 @@ const Debate1v1: React.FC = () => {
           <div className="grid grid-cols-2 gap-3">
             <div>
               <label className={labelClass}>
-                Phe bạn chọn (Host)
+                Phe bạn chọn (Chủ phòng)
               </label>
               <select
                 value={p2pSide}
                 onChange={(e) => setP2pSide(Number(e.target.value))}
                 className={fieldClass}
               >
-                <option value={SystemDebateSide.PRO}>Ủng hộ (PRO)</option>
-                <option value={SystemDebateSide.CON}>Phản đối (CON)</option>
+                <option value={SystemDebateSide.PRO}>Ủng hộ</option>
+                <option value={SystemDebateSide.CON}>Phản đối</option>
               </select>
             </div>
             <div>
@@ -989,7 +989,7 @@ const Debate1v1: React.FC = () => {
                     : "border-slate-200 dark:border-slate-700 hover:border-slate-300"
                 }`}
               >
-                <p className="text-xs font-bold text-slate-900 dark:text-slate-100">Công khai (Public)</p>
+                <p className="text-xs font-bold text-slate-900 dark:text-slate-100">Công khai</p>
                 <p className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">
                   Hiển thị trong Danh sách các trận đấu, ai cũng có thể vào không cần mã.
                 </p>
@@ -1003,7 +1003,7 @@ const Debate1v1: React.FC = () => {
                     : "border-slate-200 dark:border-slate-700 hover:border-slate-300"
                 }`}
               >
-                <p className="text-xs font-bold text-slate-900 dark:text-slate-100">Riêng tư (Private)</p>
+                <p className="text-xs font-bold text-slate-900 dark:text-slate-100">Riêng tư</p>
                 <p className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">
                   Không hiện công khai, chỉ vào được bằng Mã phòng.
                 </p>

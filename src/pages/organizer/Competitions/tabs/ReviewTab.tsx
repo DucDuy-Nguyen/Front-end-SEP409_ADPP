@@ -468,7 +468,7 @@ const ReviewTab: React.FC<Props> = ({ competition, onChanged, initialNotice }) =
                           onChange={(e) => setDocNote(e.target.value)}
                           maxLength={500}
                           disabled={uploading}
-                          placeholder="Nhập ghi chú thêm cho admin (nếu có)..."
+                          placeholder="Nhập ghi chú thêm cho quản trị viên (nếu có)..."
                           className={`${fieldClass} border-separator bg-elevated`}
                         />
                       </label>

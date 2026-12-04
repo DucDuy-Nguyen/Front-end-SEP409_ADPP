@@ -1,4 +1,4 @@
-﻿import React, { useEffect, useState } from "react";
+import React, { useEffect, useState } from "react";
 import {
   X,
   Sparkles,
@@ -236,9 +236,9 @@ const JudgeEvaluationModal: React.FC<Props> = ({
           <div className="px-5 py-3 bg-purple-50/70 dark:bg-purple-950/30 border-b border-purple-200/60 dark:border-purple-900/40 text-xs text-purple-900 dark:text-purple-200 flex items-start gap-2.5">
             <Sparkles size={16} className="text-purple-600 shrink-0 mt-0.5" />
             <div>
-              <strong>Gợi ý từ AI Evaluator:</strong>{" "}
+              <strong>Gợi ý từ Hệ thống chấm điểm AI:</strong>{" "}
               {reviewData?.aiJudgement?.summary ||
-                `Điểm AI: PRO ${reviewData?.aiScorePro ?? "--"} vs CON ${reviewData?.aiScoreCon ?? "--"}.`}
+                `Điểm AI: Ủng hộ ${reviewData?.aiScorePro ?? "--"} – Phản đối ${reviewData?.aiScoreCon ?? "--"}.`}
               {(reviewData?.aiJudgement?.recommendedWinnerSide || reviewData?.aiSuggestedWinnerSide) && (
                 <span className="ml-2 font-bold px-2 py-0.5 rounded-md bg-purple-200 dark:bg-purple-900/60 text-purple-900 dark:text-purple-100">
                   Khuyến nghị: {reviewData?.aiJudgement?.recommendedWinnerSide || reviewData?.aiSuggestedWinnerSide}
@@ -353,7 +353,7 @@ const JudgeEvaluationModal: React.FC<Props> = ({
                       />
                       <input
                         type="text"
-                        placeholder="Nhận xét cho bên PRO..."
+                        placeholder="Nhận xét cho phe Ủng hộ..."
                         value={currentScore.proFeedback}
                         onChange={(e) => {
                           const txt = e.target.value;
@@ -370,7 +370,7 @@ const JudgeEvaluationModal: React.FC<Props> = ({
                     <div className="space-y-1.5">
                       <div className="flex items-center justify-between text-xs">
                         <label className="font-bold text-rose-800 dark:text-rose-300">
-                          Điểm CON:
+                          Điểm Phản đối:
                         </label>
                         <span className="font-black text-sm text-rose-600">
                           {currentScore.con} / {crit.maxScore || 10}
@@ -393,7 +393,7 @@ const JudgeEvaluationModal: React.FC<Props> = ({
                       />
                       <input
                         type="text"
-                        placeholder="Nhận xét cho bên CON..."
+                        placeholder="Nhận xét cho phe Phản đối..."
                         value={currentScore.conFeedback}
                         onChange={(e) => {
                           const txt = e.target.value;

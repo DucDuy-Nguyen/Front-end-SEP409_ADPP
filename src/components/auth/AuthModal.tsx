@@ -167,7 +167,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
             <div className="mb-5 text-center">
               <div className="mx-auto mb-2.5 inline-flex items-center gap-1.5 rounded-full bg-indigo-50 px-3 py-1 text-xs font-semibold text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300">
                 <Sparkles className="h-3.5 w-3.5" />
-                <span>ADPP Account</span>
+                <span>Tài khoản ADPP</span>
               </div>
               <h2
                 id="auth-modal-title"

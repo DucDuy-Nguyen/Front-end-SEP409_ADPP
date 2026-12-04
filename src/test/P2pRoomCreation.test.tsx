@@ -126,7 +126,7 @@ describe("P2P Room Creation (1v1 and 2v2) with Backend Topics API", () => {
 
     // A topic is not enough: the room must also be Public or Private
     expect(createBtn).toBeDisabled();
-    fireEvent.click(screen.getByText("Công khai (Public)"));
+    fireEvent.click(screen.getByText("Công khai"));
     expect(createBtn).not.toBeDisabled();
     fireEvent.click(createBtn);
 
@@ -191,7 +191,7 @@ describe("P2P Room Creation (1v1 and 2v2) with Backend Topics API", () => {
 
     // A topic is not enough: the room must also be Public or Private
     expect(submitBtn).toBeDisabled();
-    fireEvent.click(screen.getByText("Công khai (Public)"));
+    fireEvent.click(screen.getByText("Công khai"));
     expect(submitBtn).not.toBeDisabled();
     fireEvent.click(submitBtn);
 

@@ -55,13 +55,13 @@ const MOOD_META: Record<
   },
   coaching: {
     glow: "from-teal-400/25 via-cyan-400/20 to-indigo-500/25",
-    label: "Gợi ý AI Coach",
+    label: "Gợi ý AI",
     badgeBg: "bg-teal-600 text-white",
     Icon: Lightbulb,
   },
   evaluation: {
     glow: "from-indigo-500/25 via-purple-400/20 to-cyan-400/25",
-    label: "Chấm Rubric",
+    label: "Chấm theo tiêu chí",
     badgeBg: "bg-indigo-700 text-white",
     Icon: BarChart3,
   },

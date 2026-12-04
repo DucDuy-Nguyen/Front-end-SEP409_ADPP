@@ -269,10 +269,10 @@ const PaymentManagement: React.FC = () => {
         <div>
           <h1 className="text-2xl font-black text-slate-900 dark:text-slate-100 tracking-tight flex items-center gap-2.5">
             <CreditCard className="text-[#0B5ED7]" size={26} />
-            <span>Quản lý gói dịch vụ (Member & Organizer)</span>
+            <span>Quản lý gói dịch vụ (Người tranh biện &amp; Ban tổ chức)</span>
           </h1>
           <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-            Quản lý danh mục gói lượt AI Debate cho học viên và gói quyền tổ chức giải đấu cho Organizer qua cổng PayOS.
+            Quản lý danh mục gói lượt Tranh biện AI cho học viên và gói quyền tổ chức giải đấu cho Ban tổ chức qua cổng PayOS.
           </p>
         </div>
 
@@ -347,7 +347,7 @@ const PaymentManagement: React.FC = () => {
 
         <div className="bg-white dark:bg-[#0F1726] p-4.5 rounded-2xl border border-slate-200/80 dark:border-[rgba(148,163,184,0.18)] shadow-xs flex items-center justify-between">
           <div>
-            <p className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">Gói Debater</p>
+            <p className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">Gói Người tranh biện</p>
             <p className="text-2xl font-black text-emerald-600 dark:text-emerald-400 mt-0.5">{debaterCount}</p>
           </div>
           <div className="w-10 h-10 rounded-xl bg-emerald-50 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400 flex items-center justify-center">
@@ -357,7 +357,7 @@ const PaymentManagement: React.FC = () => {
 
         <div className="bg-white dark:bg-[#0F1726] p-4.5 rounded-2xl border border-slate-200/80 dark:border-[rgba(148,163,184,0.18)] shadow-xs flex items-center justify-between">
           <div>
-            <p className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">Gói Organizer</p>
+            <p className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">Gói Ban tổ chức</p>
             <p className="text-2xl font-black text-amber-600 dark:text-amber-400 mt-0.5">{organizerCount}</p>
           </div>
           <div className="w-10 h-10 rounded-xl bg-amber-50 dark:bg-amber-950/60 text-amber-600 dark:text-amber-400 flex items-center justify-center">
@@ -389,8 +389,8 @@ const PaymentManagement: React.FC = () => {
               className="px-3 py-2 text-xs bg-slate-50 dark:bg-[#090E19] border border-slate-200 dark:border-slate-800 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#0B5ED7]/20 focus:border-[#0B5ED7] font-medium text-slate-700 dark:text-slate-200 cursor-pointer"
             >
               <option value="ALL">Tất cả đối tượng</option>
-              <option value="DEBATER">Debater (Lượt AI Debate)</option>
-              <option value="ORGANIZER">Organizer (Tổ chức giải)</option>
+              <option value="DEBATER">Người tranh biện (Lượt Tranh biện AI)</option>
+              <option value="ORGANIZER">Ban tổ chức (Tổ chức giải)</option>
             </select>
           </div>
 
@@ -413,7 +413,7 @@ const PaymentManagement: React.FC = () => {
       {loading ? (
         <div className="p-12 text-center text-xs text-slate-400 bg-white dark:bg-[#0F1726] rounded-3xl border border-slate-200/80 dark:border-[rgba(148,163,184,0.18)]">
           <RefreshCw size={24} className="animate-spin text-[#0B5ED7] mx-auto mb-2" />
-          <span>Đang tải danh mục gói dịch vụ từ máy chủ Backend...</span>
+          <span>Đang tải danh mục gói dịch vụ từ máy chủ...</span>
         </div>
       ) : filteredPackages.length === 0 ? (
         <div className="p-12 text-center text-slate-400 text-xs bg-white dark:bg-[#0F1726] rounded-3xl border border-slate-200/80 dark:border-[rgba(148,163,184,0.18)]">
@@ -611,8 +611,8 @@ const PaymentManagement: React.FC = () => {
                   }
                   className="w-full px-3 py-2.5 rounded-xl bg-slate-50 dark:bg-[#090E19] border border-slate-200 dark:border-slate-800 text-slate-800 dark:text-slate-200 font-semibold focus:outline-none focus:ring-2 focus:ring-[#0B5ED7]/20 focus:border-[#0B5ED7]"
                 >
-                  <option value="DEBATER">Debater — Gói lượt đấu AI Debate</option>
-                  <option value="ORGANIZER">Organizer — Gói quyền tổ chức giải đấu</option>
+                  <option value="DEBATER">Người tranh biện — Gói lượt Tranh biện AI</option>
+                  <option value="ORGANIZER">Ban tổ chức — Gói quyền tổ chức giải đấu</option>
                 </select>
               </div>
 
@@ -659,7 +659,7 @@ const PaymentManagement: React.FC = () => {
                   placeholder={
                     formData.packageType === "ORGANIZER"
                       ? "VD: Gói Tổ chức giải Quy mô Vừa"
-                      : "VD: Gói 10 lượt AI Debate"
+                      : "VD: Gói 10 lượt Tranh biện AI"
                   }
                   value={formData.packageName}
                   onChange={(e) => setFormData({ ...formData, packageName: e.target.value })}
@@ -672,7 +672,7 @@ const PaymentManagement: React.FC = () => {
                   <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">
                     {formData.packageType === "ORGANIZER"
                       ? "Số lượt tạo giải"
-                      : "Số lượt AI Debate"}{" "}
+                      : "Số lượt Tranh biện AI"}{" "}
                     <span className="text-rose-500">*</span>
                   </label>
                   <input
@@ -702,9 +702,9 @@ const PaymentManagement: React.FC = () => {
                       }
                       className="w-full px-3 py-2.5 rounded-xl bg-slate-50 dark:bg-[#090E19] border border-slate-200 dark:border-slate-800 text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-[#0B5ED7]/20 focus:border-[#0B5ED7]"
                     >
-                      <option value="SMALL">Nhỏ (SMALL)</option>
-                      <option value="MEDIUM">Vừa (MEDIUM)</option>
-                      <option value="LARGE">Lớn (LARGE)</option>
+                      <option value="SMALL">Nhỏ</option>
+                      <option value="MEDIUM">Trung bình</option>
+                      <option value="LARGE">Lớn</option>
                     </select>
                   </div>
                 )}

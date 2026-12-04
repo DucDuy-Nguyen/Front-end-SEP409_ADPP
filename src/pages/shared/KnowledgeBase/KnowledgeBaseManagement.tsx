@@ -435,13 +435,13 @@ const KnowledgeBaseManagement: React.FC = () => {
         <div>
           <div className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#008A64] dark:text-[#34D399] mb-1">
             <Database size={14} />
-            <span>RAG Evidence Knowledge Base</span>
+            <span>Kho tri thức &amp; Dẫn chứng</span>
           </div>
           <h1 className="text-xl sm:text-2xl font-extrabold text-slate-900 dark:text-[#F8FAFC]">
             Kho tri thức & Dẫn chứng
           </h1>
           <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-0.5">
-            Nạp tài liệu nguồn, tách đoạn vector và kiểm duyệt dẫn chứng cho AI Evaluator.
+            Nạp tài liệu nguồn, tách đoạn dữ liệu và kiểm duyệt dẫn chứng cho hệ thống chấm điểm AI.
           </p>
         </div>
 
@@ -817,9 +817,9 @@ const KnowledgeBaseManagement: React.FC = () => {
                   }}
                   className="px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#12231C] text-xs font-semibold text-slate-700 dark:text-slate-200"
                 >
-                  <option value="pending">Chờ duyệt (pending)</option>
-                  <option value="approved">Đã duyệt (approved)</option>
-                  <option value="rejected">Từ chối (rejected)</option>
+                  <option value="pending">Chờ duyệt</option>
+                  <option value="approved">Đã duyệt</option>
+                  <option value="rejected">Từ chối</option>
                   <option value="">Tất cả trạng thái</option>
                 </select>
 

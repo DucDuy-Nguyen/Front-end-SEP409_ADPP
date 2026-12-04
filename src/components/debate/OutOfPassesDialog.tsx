@@ -71,7 +71,7 @@ const OutOfPassesDialog: React.FC<OutOfPassesDialogProps> = ({ open, currentPass
         ref={dialogRef}
         role="alertdialog"
         aria-modal="true"
-        aria-label="Bạn đã hết lượt AI Debate"
+        aria-label="Bạn đã hết lượt Tranh biện AI"
         aria-labelledby={titleId}
         aria-describedby={bodyId}
         data-testid="out-of-passes-dialog"
@@ -87,7 +87,7 @@ const OutOfPassesDialog: React.FC<OutOfPassesDialogProps> = ({ open, currentPass
         </span>
         <div className="space-y-(--s-2)">
           <h2 id={titleId} className="text-(length:--text-headline) font-semibold text-label">
-            Bạn đã hết lượt AI Debate
+            Bạn đã hết lượt Tranh biện AI
           </h2>
           <p id={bodyId} className="text-(length:--text-callout) text-label-secondary">
             Mỗi phiên tranh biện với AI dùng 1 lượt.

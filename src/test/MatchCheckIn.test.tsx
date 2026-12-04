@@ -144,13 +144,13 @@ describe("organizer start and forfeit", () => {
 
     const [footer] = await screen.findAllByTestId("match-footer-101");
     const f = within(footer);
-    await waitFor(() => expect(f.getByLabelText("CON: chưa có mặt")).toBeInTheDocument());
+    await waitFor(() => expect(f.getByLabelText("Phản đối: chưa có mặt")).toBeInTheDocument());
     expect(f.queryByRole("button", { name: /Bắt đầu/ })).not.toBeInTheDocument();
     expect(f.getByTestId("ready-wait-step")).toHaveTextContent("Đã chuẩn bị — chờ thí sinh sẵn sàng (1/2)");
     expect(f.queryByRole("button", { name: "Công bố đề" })).not.toBeInTheDocument();
 
     act(() => creditHub.emitMatchCheckIn({ competitionId: 5, matchId: 101, proReady: true, conReady: true, readyUserIds: [11, 12], totalPlayers: 2 }));
-    await waitFor(() => expect(f.getByLabelText("CON: đã có mặt")).toBeInTheDocument());
+    await waitFor(() => expect(f.getByLabelText("Phản đối: đã có mặt")).toBeInTheDocument());
     expect(f.getByTestId("ready-wait-step")).toHaveTextContent("(2/2)");
     // Everyone ready but the session is still Waiting (canStart from the server): the retry appears
     expect(await f.findByRole("button", { name: "Công bố đề" })).toBeInTheDocument();

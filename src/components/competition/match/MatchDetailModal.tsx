@@ -97,7 +97,7 @@ const MatchDetailModal: React.FC<Props> = ({
       const e = err as { message?: string; status?: number };
       if (e.status === 404 || String(e.message).includes("404")) {
         setActionMsg({
-          text: "Chức năng phân công giám khảo đang chờ Backend triển khai endpoint `PUT .../judge`.",
+          text: "Tính năng phân công giám khảo đang được hệ thống cập nhật.",
           isError: true,
         });
       } else {

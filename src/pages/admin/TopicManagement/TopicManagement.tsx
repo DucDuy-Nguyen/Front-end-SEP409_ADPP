@@ -380,7 +380,7 @@ const AdminTopicManagement: React.FC = () => {
         {loading ? (
           <div className="p-12 text-center text-xs text-slate-400">
             <RefreshCw size={24} className="animate-spin text-[#0B5ED7] mx-auto mb-2" />
-            <span>Đang tải danh sách chủ đề từ máy chủ Backend...</span>
+            <span>Đang tải danh sách chủ đề từ máy chủ...</span>
           </div>
         ) : topics.length === 0 ? (
           <div className="p-12 text-center text-slate-400 text-xs">

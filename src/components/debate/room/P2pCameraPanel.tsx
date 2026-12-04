@@ -6,13 +6,13 @@ import type { P2pVideoCallState } from "../../../services/p2pVideoCall";
 export interface P2pPeerInfo {
   userId: number;
   name: string;
-  sideLabel: "Ủng hộ (PRO)" | "Phản đối (CON)";
+  sideLabel: "Ủng hộ" | "Phản đối";
   isOpponent: boolean;
 }
 
 export interface P2pCameraPanelProps {
   myName: string;
-  mySideLabel: "Ủng hộ (PRO)" | "Phản đối (CON)";
+  mySideLabel: "Ủng hộ" | "Phản đối";
   peers: P2pPeerInfo[];
   localStream: MediaStream | null;
   remoteStreams: Record<number, MediaStream>;
@@ -433,7 +433,7 @@ const P2pCameraPanel: React.FC<P2pCameraPanelProps> = ({
         <div className="shrink-0 rounded-xl bg-slate-900 text-slate-200 border border-slate-800 p-2.5 space-y-1.5 text-xs">
           <div className="flex items-center justify-between gap-2">
             <span className="text-emerald-400 font-semibold">
-              {liveSttStatus === "connecting" ? "Đang kết nối STT..." : "Live STT:"}
+              {liveSttStatus === "connecting" ? "Đang kết nối nhận diện giọng nói..." : "Nhận diện giọng nói:"}
             </span>
             <div className="flex items-center gap-1.5 text-[11px] text-slate-400" title={micLabel || "Microphone"}>
               <span>Mic</span>

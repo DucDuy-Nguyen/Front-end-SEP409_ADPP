@@ -112,7 +112,7 @@ describe("DebateRoom: starting an AI session", () => {
     });
     await renderRoom();
 
-    const dialog = await screen.findByRole("alertdialog", { name: "Bạn đã hết lượt AI Debate" });
+    const dialog = await screen.findByRole("alertdialog", { name: "Bạn đã hết lượt Tranh biện AI" });
     expect(dialog).toHaveTextContent("Bạn đang có 0 lượt.");
 
     fireEvent.click(screen.getByRole("button", { name: "Để sau" }));

@@ -25,7 +25,7 @@ const ACCOUNT_OPTIONS: AccountOptionCard[] = [
     type: "Debater",
     to: "/register/debater",
     badge: "Dành cho người học",
-    title: "Người tranh biện (Debater)",
+    title: "Người tranh biện",
     subtitle: "Rèn luyện tư duy phản biện, thực hành với AI và thi đấu đối kháng trực tiếp.",
     image: heroDebateImg,
     imageAlt: "Minh họa người học tranh biện cùng AI",
@@ -46,7 +46,7 @@ const ACCOUNT_OPTIONS: AccountOptionCard[] = [
     type: "Organizer",
     to: "/register/organizer",
     badge: "Dành cho đơn vị & ban tổ chức",
-    title: "Người tổ chức (Organizer)",
+    title: "Ban tổ chức",
     subtitle: "Vận hành giải đấu tranh biện chuyên nghiệp với hệ thống bảng đấu và chấm điểm.",
     image: competitionImg,
     imageAlt: "Minh họa quản lý giải đấu và cúp vô địch",
@@ -91,7 +91,7 @@ const RegisterRoleSelect: React.FC = () => {
         <div className="mx-auto mb-10 max-w-2xl text-center">
           <div className="mb-3 inline-flex items-center gap-2 rounded-full border border-indigo-200/80 bg-indigo-50/80 px-3.5 py-1 text-xs font-semibold tracking-wide text-indigo-700 dark:border-indigo-800 dark:bg-indigo-950/60 dark:text-indigo-300">
             <Users size={14} aria-hidden="true" />
-            <span>AI DEBATE PRACTICE PLATFORM</span>
+            <span>NỀN TẢNG LUYỆN TẬP TRANH BIỆN AI</span>
           </div>
           <h1 className="text-3xl font-bold tracking-tight text-slate-900 dark:text-white sm:text-4xl">
             Chọn loại tài khoản phù hợp với bạn

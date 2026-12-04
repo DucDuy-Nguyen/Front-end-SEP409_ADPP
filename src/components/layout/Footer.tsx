@@ -97,7 +97,7 @@ const Footer: React.FC = () => {
             <ul className="space-y-2.5 text-xs sm:text-sm text-slate-300">
               <li className="flex items-start gap-2">
                 <GraduationCap size={16} className="text-cyan-300 shrink-0 mt-0.5" />
-                <span>Đồ án tốt nghiệp SEP409 – AI Debate Practice Platform (Đại học FPT)</span>
+                <span>Đồ án tốt nghiệp SEP409 – Nền tảng Luyện tập Tranh biện AI (Đại học FPT)</span>
               </li>
               <li className="flex items-start gap-2">
                 <Layers size={16} className="text-cyan-300 shrink-0 mt-0.5" />
@@ -108,7 +108,7 @@ const Footer: React.FC = () => {
         </div>
 
         <div className="pt-6 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-slate-400">
-          <span>© 2026 ADPP – AI Debate Practice Platform.</span>
+          <span>© 2026 ADPP – Nền tảng Luyện tập Tranh biện AI.</span>
           <div className="flex items-center gap-5">
             <Link to="/terms/participant" className="text-slate-300 hover:text-white transition-colors">
               Quy định thí sinh

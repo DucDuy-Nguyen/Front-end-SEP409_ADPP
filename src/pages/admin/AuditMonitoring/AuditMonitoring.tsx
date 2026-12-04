@@ -116,9 +116,9 @@ const AuditMonitoring: React.FC = () => {
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold text-slate-900 tracking-tight">Audit &amp; Monitoring</h1>
+          <h1 className="text-2xl font-bold text-slate-900 tracking-tight">Nhật ký &amp; Giám sát</h1>
           <p className="text-sm text-slate-500 mt-1">
-            Theo dõi nhật ký thay đổi quan trọng (Audit Log) và sự kiện lỗi AI / thanh toán (Monitoring).
+            Theo dõi nhật ký thay đổi quan trọng và sự kiện lỗi hệ thống AI / thanh toán.
           </p>
         </div>
 
@@ -144,7 +144,7 @@ const AuditMonitoring: React.FC = () => {
           }`}
         >
           <ShieldCheck size={16} />
-          <span>Audit Log</span>
+          <span>Nhật ký hệ thống</span>
         </button>
         <button
           type="button"
@@ -156,7 +156,7 @@ const AuditMonitoring: React.FC = () => {
           }`}
         >
           <Activity size={16} />
-          <span>Monitoring</span>
+          <span>Giám sát dịch vụ</span>
         </button>
       </div>
 
@@ -183,8 +183,8 @@ const AuditMonitoring: React.FC = () => {
                 className="rounded-lg border border-slate-200 px-3 py-1.5 text-sm text-slate-700 bg-white"
               >
                 <option value="">Tất cả</option>
-                <option value="USER_ROLE_UPDATED">Đổi role người dùng (USER_ROLE_UPDATED)</option>
-                <option value="MATCH_RESULT_OVERRIDDEN">Override kết quả trận (MATCH_RESULT_OVERRIDDEN)</option>
+                <option value="USER_ROLE_UPDATED">Đổi vai trò người dùng</option>
+                <option value="MATCH_RESULT_OVERRIDDEN">Ghi đè kết quả trận</option>
               </select>
             </div>
             <span className="text-xs text-slate-500">Tổng số: {auditTotal} bản ghi</span>
@@ -205,13 +205,13 @@ const AuditMonitoring: React.FC = () => {
                 {auditLoading ? (
                   <tr>
                     <td colSpan={5} className="px-4 py-8 text-center text-slate-500">
-                      Đang tải dữ liệu Audit Log...
+                      Đang tải dữ liệu nhật ký hệ thống...
                     </td>
                   </tr>
                 ) : auditItems.length === 0 ? (
                   <tr>
                     <td colSpan={5} className="px-4 py-8 text-center text-slate-500">
-                      Chưa có bản ghi Audit Log nào.
+                      Chưa có bản ghi nhật ký nào.
                     </td>
                   </tr>
                 ) : (
@@ -283,8 +283,8 @@ const AuditMonitoring: React.FC = () => {
                 className="rounded-lg border border-slate-200 px-3 py-1.5 text-sm text-slate-700 bg-white"
               >
                 <option value="">Tất cả</option>
-                <option value="AI_OPPONENT">AI Opponent</option>
-                <option value="AI_EVALUATOR">AI Evaluator</option>
+                <option value="AI_OPPONENT">Đối thủ AI</option>
+                <option value="AI_EVALUATOR">Chấm điểm AI</option>
                 <option value="PAYOS">PayOS</option>
               </select>
             </div>
@@ -299,7 +299,7 @@ const AuditMonitoring: React.FC = () => {
                   <th className="px-4 py-3 font-semibold">Nguồn</th>
                   <th className="px-4 py-3 font-semibold">Mã lỗi</th>
                   <th className="px-4 py-3 font-semibold">HTTP</th>
-                  <th className="px-4 py-3 font-semibold">Correlation ID</th>
+                  <th className="px-4 py-3 font-semibold">Mã truy vết</th>
                   <th className="px-4 py-3 font-semibold">Mô tả</th>
                 </tr>
               </thead>
@@ -307,7 +307,7 @@ const AuditMonitoring: React.FC = () => {
                 {monitoringLoading ? (
                   <tr>
                     <td colSpan={6} className="px-4 py-8 text-center text-slate-500">
-                      Đang tải dữ liệu Monitoring...
+                      Đang tải dữ liệu giám sát...
                     </td>
                   </tr>
                 ) : monitoringItems.length === 0 ? (

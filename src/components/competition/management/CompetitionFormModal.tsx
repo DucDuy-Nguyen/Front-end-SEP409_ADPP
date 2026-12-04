@@ -462,8 +462,8 @@ const CompetitionFormModal: React.FC<Props> = ({
               value={competitionType}
               onChange={(e) => setCompetitionType(e.target.value as CompetitionType)}
             >
-              <option value="INDIVIDUAL">Cá nhân (INDIVIDUAL - 1v1)</option>
-              <option value="TEAM">Đồng đội (TEAM - 2v2)</option>
+              <option value="INDIVIDUAL">Cá nhân (1v1)</option>
+              <option value="TEAM">Đồng đội (2v2)</option>
             </select>
             {isEditing && (
               <p className="text-[10px] text-slate-400 mt-0.5">Không thể đổi hình thức thi đấu khi đã tạo.</p>

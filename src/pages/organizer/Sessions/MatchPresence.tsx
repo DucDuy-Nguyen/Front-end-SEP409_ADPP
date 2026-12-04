@@ -46,7 +46,7 @@ const SideColumn: React.FC<{ label: "PRO" | "CON"; side?: MatchSessionSide | nul
     } ${lost ? "opacity-60" : ""}`}
   >
     <div className="flex items-center justify-between gap-(--s-2)">
-      <span className={`text-(length:--text-caption) font-semibold tracking-wide ${label === "PRO" ? "text-accent" : "text-ap-danger"}`}>{label}</span>
+      <span className={`text-(length:--text-caption) font-semibold tracking-wide ${label === "PRO" ? "text-accent" : "text-ap-danger"}`}>{label === "PRO" ? "Ủng hộ" : "Phản đối"}</span>
       {decided ? (
         <span className="inline-flex items-center gap-(--s-2)">
           {side?.finalScore != null && (

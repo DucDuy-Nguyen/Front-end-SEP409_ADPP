@@ -41,7 +41,7 @@ describe("OutOfPassesDialog", () => {
 
   it("is a labelled alert dialog; the focus starts on 'Mua thêm lượt' and stays inside", () => {
     renderDialog();
-    const dialog = screen.getByRole("alertdialog", { name: "Bạn đã hết lượt AI Debate" });
+    const dialog = screen.getByRole("alertdialog", { name: "Bạn đã hết lượt Tranh biện AI" });
     const buy = screen.getByRole("button", { name: "Mua thêm lượt" });
     const later = screen.getByRole("button", { name: "Để sau" });
     expect(buy).toHaveFocus();

@@ -268,7 +268,7 @@ describe("DebateRoom: leaving", () => {
     vi.stubEnv("VITE_DEBATE_LEAVE_ENABLED", "true");
     mockGetSessionDetails.mockResolvedValue(session({ status: 1 }));
     await renderRoom("/debater/debate/42");
-    expect(screen.getByText("Phòng chờ (Waiting)")).toBeInTheDocument();
+    expect(screen.getByText("Phòng chờ")).toBeInTheDocument();
 
     await confirmLeaving();
 

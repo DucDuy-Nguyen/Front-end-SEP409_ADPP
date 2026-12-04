@@ -85,7 +85,7 @@ export interface FreeHintState {
   onRetry: () => void;
 }
 
-export const FREE_HINT_LABEL = "Gợi ý phản biện (AI Hint — Miễn phí)";
+export const FREE_HINT_LABEL = "Gợi ý phản biện AI (Miễn phí)";
 
 /** "Gợi ý phản biện (AI Hint — Miễn phí)" before its content: a soft skeleton, or the error with "Thử lại". */
 export const FreeHintStatusCard: React.FC<{ state: FreeHintState }> = ({ state }) => {
@@ -234,7 +234,7 @@ const AICoachingPanel: React.FC<AICoachingPanelProps> = ({
                         <div className="pt-2 border-t border-slate-200/70 dark:border-slate-700/60 space-y-2">
                           <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-300">
                             <BookOpenCheck size={13} />
-                            <span>Dẫn chứng xác thực từ Kho tri thức (RAG)</span>
+                            <span>Dẫn chứng xác thực từ Kho tri thức</span>
                           </div>
                           <div className="space-y-2">
                             {item.suggestedEvidence.map((ev, evIdx) => (

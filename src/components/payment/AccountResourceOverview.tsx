@@ -369,7 +369,7 @@ export const AccountResourceOverview: React.FC<AccountResourceOverviewProps> = (
                 onClick={() => onOpenPaymentTab("organizer")}
                 className="inline-flex items-center gap-1 text-xs font-semibold text-amber-800 hover:text-amber-900 dark:text-amber-300"
               >
-                <span>Mua gói Organizer</span>
+                <span>Mua gói Ban tổ chức</span>
                 <ArrowRight className="h-3.5 w-3.5" />
               </button>
             ) : (
@@ -377,7 +377,7 @@ export const AccountResourceOverview: React.FC<AccountResourceOverviewProps> = (
                 to="/organizer/payments"
                 className="inline-flex items-center gap-1 text-xs font-semibold text-amber-800 hover:text-amber-900 dark:text-amber-300"
               >
-                <span>Mua gói Organizer</span>
+                <span>Mua gói Ban tổ chức</span>
                 <ArrowRight className="h-3.5 w-3.5" />
               </Link>
             )}
@@ -398,7 +398,7 @@ export const AccountResourceOverview: React.FC<AccountResourceOverviewProps> = (
               </span>
               <span className="inline-flex items-center gap-1 rounded-full bg-emerald-600/10 px-2.5 py-0.5 text-[10px] font-bold text-emerald-800 dark:bg-emerald-400/15 dark:text-emerald-300">
                 <Sparkles className="h-3 w-3" />
-                Reward Wallet
+                Ví điểm thưởng
               </span>
             </div>
 
@@ -427,7 +427,7 @@ export const AccountResourceOverview: React.FC<AccountResourceOverviewProps> = (
             )}
 
             <p className="mt-2 text-[11px] leading-relaxed text-slate-600 dark:text-slate-300">
-              Quy đổi <strong>200 điểm thưởng = 1 lượt AI Debate</strong>. Không phải tiền thật, tích lũy qua điểm danh hàng ngày.
+              Quy đổi <strong>200 điểm thưởng = 1 lượt Tranh biện AI</strong>. Không phải tiền thật, tích lũy qua điểm danh hàng ngày.
             </p>
           </div>
 

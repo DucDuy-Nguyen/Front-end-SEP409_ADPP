@@ -116,7 +116,7 @@ const AiCameraPanel: React.FC<AiCameraPanelProps> = ({
           <>
             <div className="absolute top-3 left-3 flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-slate-900/75 backdrop-blur-xs text-[11px] font-bold text-white border border-white/10">
               <span className="w-2 h-2 rounded-full bg-rose-500 animate-pulse" />
-              <span>LIVE</span>
+              <span>TRỰC TIẾP</span>
             </div>
 
             {liveFrameAnalysis && !liveFrameAnalysis.face_detected && (
@@ -137,7 +137,7 @@ const AiCameraPanel: React.FC<AiCameraPanelProps> = ({
               <Mic size={28} className="animate-pulse" />
             </div>
             <div className="space-y-1">
-              <p className="text-sm font-bold text-white">Đang thu âm qua Microphone</p>
+              <p className="text-sm font-bold text-white">Đang thu âm qua Micro</p>
               <p className="text-xs text-slate-400 max-w-xs">
                 Không phát hiện camera hoặc camera đang tắt. Giọng nói của bạn vẫn được chuyển thành văn bản trực tiếp.
               </p>
@@ -201,7 +201,7 @@ const AiCameraPanel: React.FC<AiCameraPanelProps> = ({
         <div className="rounded-xl bg-slate-900 text-slate-200 border border-slate-800 p-3 space-y-2 text-xs">
           <div className="flex items-center justify-between gap-2">
             <span className="text-emerald-400 font-semibold">
-              {liveSttStatus === "connecting" ? "Đang kết nối STT..." : "Live STT:"}
+              {liveSttStatus === "connecting" ? "Đang kết nối nhận diện giọng nói..." : "Nhận diện giọng nói:"}
             </span>
             <div className="flex items-center gap-1.5 text-[11px] text-slate-400" title={micLabel || "Microphone"}>
               <span>Mic</span>

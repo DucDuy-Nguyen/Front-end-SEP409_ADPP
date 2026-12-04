@@ -43,7 +43,7 @@ const ROUTE_TITLES: Array<{ match: RegExp; section: string; label: string }> = [
   { match: /^\/debater\/competitions/, section: "Giải đấu", label: "Cuộc thi & Giải đấu" },
   { match: /^\/debater\/history/, section: "Học tập", label: "Lịch sử luyện tập" },
   { match: /^\/debater\/progress/, section: "Học tập", label: "Tiến độ & Thống kê" },
-  { match: /^\/debater\/payments/, section: "Tài chính", label: "Ví Credit & Thanh toán" },
+  { match: /^\/debater\/payments/, section: "Tài chính", label: "Ví & Thanh toán" },
   { match: /^\/debater\/profile/, section: "Tài khoản", label: "Hồ sơ cá nhân" },
   { match: /^\/debater\/settings/, section: "Tài khoản", label: "Cài đặt" },
   { match: /^\/organizer\/dashboard/, section: "Ban tổ chức", label: "Bảng điều khiển" },
@@ -297,7 +297,7 @@ const DashboardHeader: React.FC<DashboardHeaderProps> = ({
                         <div className="flex items-center justify-between gap-2">
                           <div className="flex items-center gap-2">
                             <Swords size={15} className="text-accent" />
-                            <span className="font-semibold text-label">AI Debate</span>
+                            <span className="font-semibold text-label">Tranh biện AI</span>
                           </div>
                           {passesLoading && remainingPasses === null ? (
                             <Loader2 size={14} className="animate-spin text-accent" />
@@ -359,7 +359,7 @@ const DashboardHeader: React.FC<DashboardHeaderProps> = ({
                         <div className="flex items-center justify-between gap-2">
                           <div className="flex items-center gap-2">
                             <Coins size={15} className="text-ap-success" />
-                            <span className="font-semibold text-label">Reward Points</span>
+                            <span className="font-semibold text-label">Điểm thưởng</span>
                           </div>
                           {walletLoading && rewardPoints === null ? (
                             <Loader2 size={14} className="animate-spin text-ap-success" />
@@ -379,7 +379,7 @@ const DashboardHeader: React.FC<DashboardHeaderProps> = ({
                         </div>
                         {rewardPoints !== null && (
                           <p className="mt-1 text-(length:--text-caption) text-label-secondary">
-                            AI Hint: <strong>5 điểm/lần</strong> • Ước tính tối đa{" "}
+                            Gợi ý AI: <strong>5 điểm/lần</strong> • Ước tính tối đa{" "}
                             <strong>~{(estimatedHints ?? 0).toLocaleString("vi-VN")} lần</strong>
                           </p>
                         )}
@@ -434,9 +434,9 @@ const DashboardHeader: React.FC<DashboardHeaderProps> = ({
                       </div>
                       {totalOrgRights !== null && (
                         <div className="mt-1.5 flex items-center justify-between text-(length:--text-caption) text-label-secondary">
-                          <span>SMALL: <strong>{scaleCounts.SMALL ?? 0}</strong></span>
-                          <span>MEDIUM: <strong>{scaleCounts.MEDIUM ?? 0}</strong></span>
-                          <span>LARGE: <strong>{scaleCounts.LARGE ?? 0}</strong></span>
+                          <span>Nhỏ: <strong>{scaleCounts.SMALL ?? 0}</strong></span>
+                          <span>Trung bình: <strong>{scaleCounts.MEDIUM ?? 0}</strong></span>
+                          <span>Lớn: <strong>{scaleCounts.LARGE ?? 0}</strong></span>
                         </div>
                       )}
                       <div className="mt-2">
@@ -446,7 +446,7 @@ const DashboardHeader: React.FC<DashboardHeaderProps> = ({
                           className="inline-flex min-h-9 items-center gap-1 text-(length:--text-caption) font-medium text-ap-warning hover:underline"
                         >
                           <PlusCircle size={12} />
-                          <span>Mua gói Organizer</span>
+                          <span>Mua gói Ban tổ chức</span>
                         </Link>
                       </div>
                     </div>

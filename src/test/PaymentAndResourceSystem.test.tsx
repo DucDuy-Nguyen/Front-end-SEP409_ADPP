@@ -224,8 +224,8 @@ describe("Header & AccountResourceOverview synchronization", () => {
     expect(popover).toHaveTextContent("Đã mua: 15");
     expect(popover).toHaveTextContent("Đã sử dụng: 6");
     expect(popover).toHaveTextContent("195 điểm khả dụng");
-    expect(popover).toHaveTextContent("AI Hint: 5 điểm/lần");
-    expect(popover).not.toHaveTextContent("SMALL: 1");
+    expect(popover).toHaveTextContent("Gợi ý AI: 5 điểm/lần");
+    expect(popover).not.toHaveTextContent("Nhỏ: 1");
   });
 
   it("displays Organizer rights in Organizer Header and Popover", () => {
@@ -251,8 +251,8 @@ describe("Header & AccountResourceOverview synchronization", () => {
 
     fireEvent.click(trigger);
     const popover = screen.getByTestId("header-resource-popover");
-    expect(popover).toHaveTextContent("SMALL: 1");
-    expect(popover).toHaveTextContent("MEDIUM: 1");
+    expect(popover).toHaveTextContent("Nhỏ: 1");
+    expect(popover).toHaveTextContent("Trung bình: 1");
     mockAuthState.user = {
       userId: 4,
       fullName: "Tester",

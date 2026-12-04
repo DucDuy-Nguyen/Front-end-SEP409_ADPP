@@ -234,8 +234,8 @@ const DebateComposer: React.FC<DebateComposerProps> = ({
             <button
               type="button"
               onClick={() => onToggleAssistantTab("coach")}
-              aria-label="Gợi ý phản biện (AI Hints)"
-              title="Gợi ý phản biện (AI Hints)"
+              aria-label="Gợi ý phản biện AI"
+              title="Gợi ý phản biện AI"
               className={`p-2 rounded-xl transition-colors cursor-pointer focus:outline-none focus:ring-2 focus:ring-[#0B5ED7]/30 ${
                 activeSidebarTab === "coach"
                   ? "bg-[#EAF2FF] dark:bg-blue-950/60 text-[#0B5ED7] dark:text-[#60A5FA]"
@@ -249,8 +249,8 @@ const DebateComposer: React.FC<DebateComposerProps> = ({
             <button
               type="button"
               onClick={() => onToggleAssistantTab("caseplan")}
-              aria-label="Hồ sơ lập luận (Case Plan)"
-              title="Hồ sơ lập luận (Case Plan)"
+              aria-label="Kế hoạch lập luận"
+              title="Kế hoạch lập luận"
               className={`p-2 rounded-xl transition-colors cursor-pointer focus:outline-none focus:ring-2 focus:ring-[#0B5ED7]/30 ${
                 activeSidebarTab === "caseplan"
                   ? "bg-[#EAF2FF] dark:bg-blue-950/60 text-[#0B5ED7] dark:text-[#60A5FA]"

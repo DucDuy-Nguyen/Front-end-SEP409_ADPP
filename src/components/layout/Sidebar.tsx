@@ -196,7 +196,7 @@ const Sidebar: React.FC<SidebarProps> = ({
             },
             { label: "Quản lý chứng nhận", path: "/admin/certificates", icon: Award },
             { label: "Quản lý giao dịch", path: "/admin/payments", icon: CreditCard },
-            { label: "Audit & Monitoring", path: "/admin/audit-monitoring", icon: Activity },
+            { label: "Nhật ký & Giám sát", path: "/admin/audit-monitoring", icon: Activity },
             { label: "Cấu hình hệ thống", path: "/admin/system", icon: Sliders },
           ],
         },

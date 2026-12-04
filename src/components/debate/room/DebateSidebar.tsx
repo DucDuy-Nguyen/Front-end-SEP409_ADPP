@@ -111,8 +111,8 @@ const DebateSidebar: React.FC<DebateSidebarProps> = ({
     if (mode === "ai") {
       return [
         ...(taskGuide ? [{ id: "task", label: "Nhiệm vụ", icon: Target }] : []),
-        { id: "coach", label: "AI Coach", icon: Lightbulb },
-        { id: "caseplan", label: "Case Plan", icon: BookOpen },
+        { id: "coach", label: "Trợ lý AI", icon: Lightbulb },
+        { id: "caseplan", label: "Kế hoạch lập luận", icon: BookOpen },
       ];
     }
     if (mode === "competition") {
@@ -230,7 +230,7 @@ const DebateSidebar: React.FC<DebateSidebarProps> = ({
                     <span>{proTeam.teamName}</span>
                   </div>
                   <span className="text-[11px] px-2 py-0.5 rounded-full bg-blue-100 text-blue-800 dark:bg-blue-950/60 dark:text-blue-300 font-semibold">
-                    PRO
+                    Ủng hộ
                   </span>
                 </div>
                 <div className="space-y-2">
@@ -270,7 +270,7 @@ const DebateSidebar: React.FC<DebateSidebarProps> = ({
                     <span>{conTeam.teamName}</span>
                   </div>
                   <span className="text-[11px] px-2 py-0.5 rounded-full bg-rose-100 text-rose-800 dark:bg-rose-950/60 dark:text-rose-300 font-semibold">
-                    CON
+                    Phản đối
                   </span>
                 </div>
                 <div className="space-y-2">
@@ -307,24 +307,24 @@ const DebateSidebar: React.FC<DebateSidebarProps> = ({
                 <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-[#060d1a] border border-slate-200/80 dark:border-slate-800 space-y-2.5 text-xs">
                   <div className="flex items-center gap-1.5 font-bold text-slate-800 dark:text-[#F8FAFC]">
                     <Clock size={14} className="text-[#0B5ED7]" />
-                    <span>Thứ tự lượt phát biểu 2vs2 (WSDC flow):</span>
+                    <span>Thứ tự lượt phát biểu 2v2:</span>
                   </div>
                   <div className="space-y-1.5 text-[11px]">
                     <div className="flex items-center justify-between p-1.5 rounded bg-blue-50 dark:bg-blue-950/30 text-blue-800 dark:text-blue-300 font-medium">
                       <span>Vòng 1 (Mở đầu):</span>
-                      <span className="font-bold">PRO 1 ➔ CON 1</span>
+                      <span className="font-bold">Ủng hộ 1 ➔ Phản đối 1</span>
                     </div>
                     <div className="flex items-center justify-between p-1.5 rounded bg-purple-50 dark:bg-purple-950/30 text-purple-800 dark:text-purple-300 font-medium">
                       <span>Vòng 2 (Phản biện):</span>
-                      <span className="font-bold">PRO 2 ➔ CON 2</span>
+                      <span className="font-bold">Ủng hộ 2 ➔ Phản đối 2</span>
                     </div>
                     <div className="flex items-center justify-between p-1.5 rounded bg-amber-50 dark:bg-amber-950/30 text-amber-800 dark:text-amber-300 font-medium">
                       <span>Vòng 3 (Kết luận):</span>
-                      <span className="font-bold">CON 1 ➔ PRO 1</span>
+                      <span className="font-bold">Phản đối 1 ➔ Ủng hộ 1</span>
                     </div>
                   </div>
                   <p className="text-[10px] text-slate-400 italic">
-                    * Lượt phát biểu thực tế được điều phối bởi dữ liệu Backend khi trận đấu diễn ra.
+                    * Lượt phát biểu thực tế được điều phối tự động bởi hệ thống khi trận đấu diễn ra.
                   </p>
                 </div>
               )}
@@ -622,7 +622,7 @@ const DebateSidebar: React.FC<DebateSidebarProps> = ({
                     Chưa có kết quả chấm điểm
                   </p>
                   <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed px-4">
-                    Sau khi bạn gửi lập luận, hệ thống sẽ tự động phân tích theo rubric 5 tiêu chí: Logic, Dẫn chứng, Liên quan, Cấu trúc, Thuyết phục.
+                    Sau khi bạn gửi lập luận, hệ thống sẽ tự động phân tích theo 5 tiêu chí: Logic, Dẫn chứng, Liên quan, Cấu trúc, Thuyết phục.
                   </p>
                 </div>
               ) : (
@@ -646,7 +646,7 @@ const DebateSidebar: React.FC<DebateSidebarProps> = ({
                   {evaluationResult.criteria && evaluationResult.criteria.length > 0 && (
                     <div className="space-y-2">
                       <p className="text-xs font-bold uppercase tracking-wider text-slate-500">
-                        Chi tiết rubric
+                        Chi tiết tiêu chí chấm điểm
                       </p>
                       <div className="space-y-2">
                         {evaluationResult.criteria.map((c, i) => (
@@ -703,17 +703,17 @@ const DebateSidebar: React.FC<DebateSidebarProps> = ({
             <div className="space-y-4">
               <div className="flex items-center gap-2 font-bold text-slate-900 dark:text-[#F8FAFC] pb-2 border-b border-slate-100 dark:border-slate-800/80 text-[15px]">
                 <BookOpen size={18} className="text-[#0B5ED7]" />
-                <span>Hồ sơ lập luận AI (Case Plan)</span>
+                <span>Hồ sơ lập luận AI</span>
               </div>
 
               {!casePlan ? (
                 <div className="py-12 text-center text-slate-400 space-y-2.5">
                   <BookOpen size={36} className="mx-auto text-slate-300 dark:text-slate-600" />
                   <p className="text-sm font-semibold text-slate-700 dark:text-slate-300">
-                    Chưa có Case Plan
+                    Chưa có kế hoạch lập luận
                   </p>
                   <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed px-4">
-                    Case Plan được AI Opponent Service sinh ra trong giai đoạn chuẩn bị (Planning).
+                    Kế hoạch lập luận được đối thủ AI chuẩn bị trước khi trận tranh biện bắt đầu.
                   </p>
                 </div>
               ) : (

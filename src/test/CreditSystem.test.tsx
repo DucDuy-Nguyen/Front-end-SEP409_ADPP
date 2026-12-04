@@ -159,7 +159,7 @@ describe("Package & Debate Pass System Frontend Integration", () => {
       await waitFor(() => {
         expect(paymentApi.getCustomDebatePassesQuote).toHaveBeenCalledWith(25000);
       });
-      expect(await screen.findByText(/10 lượt AI Debate/i)).toBeInTheDocument();
+      expect(await screen.findByText(/10 lượt Tranh biện AI/i)).toBeInTheDocument();
     });
   });
 });

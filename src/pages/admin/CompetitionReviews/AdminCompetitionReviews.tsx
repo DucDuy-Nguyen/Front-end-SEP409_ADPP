@@ -123,13 +123,13 @@ const AdminCompetitionReviews: React.FC = () => {
           ))}
         </div>
         <label className="relative block w-full sm:w-80">
-          <span className="sr-only">Tìm theo tên giải, tên hoặc email organizer</span>
+          <span className="sr-only">Tìm theo tên giải, tên hoặc email ban tổ chức</span>
           <Search size={16} className="pointer-events-none absolute left-(--s-4) top-1/2 -translate-y-1/2 text-label-tertiary" aria-hidden="true" />
           <input
             type="search"
             value={keyword}
             onChange={(e) => setKeyword(e.target.value)}
-            placeholder="Tên giải, tên hoặc email organizer"
+            placeholder="Tên giải, tên hoặc email ban tổ chức"
             className={`${fieldClass} pl-10`}
           />
         </label>
@@ -160,7 +160,7 @@ const AdminCompetitionReviews: React.FC = () => {
             <thead className="border-b border-separator text-(length:--text-caption) text-label-secondary">
               <tr>
                 <th scope="col" className="px-(--s-4) py-(--s-3) font-medium">Giải</th>
-                <th scope="col" className="px-(--s-4) py-(--s-3) font-medium">Organizer</th>
+                <th scope="col" className="px-(--s-4) py-(--s-3) font-medium">Ban tổ chức</th>
                 <th scope="col" className="px-(--s-4) py-(--s-3) font-medium">Gửi lúc</th>
                 <th scope="col" className="px-(--s-4) py-(--s-3) font-medium">Hạn dự kiến</th>
                 <th scope="col" className="px-(--s-4) py-(--s-3) font-medium">Ngày mở đăng ký</th>

@@ -84,17 +84,17 @@ export const Home: React.FC = () => {
     },
     {
       step: "02",
-      title: "Dẫn chứng (Evidence)",
+      title: "Dẫn chứng",
       desc: "Đưa ra lập luận nhân quả và ví dụ thực tế để chứng minh tính thuyết phục.",
     },
     {
       step: "03",
-      title: "Phản biện (Rebuttal)",
+      title: "Phản biện",
       desc: "Chỉ ra điểm yếu logic hoặc hệ quả chưa được xét đến trong lập luận của đối phương.",
     },
     {
       step: "04",
-      title: "Kết luận (Impact)",
+      title: "Kết luận",
       desc: "Tổng kết tác động lớn nhất để khẳng định vì sao lập luận của bạn có trọng lượng hơn.",
     },
   ];
@@ -357,9 +357,9 @@ export const Home: React.FC = () => {
                 <h3 className="text-base font-semibold">Tranh biện học thuật trên ADPP</h3>
               </div>
               <ul className="space-y-2 text-sm text-slate-700 dark:text-slate-300">
-                <li>• Có lượt nói, thời gian rõ ràng và cấu trúc Claim – Evidence – Impact.</li>
+                <li>• Có lượt nói, thời gian rõ ràng và cấu trúc Luận điểm – Dẫn chứng – Tác động.</li>
                 <li>• Phản biện trực diện vào logic, không công kích người nói.</li>
-                <li>• Giúp cả hai phía mở rộng tư duy và được chấm điểm theo Rubric minh bạch.</li>
+                <li>• Giúp cả hai phía mở rộng tư duy và được chấm điểm theo tiêu chí minh bạch.</li>
               </ul>
             </div>
           </div>

@@ -554,7 +554,7 @@ const DebaterProfile: React.FC = () => {
             </section>
 
             <section className={`${surface} p-(--s-6)`}>
-              <h3 className="text-(length:--text-headline) font-semibold leading-(--leading-snug)">Kỹ năng (Rubric 5 tiêu chí)</h3>
+              <h3 className="text-(length:--text-headline) font-semibold leading-(--leading-snug)">Kỹ năng (5 tiêu chí chấm điểm)</h3>
               <div className="mt-(--s-3) flex h-64 w-full items-center justify-center sm:h-72">
                 <ResponsiveContainer width="100%" height="100%">
                   <RadarChart data={skillData} cx="50%" cy="50%" outerRadius="75%">

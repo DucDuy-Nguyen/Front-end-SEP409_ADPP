@@ -69,14 +69,14 @@ const TopicGuideFields: React.FC<TopicGuideFieldsProps> = ({
   <div className="space-y-3" data-testid={`${idPrefix}-guide-fields`}>
     <Field
       id={`${idPrefix}-pro-guide`}
-      label="Nhiệm vụ phe PRO"
+      label="Nhiệm vụ phe Ủng hộ"
       value={proValue}
       onChange={onProChange}
       placeholder={proPlaceholder || "Để trống để dùng nội dung mặc định của hệ thống."}
     />
     <Field
       id={`${idPrefix}-con-guide`}
-      label="Nhiệm vụ phe CON"
+      label="Nhiệm vụ phe Phản đối"
       value={conValue}
       onChange={onConChange}
       placeholder={conPlaceholder || "Để trống để dùng nội dung mặc định của hệ thống."}

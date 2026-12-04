@@ -162,7 +162,7 @@ const UserAvatarDropdown: React.FC<UserAvatarDropdownProps> = ({ className = "" 
                 className="flex min-h-11 items-center gap-2.5 px-4 text-(length:--text-callout) font-medium text-accent hover:bg-accent-soft transition-colors"
               >
                 <ShieldCheck size={16} className="text-accent" />
-                <span>Cổng Quản trị (Admin)</span>
+                <span>Cổng Quản trị</span>
               </Link>
             )}
 

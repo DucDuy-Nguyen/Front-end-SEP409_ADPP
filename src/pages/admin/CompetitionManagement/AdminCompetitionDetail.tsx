@@ -229,7 +229,7 @@ const AdminCompetitionDetailPage: React.FC = () => {
           <VisibilityBadge isBlocked={m.isBlocked} isHidden={m.isHidden} />
         </div>
         <h1 className="text-(length:--text-title) font-bold leading-(--leading-tight) tracking-(--tracking-display)">{c.title}</h1>
-        <p className="text-(length:--text-callout) text-label-secondary">Admin chỉ xem thông tin giải. Giải do ban tổ chức chỉnh sửa.</p>
+        <p className="text-(length:--text-callout) text-label-secondary">Quản trị viên chỉ xem thông tin giải. Giải do ban tổ chức chỉnh sửa.</p>
       </section>
 
       {m.isBlocked && (

@@ -76,7 +76,7 @@ const PracticeStartPanel: React.FC<PracticeStartPanelProps> = ({
               className="flex cursor-pointer items-center gap-(--s-2) text-(length:--text-callout) font-medium text-label"
             >
               <Sparkles size={14} className="text-accent" aria-hidden="true" />
-              <span>Kiểm chứng dữ liệu RAG</span>
+              <span>Kiểm chứng dẫn chứng xác thực</span>
             </label>
             <p className="text-(length:--text-caption) text-label-secondary">
               {enableRag

@@ -606,7 +606,7 @@ const Settings: React.FC = () => {
                 <div className="flex items-center justify-between p-3.5 rounded-2xl bg-slate-50 dark:bg-[#0F1726] border border-slate-100 dark:border-[rgba(148,163,184,0.15)]">
                   <div>
                     <p className="text-xs sm:text-sm font-bold text-[#0F172A] dark:text-[#F8FAFC]">Báo cáo học tập tuần qua Email</p>
-                    <p className="text-[11px] text-slate-500 dark:text-slate-400">Gửi tổng kết số phiên và điểm Rubric</p>
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400">Gửi tổng kết số phiên và điểm đánh giá</p>
                   </div>
                   <input
                     type="checkbox"

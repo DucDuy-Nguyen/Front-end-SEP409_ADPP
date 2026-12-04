@@ -190,7 +190,7 @@ const PublicDebateRooms: React.FC = () => {
           <div className="inline-flex items-center gap-2 flex-wrap">
             <div className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 dark:bg-emerald-950/50 px-3 py-1 text-xs font-semibold text-emerald-700 dark:text-emerald-300">
               <Globe size={13} />
-              <span>Phòng tranh biện Công khai (Public)</span>
+              <span>Phòng tranh biện công khai</span>
             </div>
             {isLiveConnected && (
               <span className="inline-flex items-center gap-1.5 rounded-full bg-sky-50 dark:bg-sky-950/50 border border-sky-200 dark:border-sky-800/60 px-2.5 py-0.5 text-[11px] font-bold text-sky-700 dark:text-sky-300">

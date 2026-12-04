@@ -165,14 +165,14 @@ const AppleAuthShell: React.FC<AppleAuthShellProps> = ({
                     />
                   ))}
                 </div>
-                <span className="text-[11px] font-medium text-white">Voice AI</span>
+                <span className="text-[11px] font-medium text-white">Giọng nói AI</span>
               </div>
 
               <div className="inline-flex items-center gap-1.5 rounded-full border border-white/20 bg-white/10 px-3 py-1.5 text-[11px] font-medium text-amber-200 backdrop-blur-md">
                 {variant === "register" ? (
                   <>
                     <Trophy className="h-3.5 w-3.5 text-amber-300" />
-                    <span>Rubric &amp; Giải đấu</span>
+                    <span>Chấm điểm &amp; Giải đấu</span>
                   </>
                 ) : (
                   <>

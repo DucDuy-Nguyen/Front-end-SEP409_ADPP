@@ -18,10 +18,10 @@ interface CreateSourceModalProps {
 }
 
 const SOURCE_TYPES: { value: KnowledgeSourceType; label: string }[] = [
-  { value: "document", label: "Tài liệu (Document)" },
-  { value: "url", label: "Liên kết (URL)" },
-  { value: "manual", label: "Nhập tay (Manual)" },
-  { value: "dataset", label: "Bộ dữ liệu (Dataset)" },
+  { value: "document", label: "Tài liệu" },
+  { value: "url", label: "Đường dẫn (URL)" },
+  { value: "manual", label: "Nhập thủ công" },
+  { value: "dataset", label: "Bộ dữ liệu" },
 ];
 
 const CreateSourceModal: React.FC<CreateSourceModalProps> = ({

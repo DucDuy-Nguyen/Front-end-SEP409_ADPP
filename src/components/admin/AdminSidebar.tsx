@@ -102,8 +102,8 @@ const AdminSidebar: React.FC<AdminSidebarProps> = ({
       items: [
         { label: "Quản lý chủ đề", path: "/admin/topics", icon: BookOpen },
         { label: "Kho tri thức & Dẫn chứng", path: "/admin/knowledge-base", icon: Database },
-        { label: "Quản lý gói Credit", path: "/admin/payments", icon: CreditCard },
-        { label: "Audit & Monitoring", path: "/admin/audit-monitoring", icon: Activity },
+        { label: "Quản lý gói dịch vụ", path: "/admin/payments", icon: CreditCard },
+        { label: "Nhật ký & Giám sát", path: "/admin/audit-monitoring", icon: Activity },
       ],
     },
   ];

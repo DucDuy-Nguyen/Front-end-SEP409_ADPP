@@ -144,8 +144,8 @@ export function formatWalletTransaction(tx: WalletTransactionItem): FormattedWal
   if (sourceType === "TOPUP" || refType === "PAYMENTTRANSACTION") {
     return {
       id: tx.walletTransactionId,
-      title: "Nạp Credit qua PayOS (Cũ)",
-      subtitle: tx.referenceId ? `Giao dịch #${tx.referenceId}` : "Dữ liệu lịch sử mô hình Credit cũ",
+      title: "Nạp điểm tín chỉ qua PayOS (Cũ)",
+      subtitle: tx.referenceId ? `Giao dịch #${tx.referenceId}` : "Dữ liệu lịch sử mô hình điểm tín chỉ cũ",
       isPositive,
       signedAmount,
       displayDelta: `${signPrefix}${absAmount.toLocaleString("vi-VN")}`,
@@ -164,7 +164,7 @@ export function formatWalletTransaction(tx: WalletTransactionItem): FormattedWal
     return {
       id: tx.walletTransactionId,
       title: isFirst ? "Thưởng đăng nhập lần đầu" : "Điểm danh nhận thưởng hàng ngày",
-      subtitle: "Điểm thưởng dùng cho AI Hint",
+      subtitle: "Điểm thưởng dùng cho Gợi ý AI",
       isPositive: true,
       signedAmount: absAmount,
       displayDelta: `+${absAmount.toLocaleString("vi-VN")}`,

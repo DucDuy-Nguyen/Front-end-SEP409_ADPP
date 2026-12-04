@@ -224,7 +224,7 @@ const AdminCompetitionManagement: React.FC = () => {
     <div className="mx-auto max-w-7xl space-y-(--s-5) pb-(--s-8)">
       <header className="space-y-(--s-1) pt-(--s-4)">
         <h1 className="text-(length:--text-title) font-bold leading-(--leading-tight) tracking-(--tracking-display)">Quản lý cuộc thi</h1>
-        <p className="text-(length:--text-callout) text-label-secondary">Admin chỉ xem, ẩn hoặc khóa giải và xét duyệt. Nội dung giải do ban tổ chức chịu trách nhiệm.</p>
+        <p className="text-(length:--text-callout) text-label-secondary">Quản trị viên chỉ xem, ẩn hoặc khóa giải và xét duyệt. Nội dung giải do ban tổ chức chịu trách nhiệm.</p>
       </header>
 
       <div className="grid gap-(--s-3) sm:grid-cols-3">

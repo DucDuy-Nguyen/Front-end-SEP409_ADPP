@@ -438,7 +438,7 @@ describe("Admin: the review of one competition", () => {
       })
     );
     renderDetail();
-    expect(await screen.findByText(/Admin chỉ xem thông tin giải/)).toBeInTheDocument();
+    expect(await screen.findByText(/Quản trị viên chỉ xem thông tin giải/)).toBeInTheDocument();
     expect(screen.getByTestId("competition-status")).toHaveTextContent("Đã hủy");
     expect(screen.queryByRole("button", { name: "Khóa giải" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Sửa/ })).not.toBeInTheDocument();

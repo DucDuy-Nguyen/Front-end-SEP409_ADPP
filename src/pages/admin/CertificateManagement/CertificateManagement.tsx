@@ -356,7 +356,7 @@ const CertificateManagement: React.FC = () => {
             <h3 className="text-lg font-bold text-slate-900 dark:text-white">Thu hồi giấy chứng nhận</h3>
             <p className="text-sm text-slate-600 dark:text-slate-400">
               Mã <span className="font-mono font-semibold">{revokeCert.certificateCode}</span> của{" "}
-              <strong>{revokeCert.recipientName}</strong> sẽ chuyển sang trạng thái <strong>Revoked</strong> và vẫn lưu lịch sử tra cứu.
+              <strong>{revokeCert.recipientName}</strong> sẽ chuyển sang trạng thái <strong>Đã thu hồi</strong> và vẫn lưu lịch sử tra cứu.
             </p>
             <div>
               <label className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300">

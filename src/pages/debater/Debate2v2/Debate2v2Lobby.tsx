@@ -242,7 +242,7 @@ const Debate2v2Lobby: React.FC = () => {
             />
           </div>
           <div>
-            <label htmlFor="d2v2-side" className={labelClass}>Phe của bạn (Host)</label>
+            <label htmlFor="d2v2-side" className={labelClass}>Phe của bạn (Chủ phòng)</label>
             <select
               id="d2v2-side"
               value={selectedUserRole.startsWith("PRO") ? "PRO" : "CON"}
@@ -250,8 +250,8 @@ const Debate2v2Lobby: React.FC = () => {
               aria-label="Phe của bạn"
               className={fieldClass}
             >
-              <option value="PRO">Đội Ủng hộ (Team PRO)</option>
-              <option value="CON">Đội Phản đối (Team CON)</option>
+              <option value="PRO">Đội Ủng hộ</option>
+              <option value="CON">Đội Phản đối</option>
             </select>
           </div>
           <div>
@@ -286,7 +286,7 @@ const Debate2v2Lobby: React.FC = () => {
                   : "border-slate-200 dark:border-slate-700 hover:border-slate-300"
               }`}
             >
-              <p className="text-xs font-bold text-slate-900 dark:text-slate-100">Công khai (Public)</p>
+              <p className="text-xs font-bold text-slate-900 dark:text-slate-100">Công khai</p>
               <p className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">
                 Hiển thị trong Danh sách các trận đấu để người khác vào thẳng không cần mã phòng.
               </p>
@@ -300,7 +300,7 @@ const Debate2v2Lobby: React.FC = () => {
                   : "border-slate-200 dark:border-slate-700 hover:border-slate-300"
               }`}
             >
-              <p className="text-xs font-bold text-slate-900 dark:text-slate-100">Riêng tư (Private)</p>
+              <p className="text-xs font-bold text-slate-900 dark:text-slate-100">Riêng tư</p>
               <p className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">
                 Ẩn khỏi danh sách công khai, chỉ người có Mã phòng mới tham gia được.
               </p>
@@ -325,11 +325,11 @@ const Debate2v2Lobby: React.FC = () => {
                   <Shield size={20} aria-hidden="true" />
                 </div>
                 <div>
-                  <h3 className="text-(length:--text-headline) font-semibold leading-(--leading-snug)">Đội Ủng Hộ (Team PRO)</h3>
+                  <h3 className="text-(length:--text-headline) font-semibold leading-(--leading-snug)">Đội Ủng hộ</h3>
                   <p className="text-(length:--text-caption) text-label-secondary">Phe khẳng định kiến nghị</p>
                 </div>
               </div>
-              <span className="text-(length:--text-caption) font-semibold text-accent">PRO</span>
+              <span className="text-(length:--text-caption) font-semibold text-accent">Ủng hộ</span>
             </div>
 
             {/* PRO 1: the host */}
@@ -414,16 +414,16 @@ const Debate2v2Lobby: React.FC = () => {
                   <Flame size={20} aria-hidden="true" />
                 </div>
                 <div>
-                  <h3 className="text-(length:--text-headline) font-semibold leading-(--leading-snug)">Đội Phản Đối (Team CON)</h3>
+                  <h3 className="text-(length:--text-headline) font-semibold leading-(--leading-snug)">Đội Phản đối</h3>
                   <p className="text-(length:--text-caption) text-label-secondary">Phe bác bỏ kiến nghị</p>
                 </div>
               </div>
-              <span className="text-(length:--text-caption) font-semibold text-label">CON</span>
+              <span className="text-(length:--text-caption) font-semibold text-label">Phản đối</span>
             </div>
 
             {[
-              { id: "C1", name: "Thành viên CON 1", role: "CON 1 · Người mở đầu & Bác bỏ", task: "Nhiệm vụ: Phản bác định nghĩa của PRO và đưa ra hệ thống luận điểm đối lập." },
-              { id: "C2", name: "Thành viên CON 2", role: "CON 2 · Người phản biện & Kết luận", task: "Nhiệm vụ: Củng cố lập trường bên Phản đối và chốt lại luận cứ then chốt." },
+              { id: "P1", name: "Thành viên Phản đối 1", role: "Phản đối 1 · Người mở đầu & Bác bỏ", task: "Nhiệm vụ: Phản bác định nghĩa của phe Ủng hộ và đưa ra hệ thống luận điểm đối lập." },
+              { id: "P2", name: "Thành viên Phản đối 2", role: "Phản đối 2 · Người phản biện & Kết luận", task: "Nhiệm vụ: Củng cố lập trường bên Phản đối và chốt lại luận cứ then chốt." },
             ].map((slot) => (
               <div key={slot.id} className="space-y-(--s-3) rounded-ap-lg bg-elevated/60 p-(--s-4)">
                 <div className="flex items-center justify-between gap-(--s-3)">
@@ -444,24 +444,24 @@ const Debate2v2Lobby: React.FC = () => {
           </div>
 
           <div className="flex items-center justify-between gap-(--s-3) text-(length:--text-callout) text-label-secondary">
-            <span>Trạng thái đội CON:</span>
+            <span>Trạng thái đội Phản đối:</span>
             <span className="font-medium text-label">Chờ ghép đội sau khi tạo phòng</span>
           </div>
         </div>
       </section>
 
       {/* ─────────────  4. RULES  ───────────── */}
-      <section className="rounded-ap-xl bg-elevated shadow-ap-sm" aria-label="Quy cách trận đấu WSDC 2 vs 2">
+      <section className="rounded-ap-xl bg-elevated shadow-ap-sm" aria-label="Quy cách trận đấu 2v2">
         <div className="flex items-center gap-(--s-3) px-(--s-6) pt-(--s-5)">
           <Layers size={18} className="text-label-tertiary" aria-hidden="true" />
-          <h2 className="text-(length:--text-headline) font-semibold leading-(--leading-snug)">Quy cách trận đấu WSDC 2 vs 2</h2>
+          <h2 className="text-(length:--text-headline) font-semibold leading-(--leading-snug)">Quy cách trận đấu 2v2</h2>
         </div>
         <dl className="grid grid-cols-2 divide-separator p-(--s-3) sm:grid-cols-4 sm:divide-x">
           {[
-            { label: "Định dạng", value: "2 vs 2 (Team Match)", accent: false },
+            { label: "Định dạng", value: "2v2 (Đồng đội)", accent: false },
             { label: "Thời gian mỗi lượt", value: `${timeLimit} giây`, accent: true },
             { label: "Số vòng đấu", value: "3 vòng chuẩn", accent: false },
-            { label: "Giám sát & Chấm điểm", value: "AI Rubric & Giám khảo", accent: false },
+            { label: "Giám sát & Chấm điểm", value: "AI & Giám khảo", accent: false },
           ].map((item) => (
             <div key={item.label} className="space-y-(--s-1) px-(--s-4) py-(--s-3)">
               <dt className="text-(length:--text-caption) text-label-secondary">{item.label}</dt>
@@ -474,7 +474,7 @@ const Debate2v2Lobby: React.FC = () => {
       {/* ─────────────  5. ACTIONS  ───────────── */}
       <div className="flex flex-col items-stretch justify-between gap-(--s-3) sm:flex-row sm:items-center">
         <button type="button" onClick={() => navigate("/debater/dashboard")} className={textAction}>
-          Quay lại Dashboard
+          Quay lại Tổng quan
         </button>
 
         <div className="flex flex-col items-stretch gap-(--s-3) sm:flex-row sm:items-center sm:gap-(--s-5)">
@@ -517,7 +517,7 @@ const Debate2v2Lobby: React.FC = () => {
       >
         <div className="space-y-(--s-4)">
           <p className="text-(length:--text-callout) leading-(--leading-body) text-label-secondary">
-            Nhập mã ID phiên tranh biện 2 vs 2 do bạn bè hoặc người tổ chức chia sẻ. Bạn có thể chọn phe ưu tiên hoặc để hệ thống tự động cân bằng số lượng thành viên (2 PRO / 2 CON).
+            Nhập mã phòng tranh biện 2v2 do bạn bè hoặc ban tổ chức chia sẻ. Bạn có thể chọn phe ưu tiên hoặc để hệ thống tự động cân bằng số lượng thành viên (2 Ủng hộ / 2 Phản đối).
           </p>
 
           <Input
@@ -541,8 +541,8 @@ const Debate2v2Lobby: React.FC = () => {
               className={fieldClass}
             >
               <option value="">Tự động xếp cân bằng (Khuyến nghị)</option>
-              <option value={SystemDebateSide.PRO}>Phe Ủng hộ (Team PRO)</option>
-              <option value={SystemDebateSide.CON}>Phe Phản đối (Team CON)</option>
+              <option value={SystemDebateSide.PRO}>Phe Ủng hộ</option>
+              <option value={SystemDebateSide.CON}>Phe Phản đối</option>
             </select>
           </div>
         </div>

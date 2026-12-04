@@ -1318,9 +1318,9 @@ const DebateRoom: React.FC = () => {
       : isDebaterTurnInAiMode);
 
   const cannotSpeakReason = userRoleInRoom === "Judge"
-    ? "Bạn đang ở chế độ Giám khảo theo dõi trận đấu (Read-only)."
+    ? "Bạn đang ở chế độ Giám khảo theo dõi trận đấu (Chỉ xem)."
     : userRoleInRoom === "Spectator"
-      ? "Bạn đang ở chế độ Giám sát/Khán giả theo dõi trận đấu (Read-only)."
+      ? "Bạn đang ở chế độ Giám sát/Khán giả theo dõi trận đấu (Chỉ xem)."
       : EffectiveDebateCompleted
         ? "Đã hoàn thành 3 vòng tranh biện. Nhấn 'Nộp bài' ở góc trên để xem kết quả."
         : isAiDeviceSetup
@@ -1736,8 +1736,8 @@ const DebateRoom: React.FC = () => {
 
         const expiredSideLabel =
           sessionDetails?.currentTurnSide === 1 || String(sessionDetails?.currentTurnSide) === "PRO"
-            ? "phe Ủng hộ (PRO)"
-            : "phe Phản đối (CON)";
+            ? "phe Ủng hộ"
+            : "phe Phản đối";
 
         setRoomFeedback({
           text: `Đã hết thời gian lượt của ${expiredSideLabel} (Vòng ${currentRound} - ${roundLabel}). Đang chuyển sang lượt tiếp theo...`,
@@ -1922,7 +1922,7 @@ const DebateRoom: React.FC = () => {
         return {
           userId: Number(p.userId),
           name: p.speakerName || "Đối thủ",
-          sideLabel: isProSide ? "Ủng hộ (PRO)" : "Phản đối (CON)",
+          sideLabel: isProSide ? "Ủng hộ" : "Phản đối",
           isOpponent,
         };
       });
@@ -4262,7 +4262,7 @@ const DebateRoom: React.FC = () => {
     ? [
       {
         type: "strategy" as const,
-        label: "Gợi ý phản biện (AI Hint — Miễn phí)",
+        label: "Gợi ý phản biện AI (Miễn phí)",
         content: aiHintText || "",
         suggestedEvidence: aiHintEvidence.length > 0 ? aiHintEvidence : undefined,
       },
@@ -4384,7 +4384,7 @@ const DebateRoom: React.FC = () => {
 
   // Team Roster Groups for DebateSidebar (when in 1v1 / 2v2 / competition mode)
   const proTeamGroup: DebateTeamGroup = {
-    teamName: "Đội Ủng hộ (PRO)",
+    teamName: "Đội Ủng hộ",
     members:
       proParticipants.length > 0
         ? proParticipants.map((p, idx) => ({
@@ -4406,7 +4406,7 @@ const DebateRoom: React.FC = () => {
   };
 
   const conTeamGroup: DebateTeamGroup = {
-    teamName: "Đội Phản đối (CON)",
+    teamName: "Đội Phản đối",
     members:
       conParticipants.length > 0
         ? conParticipants.map((p, idx) => ({
@@ -4861,7 +4861,7 @@ const DebateRoom: React.FC = () => {
               <div className="flex items-center gap-2 flex-wrap">
                 <span className="px-3 py-1 rounded-full text-xs font-bold bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 border border-amber-300 dark:border-amber-700/60 flex items-center gap-1.5">
                   <span className="w-2 h-2 rounded-full bg-amber-500 animate-pulse" />
-                  <span>Phòng chờ (Waiting)</span>
+                  <span>Phòng chờ</span>
                 </span>
                 <span className="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
                   {is2v2 ? "Tranh biện 2 vs 2" : "Đối kháng 1 vs 1 P2P"}
@@ -4965,7 +4965,7 @@ const DebateRoom: React.FC = () => {
               <div className="flex items-center justify-between pb-2 border-b border-blue-100 dark:border-slate-800">
                 <div className="flex items-center gap-2 font-bold text-[#0B5ED7] dark:text-[#60A5FA] text-sm">
                   <Shield size={16} />
-                  <span>Phe Ủng Hộ (PRO)</span>
+                  <span>Phe Ủng hộ</span>
                 </div>
                 <span className="text-xs font-bold px-2 py-0.5 rounded-full bg-blue-100 dark:bg-blue-950 text-blue-800 dark:text-blue-300">
                   {proParticipants.length}/{seatsPerSide}
@@ -5013,7 +5013,7 @@ const DebateRoom: React.FC = () => {
                           className="inline-flex items-center gap-1 text-[11px] px-2.5 py-1 bg-rose-50 text-rose-700 hover:bg-rose-100 dark:bg-rose-950/60 dark:text-rose-300 dark:hover:bg-rose-900/70 rounded-lg font-semibold transition-colors cursor-pointer"
                         >
                           <UserX size={12} />
-                          <span>Kick</span>
+                          <span>Mời ra</span>
                         </button>
                       )}
                     </div>
@@ -5031,7 +5031,7 @@ const DebateRoom: React.FC = () => {
               <div className="flex items-center justify-between pb-2 border-b border-rose-100 dark:border-slate-800">
                 <div className="flex items-center gap-2 font-bold text-rose-700 dark:text-rose-400 text-sm">
                   <Flame size={16} />
-                  <span>Phe Phản Đối (CON)</span>
+                  <span>Phe Phản đối</span>
                 </div>
                 <span className="text-xs font-bold px-2 py-0.5 rounded-full bg-rose-100 dark:bg-rose-950 text-rose-800 dark:text-rose-300">
                   {conParticipants.length}/{seatsPerSide}
@@ -5079,7 +5079,7 @@ const DebateRoom: React.FC = () => {
                           className="inline-flex items-center gap-1 text-[11px] px-2.5 py-1 bg-rose-50 text-rose-700 hover:bg-rose-100 dark:bg-rose-950/60 dark:text-rose-300 dark:hover:bg-rose-900/70 rounded-lg font-semibold transition-colors cursor-pointer"
                         >
                           <UserX size={12} />
-                          <span>Kick</span>
+                          <span>Mời ra</span>
                         </button>
                       )}
                     </div>
@@ -5167,7 +5167,7 @@ const DebateRoom: React.FC = () => {
           ) : userRoleInRoom === "Debater" ? (
             <P2pCameraPanel
               myName={user?.fullName || "Bạn"}
-              mySideLabel={debaterSide === "pro" ? "Ủng hộ (PRO)" : "Phản đối (CON)"}
+              mySideLabel={debaterSide === "pro" ? "Ủng hộ" : "Phản đối"}
               peers={p2pPeers}
               localStream={devices.stream}
               remoteStreams={roomVideo.streams}
@@ -5540,7 +5540,7 @@ const DebateRoom: React.FC = () => {
                 </div>
                 <div>
                   <h3 className="text-sm font-black text-slate-900 dark:text-slate-100">
-                    Kick người tham gia
+                    Mời ra khỏi phòng
                   </h3>
                   <p className="text-xs text-slate-500 dark:text-slate-400">
                     Mời <strong className="text-slate-800 dark:text-slate-200">{kickTarget.speakerName}</strong> ra khỏi phòng chờ
@@ -5559,14 +5559,14 @@ const DebateRoom: React.FC = () => {
 
             <div className="space-y-1.5">
               <label className="block text-xs font-bold text-slate-700 dark:text-slate-300">
-                Lý do kick <span className="text-rose-500">*</span>
+                Lý do mời rời phòng <span className="text-rose-500">*</span>
               </label>
               <textarea
                 rows={3}
                 maxLength={500}
                 value={kickReason}
                 onChange={(e) => setKickReason(e.target.value)}
-                placeholder="Nhập lý do mời rời phòng (sẽ hiển thị trực tiếp cho người bị kick)..."
+                placeholder="Nhập lý do mời rời phòng (sẽ hiển thị trực tiếp cho người được mời ra)..."
                 className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900/70 px-3 py-2.5 text-xs sm:text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-rose-500/40 focus:border-rose-500 resize-none"
               />
               <p className="text-[11px] text-slate-400 text-right">{kickReason.trim().length}/500</p>
@@ -5602,13 +5602,13 @@ const DebateRoom: React.FC = () => {
                       setKickReason("");
                     } else {
                       setRoomFeedback({
-                        text: res.message || "Không thể kick người tham gia.",
+                        text: res.message || "Không thể mời người tham gia ra khỏi phòng.",
                         type: "error",
                       });
                     }
                   } catch (err) {
                     setRoomFeedback({
-                      text: getErrorMessage(err, "Lỗi khi kick người tham gia."),
+                      text: getErrorMessage(err, "Lỗi khi mời người tham gia ra khỏi phòng."),
                       type: "error",
                     });
                   } finally {
@@ -5618,7 +5618,7 @@ const DebateRoom: React.FC = () => {
                 className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 {isKicking ? <Loader2 size={14} className="animate-spin" /> : <UserX size={14} />}
-                <span>Xác nhận kick</span>
+                <span>Xác nhận mời ra</span>
               </button>
             </div>
           </div>
@@ -5637,7 +5637,7 @@ const DebateRoom: React.FC = () => {
                 Bạn đã bị mời ra khỏi phòng
               </h3>
               <p className="text-xs text-slate-500 dark:text-slate-400">
-                Chủ phòng <strong className="text-slate-800 dark:text-slate-200">{kickedNotice.hostFullName}</strong> đã kick bạn khỏi phòng chờ.
+                Chủ phòng <strong className="text-slate-800 dark:text-slate-200">{kickedNotice.hostFullName}</strong> đã mời bạn rời khỏi phòng chờ.
               </p>
             </div>
             <div className="rounded-xl bg-rose-50/80 dark:bg-rose-950/30 border border-rose-200/80 dark:border-rose-800/50 p-3.5 text-left">
