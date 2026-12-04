@@ -302,6 +302,7 @@ const OverviewTab: React.FC<Props> = ({ competition, isOwner, onChanged }) => {
             setError("");
             void onChanged();
           }}
+          onImageChange={() => void onChanged()}
         />
       )}
 

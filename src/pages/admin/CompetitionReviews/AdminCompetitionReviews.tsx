@@ -3,6 +3,7 @@ import { Link, useLocation, useNavigate } from "react-router-dom";
 import { AlertCircle, ChevronLeft, ChevronRight, Loader2, Search } from "lucide-react";
 import adminApi from "../../../api/adminApi";
 import AppToast from "../../../components/common/AppToast";
+import CompetitionCover from "../../../components/competition/cover/CompetitionCover";
 import { useDebounce } from "../../../hooks/useDebounce";
 import type { AdminCompetitionReviewItem, AdminCompetitionReviewList, AdminReviewStatusFilter } from "../../../types/competitionReview.types";
 import { formatLocalDateTime } from "../../../utils/competitionTime";
@@ -176,6 +177,9 @@ const AdminCompetitionReviews: React.FC = () => {
                   className="cursor-pointer transition-colors duration-(--t-fast) hover:bg-canvas-secondary"
                 >
                   <td className="px-(--s-4) py-(--s-3)">
+                    <div className="flex items-start gap-(--s-3)">
+                    <CompetitionCover imageUrl={c.imageUrl} title={c.title} size="thumb" className="aspect-video w-16 shrink-0 rounded-ap-sm" />
+                    <div className="min-w-0">
                     <Link
                       to={`/admin/competition-reviews/${c.competitionId}`}
                       onClick={(e) => e.stopPropagation()}
@@ -186,6 +190,8 @@ const AdminCompetitionReviews: React.FC = () => {
                     <div className="mt-1 flex flex-wrap gap-1">
                       <span className={`${badge} bg-canvas-secondary text-label-secondary`}>{typeLabel(c.competitionType)}</span>
                       {c.approvalStatus !== "Pending" && <span className={`${badge} ${approvalTone(c.approvalStatus)}`}>{approvalLabel(c.approvalStatus)}</span>}
+                    </div>
+                    </div>
                     </div>
                   </td>
                   <td className="px-(--s-4) py-(--s-3)">

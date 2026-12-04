@@ -4,6 +4,7 @@ import { AlertCircle, ClipboardCheck, Gavel, Plus, RefreshCw, Trophy, UserCheck,
 import organizerApi from "../../../api/organizerApi";
 import CompetitionFormModal from "../../../components/competition/management/CompetitionFormModal";
 import CompetitionTime from "../../../components/competition/common/CompetitionTime";
+import CompetitionCover from "../../../components/competition/cover/CompetitionCover";
 import { OrganizerCompetitionItem } from "../../../types";
 import { useAuth } from "../../../hooks/useAuth";
 import { ROLES } from "../../../utils/constants";
@@ -136,8 +137,9 @@ const OrganizerCompetitions: React.FC = () => {
       <li key={c.competitionId}>
         <Link
           to={`/organizer/competitions/${c.competitionId}`}
-          className={`${surface} flex h-full flex-col gap-(--s-4) p-(--s-5) transition-shadow duration-(--t-base) hover:shadow-ap-md focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-accent/30`}
+          className={`${surface} flex h-full flex-col gap-(--s-4) overflow-hidden p-(--s-5) transition-shadow duration-(--t-base) hover:shadow-ap-md focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-accent/30 motion-reduce:transition-none`}
         >
+          <CompetitionCover imageUrl={c.imageUrl} title={c.title} className="-mx-(--s-5) -mt-(--s-5) aspect-video" />
           <div className="flex flex-wrap items-center gap-(--s-2)">
             <span className={`${badge} ${c.myRole === "Owner" ? "bg-accent-soft text-accent" : "bg-canvas-secondary text-label-secondary"}`}>
               {roleLabel(c.myRole)}
@@ -331,11 +333,12 @@ const OrganizerCompetitions: React.FC = () => {
         </div>
       )}
 
-      {canCreate && <CompetitionFormModal isOpen={createOpen} onClose={() => setCreateOpen(false)} onSuccess={(created) => {
+      {canCreate && <CompetitionFormModal isOpen={createOpen} onClose={() => setCreateOpen(false)} onSuccess={(created, extra) => {
             // A new competition must be approved: straight to the papers
             if (created?.competitionId) {
+              const coverNote = extra?.coverError ? ` Chưa tải được ảnh bìa (${extra.coverError}); bạn có thể tải lại ở tab Tổng quan.` : "";
               navigate(`/organizer/competitions/${created.competitionId}/review`, {
-                state: { notice: "Đã tạo giải. Tải giấy tờ và gửi duyệt để mở đăng ký." },
+                state: { notice: `Đã tạo giải. Tải giấy tờ và gửi duyệt để mở đăng ký.${coverNote}` },
               });
             } else void load();
           }}

@@ -34,6 +34,8 @@ export interface AdminCompetitionListItem {
   createdAt: string;
   participants: number;
   maxParticipants: number | null;
+  /** Cover image: a relative "/api/competitions/{id}/image?v=…" (use resolveImageUrl), null when none. */
+  imageUrl?: string | null;
 }
 
 export interface AdminCompetitionList {

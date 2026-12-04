@@ -24,6 +24,8 @@ export interface OrganizerCompetitionItem {
   completedAt?: string | null;
   approvalStatus?: "NotSubmitted" | "Pending" | "Approved" | "Rejected";
   expectedReviewBy?: string | null;
+  /** Cover image: a relative "/api/competitions/{id}/image?v=…" (use resolveImageUrl), null when none. */
+  imageUrl?: string | null;
 }
 
 /** GET /api/organizer/matches */

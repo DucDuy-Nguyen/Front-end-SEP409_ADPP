@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams } from "react-router-dom";
 import { AlertCircle, ChevronLeft, Loader2, RefreshCw } from "lucide-react";
 import adminApi from "../../../api/adminApi";
 import AppToast from "../../../components/common/AppToast";
+import AdminCoverPanel from "../../../components/competition/cover/AdminCoverPanel";
 import ModerationDialog, { MODERATION_COPY } from "../../../components/competition/moderation/ModerationDialog";
 import ReviewDocumentList from "../../../components/competition/review/ReviewDocumentList";
 import ReviewStatusCard from "../../../components/competition/review/ReviewStatusCard";
@@ -218,6 +219,15 @@ const AdminCompetitionReviewDetailPage: React.FC = () => {
         <Link to="/admin/competition-reviews" className="inline-flex min-h-9 items-center gap-1 text-(length:--text-callout) text-accent hover:underline">
           <ChevronLeft size={16} aria-hidden="true" /> Duyệt giải đấu
         </Link>
+        <AdminCoverPanel
+          competitionId={c.competitionId}
+          title={c.title}
+          imageUrl={c.imageUrl}
+          onRemoved={() => {
+            setDetail((d) => (d ? { ...d, competition: { ...d.competition, imageUrl: null } } : d));
+            setToast("Đã gỡ ảnh bìa");
+          }}
+        />
         <div className="flex flex-wrap items-center gap-(--s-2)">
           <span className={`${badge} bg-canvas-secondary text-label-secondary`}>{typeLabel(c.competitionType)}</span>
           <span

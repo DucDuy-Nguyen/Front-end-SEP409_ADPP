@@ -10,6 +10,8 @@ import { CompetitionDetail, CreateCompetitionDto, PatchCompetitionDto, Competiti
 import { toDateInputString, parseApiDate } from "../../../utils/formatDate";
 import createCompetitionBg from "../../../assets/images/banners/create-competition-bg.webp";
 import AdppMascot from "../../common/AdppMascot";
+import CompetitionCoverEditor from "../cover/CompetitionCoverEditor";
+import { coverErrorMessage } from "../../../utils/competitionImage";
 import { useOrganizerTerms } from "../../terms/OrganizerTermsGate";
 import {
   DEFAULT_TURN_PREP_SECONDS,
@@ -24,7 +26,10 @@ interface Props {
   isOpen: boolean;
   onClose: () => void;
   competitionToEdit?: CompetitionDetail | null;
-  onSuccess: (createdOrUpdatedComp?: CompetitionDetail) => void;
+  /** extra.coverError: the competition was created but its cover image could not be uploaded. */
+  onSuccess: (createdOrUpdatedComp?: CompetitionDetail, extra?: { coverError?: string }) => void;
+  /** Editing: the cover was uploaded or removed (it is saved at once, not with "Lưu thay đổi"). */
+  onImageChange?: (imageUrl: string | null) => void;
 }
 
 interface FormErrors {
@@ -59,6 +64,7 @@ const CompetitionFormModal: React.FC<Props> = ({
   onClose,
   competitionToEdit,
   onSuccess,
+  onImageChange,
 }) => {
   const isEditing = Boolean(competitionToEdit);
   const { openGate: openOrganizerTerms } = useOrganizerTerms();
@@ -79,6 +85,10 @@ const CompetitionFormModal: React.FC<Props> = ({
   const [matchTurnMinutes, setMatchTurnMinutes] = useState<number | "">(TURN_MINUTES.fallback);
   // Preparation before each turn (0–300 s, step 15; 0 = speak at once)
   const [matchTurnPrepSeconds, setMatchTurnPrepSeconds] = useState<number | "">(DEFAULT_TURN_PREP_SECONDS);
+
+  // Creating: the cover picked before the competition exists, uploaded right after it is created (needs the id)
+  const [pendingCover, setPendingCover] = useState<File | null>(null);
+  const [coverProgress, setCoverProgress] = useState<number | null>(null);
 
   const [fieldErrors, setFieldErrors] = useState<FormErrors>({});
   const [loading, setLoading] = useState(false);
@@ -147,6 +157,8 @@ const CompetitionFormModal: React.FC<Props> = ({
     setFieldErrors({});
     setServerError(null);
     setNeedsTopUp(false);
+    setPendingCover(null);
+    setCoverProgress(null);
   }, [competitionToEdit, isOpen]);
 
   // Validation function
@@ -306,7 +318,21 @@ const CompetitionFormModal: React.FC<Props> = ({
           if (typeof window !== "undefined") {
             window.dispatchEvent(new Event("entitlements_updated"));
           }
-          onSuccess(res.data);
+          let created = res.data;
+          let coverError: string | undefined;
+          if (pendingCover && created?.competitionId) {
+            setCoverProgress(0);
+            try {
+              const img = await competitionApi.uploadImage(created.competitionId, pendingCover, setCoverProgress);
+              if (img?.success && img.data) created = { ...created, imageUrl: img.data.imageUrl ?? null };
+              else coverError = img?.message || "Không tải được ảnh bìa.";
+            } catch (imgErr) {
+              coverError = coverErrorMessage(imgErr, "Không tải được ảnh bìa.");
+            } finally {
+              setCoverProgress(null);
+            }
+          }
+          onSuccess(created, coverError ? { coverError } : undefined);
           onClose();
         } else {
           setServerError(res.message || "Tạo cuộc thi thất bại.");
@@ -410,6 +436,31 @@ const CompetitionFormModal: React.FC<Props> = ({
                 Nạp thêm Credit
               </Link>
             )}
+          </div>
+        )}
+
+        {/* Cover image: picked now and uploaded after creating; uploaded at once when editing */}
+        <CompetitionCoverEditor
+          competitionId={isEditing ? competitionToEdit?.competitionId : null}
+          title={title.trim() || competitionToEdit?.title || "Giải đấu mới"}
+          imageUrl={competitionToEdit?.imageUrl ?? null}
+          disabled={loading || Boolean(competitionToEdit?.isBlocked)}
+          onChange={onImageChange}
+          onPendingFileChange={setPendingCover}
+        />
+        {coverProgress !== null && (
+          <div className="space-y-1" aria-live="polite">
+            <p className="text-(length:--text-caption) text-label-secondary">Đã tạo giải, đang tải ảnh bìa... {coverProgress}%</p>
+            <div
+              role="progressbar"
+              aria-label="Tiến trình tải ảnh bìa"
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-valuenow={coverProgress}
+              className="h-1.5 overflow-hidden rounded-full bg-separator"
+            >
+              <div className="h-full rounded-full bg-accent transition-[width] duration-(--t-base) motion-reduce:transition-none" style={{ width: `${coverProgress}%` }} />
+            </div>
           </div>
         )}
 

@@ -22,8 +22,7 @@ import CompetitionTime from "../../../components/competition/common/CompetitionT
 import { formatDate } from "../../../utils/formatDate";
 import { IllustratedPageBanner, AdppMascot, EmptyState } from "../../../components/common";
 import competitionBg from "../../../assets/images/banners/competition-bg.webp";
-import debate2v2Bg from "../../../assets/images/banners/debate-2v2-bg.webp";
-import tournamentVictoryBg from "../../../assets/images/banners/tournament-victory-bg.webp";
+import CompetitionCover from "../../../components/competition/cover/CompetitionCover";
 
 // ── Leaderboard empty state ──────────────────────────────────────────
 
@@ -333,11 +332,6 @@ const Competitions: React.FC = () => {
                 const isOpenReg = comp.status === "OpenRegistration";
                 const isOngoing = comp.status === "Ongoing";
                 const isCompleted = comp.status === "Completed";
-                const coverImg = isCompleted
-                  ? tournamentVictoryBg
-                  : String(comp.competitionType).toUpperCase() === "TEAM"
-                  ? debate2v2Bg
-                  : competitionBg;
 
                 return (
                   <article
@@ -353,14 +347,11 @@ const Competitions: React.FC = () => {
                     }}
                     className={`${surface} group flex cursor-pointer flex-col overflow-hidden transition-[transform,box-shadow] duration-(--t-base) ease-ap hover:-translate-y-0.5 hover:shadow-ap-md motion-reduce:transform-none focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-accent/30 sm:flex-row sm:items-stretch`}
                   >
-                    <div className="relative h-32 w-full sm:h-auto sm:w-48 shrink-0 overflow-hidden bg-slate-900">
-                      <img
-                        src={coverImg}
-                        alt={comp.title}
-                        loading="lazy"
-                        className="h-full w-full object-cover object-right transition-transform duration-300 group-hover:scale-105"
-                      />
-                    </div>
+                    <CompetitionCover
+                      imageUrl={comp.imageUrl}
+                      title={comp.title}
+                      className="aspect-video w-full shrink-0 sm:aspect-auto sm:min-h-27 sm:w-48"
+                    />
 
                     <div className="min-w-0 flex-1 space-y-(--s-2) p-(--s-5) sm:p-(--s-6)">
                       <div className="flex flex-wrap items-center gap-(--s-2)">
