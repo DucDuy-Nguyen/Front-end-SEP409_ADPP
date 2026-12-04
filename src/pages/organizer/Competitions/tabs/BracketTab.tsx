@@ -3,7 +3,7 @@ import { formatUserCode } from "../../../../utils/userCode";
 import { AlertCircle, CheckCircle2, DoorClosed, DoorOpen, Info, Loader2, Play, PlayCircle, RotateCcw, X } from "lucide-react";
 import competitionApi from "../../../../api/competitionApi";
 import organizerApi from "../../../../api/organizerApi";
-import topicApi from "../../../../api/topicApi";
+import CompetitionTopicPicker from "../../../../components/competition/match/CompetitionTopicPicker";
 import CompetitionBracketView from "../../../../components/competition/bracket/CompetitionBracketView";
 import { seatsFromBracket, type Seats } from "../../../../components/competition/bracket/seating";
 import BracketSeatingBoard from "./BracketSeatingBoard";
@@ -26,8 +26,8 @@ import { reviewPath, useFromHere, watchPath } from "../../shared/organizerNav";
 import { CalendarClock } from "lucide-react";
 import { formatMatchTime } from "../../../../utils/competitionTime";
 import type { OrganizerMatchItem } from "../../../../types";
-import { Bracket, BracketMatch, CompetitionDetail, CompetitionJudge, Topic } from "../../../../types";
-import { dangerBtn, errorMessage, fieldClass, primaryBtn, secondaryBtn } from "../../shared/organizerUi";
+import { Bracket, BracketMatch, CompetitionDetail, CompetitionJudge } from "../../../../types";
+import { dangerBtn, errorMessage, primaryBtn, secondaryBtn } from "../../shared/organizerUi";
 
 interface Props {
   competition: CompetitionDetail;
@@ -40,7 +40,6 @@ interface Props {
 }
 
 const NO_JUDGE_ASSIGN = ["Bye", "Completed", "Cancelled"];
-const topicIdOf = (t: Topic) => Number(t.topicId ?? t.id);
 
 const BracketTab: React.FC<Props> = ({ competition, judges, isOwner, isJudge = false, onChanged }) => {
   const id = competition.competitionId;
@@ -50,7 +49,6 @@ const BracketTab: React.FC<Props> = ({ competition, judges, isOwner, isJudge = f
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [preparing, setPreparing] = useState<BracketMatch | null>(null);
-  const [topics, setTopics] = useState<Topic[] | null>(null);
   const [topicChoice, setTopicChoice] = useState("");
   // The bracket as the tab sees it: decides between seating and the read view
   const [bracket, setBracket] = useState<Bracket | null>(null);
@@ -193,19 +191,10 @@ const BracketTab: React.FC<Props> = ({ competition, judges, isOwner, isJudge = f
       `Đã giao trận ${m.bracketPosition} cho ${value === "" ? "chủ giải" : judgeName(Number(value))}.`
     );
 
-  const openPrepare = async (m: BracketMatch) => {
+  const openPrepare = (m: BracketMatch) => {
     setPreparing(m);
     setDialogError("");
     setTopicChoice("");
-    if (topics === null || topics.length === 0) {
-      try {
-        const res = await topicApi.getAll({ pageSize: 100, isActive: true });
-        setTopics(res?.success && res.data?.items ? res.data.items : []);
-      } catch {
-        setTopics([]);
-        setDialogError("Không tải được danh sách chủ đề. Đóng hộp thoại và mở lại để thử lại.");
-      }
-    }
   };
 
   const prepare = async () => {
@@ -585,17 +574,15 @@ const BracketTab: React.FC<Props> = ({ competition, judges, isOwner, isJudge = f
                 <X size={16} aria-hidden="true" />
               </button>
             </div>
-            <label htmlFor="prepare-topic" className="block text-(length:--text-callout) text-label-secondary">
-              Chủ đề cho trận
-            </label>
-            <select id="prepare-topic" value={topicChoice} onChange={(e) => setTopicChoice(e.target.value)} className={`${fieldClass} cursor-pointer`}>
-              <option value="">{topics === null ? "Đang tải chủ đề..." : "Chọn chủ đề"}</option>
-              {(topics ?? []).map((t) => (
-                <option key={topicIdOf(t)} value={topicIdOf(t)}>
-                  {t.title}
-                </option>
-              ))}
-            </select>
+            <CompetitionTopicPicker
+              id="prepare-topic"
+              competitionId={id}
+              roundNumber={bracket?.rounds.find((r) => r.matches.some((m) => m.matchId === preparing.matchId))?.roundNumber ?? null}
+              value={topicChoice}
+              onChange={setTopicChoice}
+              onError={setDialogError}
+              disabled={busy !== null}
+            />
             <MatchTimingSection
               competitionId={id}
               matchId={preparing.matchId}
