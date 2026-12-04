@@ -37,6 +37,10 @@ export interface CompetitionListItem {
   completedAt?: string | null;
   /** Cover image: a relative "/api/competitions/{id}/image?v=…" (use resolveImageUrl), null when none. */
   imageUrl?: string | null;
+  scale?: string | null;
+  consumedEntitlementType?: string | null;
+  consumedUses?: number | null;
+  remainingUses?: number | null;
 }
 
 export interface CompetitionDetail {
@@ -83,6 +87,10 @@ export interface CompetitionDetail {
   matchTurnPrepSeconds?: number | null;
   /** Cover image: a relative "/api/competitions/{id}/image?v=…" (use resolveImageUrl), null when none. */
   imageUrl?: string | null;
+  scale?: string | null;
+  consumedEntitlementType?: string | null;
+  consumedUses?: number | null;
+  remainingUses?: number | null;
 }
 
 export interface CreateCompetitionDto {
@@ -504,6 +512,10 @@ export interface MyCompetition {
   matches: MyMatch[];
   /** Cover image: a relative "/api/competitions/{id}/image?v=…" (use resolveImageUrl), null when none. */
   imageUrl?: string | null;
+  scale?: string | null;
+  consumedEntitlementType?: string | null;
+  consumedUses?: number | null;
+  remainingUses?: number | null;
 }
 
 export type MyCompetitionScope = "active" | "history";

@@ -2,7 +2,13 @@ import React, { useEffect, useId, useRef, useState } from "react";
 import { AlertCircle, ImagePlus, RefreshCw, Trash2, Upload } from "lucide-react";
 import competitionApi from "../../../api/competitionApi";
 import CompetitionCover from "./CompetitionCover";
-import { COVER_IMAGE_ACCEPT, coverErrorMessage, validateCoverFile } from "../../../utils/competitionImage";
+import {
+  COVER_IMAGE_ACCEPT,
+  coverErrorMessage,
+  formatCoverFileSize,
+  optimizeCoverImage,
+  validateCoverFile,
+} from "../../../utils/competitionImage";
 
 interface Props {
   /** Absent while creating: the file is only picked (onPendingFileChange) and uploaded once the competition exists. */
@@ -83,16 +89,17 @@ const CompetitionCoverEditor: React.FC<Props> = ({ competitionId, title, imageUr
     setError("");
     setProgress(0);
     try {
-      const res = await competitionApi.uploadImage(competitionId, pending, setProgress);
+      const fileToUpload = await optimizeCoverImage(pending);
+      const res = await competitionApi.uploadImage(competitionId, fileToUpload, setProgress);
       if (res?.success && res.data) {
         setCurrent(res.data.imageUrl ?? null);
         onChange?.(res.data.imageUrl ?? null);
         clearPending();
       } else {
-        setError(res?.message || "Không tải được ảnh bìa.");
+        setError(res?.message || "Tải ảnh thất bại. Vui lòng thử lại.");
       }
     } catch (err) {
-      setError(coverErrorMessage(err, "Không tải được ảnh bìa."));
+      setError(coverErrorMessage(err, "Tải ảnh thất bại. Vui lòng thử lại."));
     } finally {
       setProgress(null);
     }
@@ -138,7 +145,7 @@ const CompetitionCoverEditor: React.FC<Props> = ({ competitionId, title, imageUr
           Ảnh bìa
         </h3>
         <p id={hintId} className="text-(length:--text-caption) text-label-secondary">
-          PNG, JPG hoặc WebP · tối đa 5 MB · tỉ lệ 16:9
+          PNG, JPG hoặc WebP · tối đa 50 MB · tỉ lệ 16:9
         </p>
       </div>
 
@@ -162,18 +169,18 @@ const CompetitionCoverEditor: React.FC<Props> = ({ competitionId, title, imageUr
             onClick={openPicker}
             disabled={disabled || busy}
             aria-describedby={hintId}
-            className="flex aspect-video w-full cursor-pointer flex-col items-center justify-center gap-(--s-2) bg-canvas-secondary px-(--s-5) text-center text-label-secondary transition-colors duration-(--t-fast) hover:bg-accent-soft hover:text-accent focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-inset focus-visible:ring-accent/40 disabled:cursor-not-allowed disabled:opacity-60 motion-reduce:transition-none"
+            className="flex min-h-[150px] sm:min-h-[172px] w-full cursor-pointer flex-col items-center justify-center gap-(--s-2) bg-canvas-secondary px-(--s-5) py-6 text-center text-label-secondary transition-colors duration-(--t-fast) hover:bg-accent-soft hover:text-accent focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-inset focus-visible:ring-accent/40 disabled:cursor-not-allowed disabled:opacity-60 motion-reduce:transition-none"
           >
             <ImagePlus size={28} aria-hidden="true" />
             <span className="text-(length:--text-callout) font-medium text-label">Kéo thả ảnh vào đây hoặc chọn tệp</span>
-            <span className="text-(length:--text-caption)">Ảnh hiển thị trên thẻ giải và trang chi tiết</span>
+            <span className="text-(length:--text-caption)">Dung lượng ảnh tối đa: 50 MB.</span>
           </button>
         )}
 
         {progress !== null && (
           <div className="absolute inset-x-0 bottom-0 bg-(--glass-bg) px-(--s-4) py-(--s-3) backdrop-blur-md">
             <div className="mb-1 flex justify-between text-(length:--text-caption) text-label">
-              <span>Đang tải ảnh...</span>
+              <span>Đang tải ảnh lên...</span>
               <span className="tabular-nums">{progress}%</span>
             </div>
             <div
@@ -251,8 +258,11 @@ const CompetitionCoverEditor: React.FC<Props> = ({ competitionId, title, imageUr
           )}
         </div>
       )}
-      {deferred && pending && (
-        <p className="text-(length:--text-caption) text-label-secondary">Ảnh sẽ được tải lên ngay sau khi tạo giải.</p>
+      {pending && (
+        <p data-testid="cover-file-meta" className="text-(length:--text-caption) text-label-secondary">
+          <span className="font-medium text-label">{pending.name}</span> · {formatCoverFileSize(pending.size)}
+          {deferred ? " · Ảnh sẽ được tải lên ngay sau khi tạo giải." : ""}
+        </p>
       )}
     </section>
   );

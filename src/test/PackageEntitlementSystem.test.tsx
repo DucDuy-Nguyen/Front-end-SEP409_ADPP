@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, fireEvent } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import Payments from "../pages/debater/Payments/Payments";
 import CompetitionFormModal from "../components/competition/management/CompetitionFormModal";
@@ -157,7 +157,7 @@ describe("Package Entitlement System (Organizer, SignalR, No Legacy Endpoints)",
     expect(screen.queryByTestId("resource-card-reward-points")).not.toBeInTheDocument();
   });
 
-  it("CompetitionFormModal checks scale-specific Organizer entitlement for normal Member and shows Buy Organizer CTA when missing", async () => {
+  it("CompetitionFormModal checks scale-specific Organizer entitlement for normal Member and shows Mua gói tổ chức CTA when missing", async () => {
     render(
       <MemoryRouter>
         <CreditProvider>
@@ -166,14 +166,90 @@ describe("Package Entitlement System (Organizer, SignalR, No Legacy Endpoints)",
       </MemoryRouter>
     );
 
-    // Default maxParticipants=16 => MEDIUM scale => user has 0 MEDIUM rights
-    expect(await screen.findByText(/1 quyền MEDIUM/i)).toBeInTheDocument();
-    expect(await screen.findByText(/Bạn chưa có quyền Organizer quy mô MEDIUM/i)).toBeInTheDocument();
-    const buyOrgLink = screen.getByRole("link", { name: /Mua gói Organizer/i });
+    // Default maxParticipants=16 => MEDIUM scale => user has SMALL=1, MEDIUM=0, LARGE=0
+    expect(
+      await screen.findByText(/Bạn chưa có quyền phù hợp để tạo giải quy mô trung bình\./i)
+    ).toBeInTheDocument();
+    expect(screen.getByText("Thiếu quyền")).toBeInTheDocument();
+    expect(screen.getByText(/1 quyền giải trung bình/i)).toBeInTheDocument();
+    expect(screen.getByTestId("owned-small-count")).toHaveTextContent("1");
+    expect(screen.getByTestId("owned-medium-count")).toHaveTextContent("0");
+    expect(screen.getByTestId("owned-large-count")).toHaveTextContent("0");
+
+    const buyOrgLink = screen.getByRole("link", { name: /Mua gói tổ chức/i });
     expect(buyOrgLink).toHaveAttribute(
       "href",
       "/organizer/payments?highlight=MEDIUM&returnTo=%2Forganizer%2Fcompetitions"
     );
+    expect(screen.getByRole("button", { name: /Tạo cuộc thi/i })).toBeDisabled();
+  });
+
+  it("CompetitionFormModal separates owned SMALL=0 from eligible LARGE=100 when creating SMALL competition", async () => {
+    vi.mocked(paymentApi.getMyOrganizerEntitlements).mockResolvedValueOnce({
+      success: true,
+      message: "ok",
+      data: {
+        totalRemainingRights: 100,
+        totalGrantedRights: 100,
+        totalUsedRights: 0,
+        remainingByScale: { SMALL: 0, MEDIUM: 0, LARGE: 100 },
+        entitlements: [],
+      },
+    });
+
+    render(
+      <MemoryRouter>
+        <CreditProvider>
+          <CompetitionFormModal isOpen={true} onClose={vi.fn()} onSuccess={vi.fn()} />
+        </CreditProvider>
+      </MemoryRouter>
+    );
+
+    // Switch maxParticipants to 8 => SMALL competition
+    const maxParticipantsInput = await screen.findByPlaceholderText(/Ví dụ: 16/i);
+    fireEvent.change(maxParticipantsInput, { target: { value: "8" } });
+
+    expect(await screen.findByText("Đủ quyền")).toBeInTheDocument();
+    expect(screen.getByTestId("owned-small-count")).toHaveTextContent("0");
+    expect(screen.getByTestId("owned-medium-count")).toHaveTextContent("0");
+    expect(screen.getByTestId("owned-large-count")).toHaveTextContent("100");
+    expect(
+      screen.getByText(/Quyền giải lớn được sử dụng cho mọi quy mô\. Thí sinh tham gia miễn phí\./i)
+    ).toBeInTheDocument();
+    expect(screen.getByText(/1 quyền giải lớn/i)).toBeInTheDocument();
+    expect(screen.getByTestId("expected-remaining-after")).toHaveTextContent("100 → 99");
+    expect(screen.queryByText(/Quyền SMALL hiện có/i)).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /Mua gói tổ chức/i })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Tạo cuộc thi/i })).not.toBeDisabled();
+  });
+
+  it("CompetitionFormModal prioritizes SMALL over MEDIUM/LARGE when all three scales are owned", async () => {
+    vi.mocked(paymentApi.getMyOrganizerEntitlements).mockResolvedValueOnce({
+      success: true,
+      message: "ok",
+      data: {
+        totalRemainingRights: 4,
+        totalGrantedRights: 4,
+        totalUsedRights: 0,
+        remainingByScale: { SMALL: 2, MEDIUM: 1, LARGE: 1 },
+        entitlements: [],
+      },
+    });
+
+    render(
+      <MemoryRouter>
+        <CreditProvider>
+          <CompetitionFormModal isOpen={true} onClose={vi.fn()} onSuccess={vi.fn()} />
+        </CreditProvider>
+      </MemoryRouter>
+    );
+
+    const maxParticipantsInput = await screen.findByPlaceholderText(/Ví dụ: 16/i);
+    fireEvent.change(maxParticipantsInput, { target: { value: "8" } });
+
+    expect(await screen.findByText("Đủ quyền")).toBeInTheDocument();
+    expect(screen.getByText(/1 quyền giải nhỏ/i)).toBeInTheDocument();
+    expect(screen.getByTestId("expected-remaining-after")).toHaveTextContent("2 → 1");
   });
 
   it("refetches Debate Passes and Organizer Entitlements when SignalR EntitlementUpdated fires", async () => {

@@ -1,4 +1,5 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
+import { AlertCircle, CheckCircle2, RefreshCw } from "lucide-react";
 import Modal from "../../common/Modal";
 import Button from "../../common/Button";
 import competitionApi from "../../../api/competitionApi";
@@ -8,10 +9,16 @@ import { useAuth } from "../../../hooks/useAuth";
 import { ROLES } from "../../../utils/constants";
 import { CompetitionDetail, CreateCompetitionDto, PatchCompetitionDto, CompetitionType } from "../../../types";
 import { toDateInputString, parseApiDate } from "../../../utils/formatDate";
-import createCompetitionBg from "../../../assets/images/banners/create-competition-bg.webp";
-import AdppMascot from "../../common/AdppMascot";
 import CompetitionCoverEditor from "../cover/CompetitionCoverEditor";
-import { coverErrorMessage } from "../../../utils/competitionImage";
+import { coverErrorMessage, optimizeCoverImage } from "../../../utils/competitionImage";
+import {
+  COMPETITION_SCALE_META,
+  evaluateOrganizerEntitlements,
+  getRequiredScaleFromParticipants,
+  getScaleCompetitionLabel,
+  getScaleRightLabel,
+  getScaleShortLabel,
+} from "../../../utils/organizerEntitlements";
 import { useOrganizerTerms } from "../../terms/OrganizerTermsGate";
 import {
   DEFAULT_TURN_PREP_SECONDS,
@@ -95,15 +102,38 @@ const CompetitionFormModal: React.FC<Props> = ({
   const [serverError, setServerError] = useState<string | null>(null);
   // Set when the create failed for lack of credit: shows a top-up link
   const [needsTopUp, setNeedsTopUp] = useState(false);
+  const [showDiscardConfirm, setShowDiscardConfirm] = useState(false);
+  const isSubmittingRef = useRef(false);
+  const initialSnapshotRef = useRef<{
+    title: string;
+    description: string;
+    competitionType: CompetitionType;
+    maxParticipants: number | "";
+    registrationStart: string;
+    registrationEnd: string;
+    startDate: string;
+    endDate: string;
+    isPublic: boolean;
+    forfeitAfterMinutes: number | "";
+    matchPrepMinutes: number | "";
+    matchTurnMinutes: number | "";
+    matchTurnPrepSeconds: number | "";
+  } | null>(null);
   const { role } = useAuth();
   const topUpPath = role === ROLES.ORGANIZER ? "/organizer/payments" : "/debater/payments";
 
-  const { organizerEntitlements, refreshEntitlements, loading: creditLoading } = useCredit();
+  const {
+    organizerEntitlements,
+    refreshEntitlements,
+    organizerLoading,
+    organizerError,
+    loading: creditLoading,
+  } = useCredit();
   const [entitlementLoading, setEntitlementLoading] = useState(creditLoading);
 
   useEffect(() => {
-    setEntitlementLoading(creditLoading);
-  }, [creditLoading]);
+    setEntitlementLoading(creditLoading || Boolean(organizerLoading));
+  }, [creditLoading, organizerLoading]);
 
   useEffect(() => {
     if (isOpen && !isEditing && organizerEntitlements === null) {
@@ -113,26 +143,45 @@ const CompetitionFormModal: React.FC<Props> = ({
   }, [isOpen, isEditing, organizerEntitlements, refreshEntitlements]);
 
   const participantCount = Number(maxParticipants) || 16;
-  const requiredScale: "SMALL" | "MEDIUM" | "LARGE" =
-    participantCount <= 8 ? "SMALL" : participantCount <= 16 ? "MEDIUM" : "LARGE";
-  const availableScaleRights = organizerEntitlements?.remainingByScale?.[requiredScale] ?? null;
-  const isEntitlementInsufficient = availableScaleRights !== null && availableScaleRights <= 0;
+  const requiredScale = getRequiredScaleFromParticipants(participantCount);
+  const entitlementEval = evaluateOrganizerEntitlements(
+    organizerEntitlements?.remainingByScale,
+    requiredScale
+  );
+  const isEntitlementInsufficient = entitlementEval !== null && !entitlementEval.hasEnoughRights;
+  const capitalize = (text: string) => (text ? text.charAt(0).toUpperCase() + text.slice(1) : text);
 
   useEffect(() => {
     if (competitionToEdit) {
-      setTitle(competitionToEdit.title || "");
-      setDescription(competitionToEdit.description || "");
-      setCompetitionType(competitionToEdit.competitionType || "INDIVIDUAL");
-      setMaxParticipants(competitionToEdit.maxParticipants ?? "");
-      setRegistrationStart(toDateInputString(competitionToEdit.registrationStart));
-      setRegistrationEnd(toDateInputString(competitionToEdit.registrationEnd));
-      setStartDate(toDateInputString(competitionToEdit.startDate));
-      setEndDate(toDateInputString(competitionToEdit.endDate));
-      setIsPublic(competitionToEdit.isPublic ?? true);
-      setForfeitAfterMinutes(competitionToEdit.forfeitAfterMinutes ?? 10);
-      setMatchPrepMinutes(toMinutes(competitionToEdit.matchPrepSeconds, PREP_MINUTES.fallback));
-      setMatchTurnMinutes(toMinutes(competitionToEdit.matchTurnSeconds, TURN_MINUTES.fallback));
-      setMatchTurnPrepSeconds(competitionToEdit.matchTurnPrepSeconds ?? DEFAULT_TURN_PREP_SECONDS);
+      const nextSnapshot = {
+        title: competitionToEdit.title || "",
+        description: competitionToEdit.description || "",
+        competitionType: competitionToEdit.competitionType || "INDIVIDUAL",
+        maxParticipants: competitionToEdit.maxParticipants ?? ("" as const),
+        registrationStart: toDateInputString(competitionToEdit.registrationStart),
+        registrationEnd: toDateInputString(competitionToEdit.registrationEnd),
+        startDate: toDateInputString(competitionToEdit.startDate),
+        endDate: toDateInputString(competitionToEdit.endDate),
+        isPublic: competitionToEdit.isPublic ?? true,
+        forfeitAfterMinutes: competitionToEdit.forfeitAfterMinutes ?? 10,
+        matchPrepMinutes: toMinutes(competitionToEdit.matchPrepSeconds, PREP_MINUTES.fallback),
+        matchTurnMinutes: toMinutes(competitionToEdit.matchTurnSeconds, TURN_MINUTES.fallback),
+        matchTurnPrepSeconds: competitionToEdit.matchTurnPrepSeconds ?? DEFAULT_TURN_PREP_SECONDS,
+      };
+      setTitle(nextSnapshot.title);
+      setDescription(nextSnapshot.description);
+      setCompetitionType(nextSnapshot.competitionType);
+      setMaxParticipants(nextSnapshot.maxParticipants);
+      setRegistrationStart(nextSnapshot.registrationStart);
+      setRegistrationEnd(nextSnapshot.registrationEnd);
+      setStartDate(nextSnapshot.startDate);
+      setEndDate(nextSnapshot.endDate);
+      setIsPublic(nextSnapshot.isPublic);
+      setForfeitAfterMinutes(nextSnapshot.forfeitAfterMinutes);
+      setMatchPrepMinutes(nextSnapshot.matchPrepMinutes);
+      setMatchTurnMinutes(nextSnapshot.matchTurnMinutes);
+      setMatchTurnPrepSeconds(nextSnapshot.matchTurnPrepSeconds);
+      initialSnapshotRef.current = nextSnapshot;
     } else {
       // Default dates for new competition in local time
       const now = new Date();
@@ -140,26 +189,75 @@ const CompetitionFormModal: React.FC<Props> = ({
       const inTwoWeeks = new Date(now.getTime() + 14 * 86400000);
       const inThreeWeeks = new Date(now.getTime() + 21 * 86400000);
 
-      setTitle("");
-      setDescription("");
-      setCompetitionType("INDIVIDUAL");
-      setMaxParticipants(16);
-      setRegistrationStart(toDateInputString(now));
-      setRegistrationEnd(toDateInputString(inOneWeek));
-      setStartDate(toDateInputString(inTwoWeeks));
-      setEndDate(toDateInputString(inThreeWeeks));
-      setIsPublic(true);
-      setForfeitAfterMinutes(10);
-      setMatchPrepMinutes(PREP_MINUTES.fallback);
-      setMatchTurnMinutes(TURN_MINUTES.fallback);
-      setMatchTurnPrepSeconds(DEFAULT_TURN_PREP_SECONDS);
+      const nextSnapshot = {
+        title: "",
+        description: "",
+        competitionType: "INDIVIDUAL" as CompetitionType,
+        maxParticipants: 16 as number | "",
+        registrationStart: toDateInputString(now),
+        registrationEnd: toDateInputString(inOneWeek),
+        startDate: toDateInputString(inTwoWeeks),
+        endDate: toDateInputString(inThreeWeeks),
+        isPublic: true,
+        forfeitAfterMinutes: 10 as number | "",
+        matchPrepMinutes: PREP_MINUTES.fallback as number | "",
+        matchTurnMinutes: TURN_MINUTES.fallback as number | "",
+        matchTurnPrepSeconds: DEFAULT_TURN_PREP_SECONDS as number | "",
+      };
+      setTitle(nextSnapshot.title);
+      setDescription(nextSnapshot.description);
+      setCompetitionType(nextSnapshot.competitionType);
+      setMaxParticipants(nextSnapshot.maxParticipants);
+      setRegistrationStart(nextSnapshot.registrationStart);
+      setRegistrationEnd(nextSnapshot.registrationEnd);
+      setStartDate(nextSnapshot.startDate);
+      setEndDate(nextSnapshot.endDate);
+      setIsPublic(nextSnapshot.isPublic);
+      setForfeitAfterMinutes(nextSnapshot.forfeitAfterMinutes);
+      setMatchPrepMinutes(nextSnapshot.matchPrepMinutes);
+      setMatchTurnMinutes(nextSnapshot.matchTurnMinutes);
+      setMatchTurnPrepSeconds(nextSnapshot.matchTurnPrepSeconds);
+      initialSnapshotRef.current = nextSnapshot;
     }
     setFieldErrors({});
     setServerError(null);
     setNeedsTopUp(false);
     setPendingCover(null);
     setCoverProgress(null);
+    setShowDiscardConfirm(false);
   }, [competitionToEdit, isOpen]);
+
+  const isBusy = loading || coverProgress !== null;
+
+  const hasUnsavedChanges = (() => {
+    const snap = initialSnapshotRef.current;
+    if (!snap) return false;
+    return (
+      Boolean(pendingCover) ||
+      title !== snap.title ||
+      description !== snap.description ||
+      competitionType !== snap.competitionType ||
+      maxParticipants !== snap.maxParticipants ||
+      registrationStart !== snap.registrationStart ||
+      registrationEnd !== snap.registrationEnd ||
+      startDate !== snap.startDate ||
+      endDate !== snap.endDate ||
+      isPublic !== snap.isPublic ||
+      forfeitAfterMinutes !== snap.forfeitAfterMinutes ||
+      matchPrepMinutes !== snap.matchPrepMinutes ||
+      matchTurnMinutes !== snap.matchTurnMinutes ||
+      matchTurnPrepSeconds !== snap.matchTurnPrepSeconds
+    );
+  })();
+
+  const requestClose = () => {
+    if (isBusy) return;
+    if (hasUnsavedChanges) {
+      setShowDiscardConfirm(true);
+      return;
+    }
+    onClose();
+  };
 
   // Validation function
   const validateForm = (): boolean => {
@@ -225,8 +323,10 @@ const CompetitionFormModal: React.FC<Props> = ({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isSubmittingRef.current || isBusy) return;
     if (!validateForm()) return;
 
+    isSubmittingRef.current = true;
     setLoading(true);
     setServerError(null);
     setNeedsTopUp(false);
@@ -314,7 +414,7 @@ const CompetitionFormModal: React.FC<Props> = ({
 
         const res = await competitionApi.createCompetition(createData);
         if (res.success) {
-          void refreshEntitlements();
+          await refreshEntitlements().catch(() => {});
           if (typeof window !== "undefined") {
             window.dispatchEvent(new Event("entitlements_updated"));
           }
@@ -323,11 +423,12 @@ const CompetitionFormModal: React.FC<Props> = ({
           if (pendingCover && created?.competitionId) {
             setCoverProgress(0);
             try {
-              const img = await competitionApi.uploadImage(created.competitionId, pendingCover, setCoverProgress);
+              const fileToUpload = await optimizeCoverImage(pendingCover);
+              const img = await competitionApi.uploadImage(created.competitionId, fileToUpload, setCoverProgress);
               if (img?.success && img.data) created = { ...created, imageUrl: img.data.imageUrl ?? null };
-              else coverError = img?.message || "Không tải được ảnh bìa.";
+              else coverError = img?.message || "Tải ảnh thất bại. Vui lòng thử lại.";
             } catch (imgErr) {
-              coverError = coverErrorMessage(imgErr, "Không tải được ảnh bìa.");
+              coverError = coverErrorMessage(imgErr, "Tải ảnh thất bại. Vui lòng thử lại.");
             } finally {
               setCoverProgress(null);
             }
@@ -359,7 +460,7 @@ const CompetitionFormModal: React.FC<Props> = ({
       } else if (isInsufficient) {
         setNeedsTopUp(true);
         setServerError(
-          `Bạn chưa có đủ quyền Organizer quy mô ${requiredScale} để tạo giải đấu này. Vui lòng mua gói Organizer phù hợp.`
+          `Bạn chưa có quyền phù hợp để tạo ${getScaleCompetitionLabel(requiredScale)}. Vui lòng mua gói tổ chức phù hợp.`
         );
       } else if (httpStatus === 401) {
         setServerError("Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại để tiếp tục.");
@@ -389,478 +490,621 @@ const CompetitionFormModal: React.FC<Props> = ({
         setServerError(e.message || "Đã xảy ra lỗi khi lưu cuộc thi.");
       }
     } finally {
+      isSubmittingRef.current = false;
       setLoading(false);
     }
   };
 
+  const inputCls = (hasError?: boolean) =>
+    `h-10 w-full rounded-xl border bg-elevated px-3 text-sm text-label placeholder:text-label-tertiary transition-colors focus:border-accent focus:outline-hidden focus:ring-2 focus:ring-accent/25 ${
+      hasError ? "border-rose-400 bg-rose-50/20 dark:border-rose-500" : "border-separator"
+    }`;
+  const labelCls = "mb-1.5 block text-sm font-medium text-label";
+  const sectionCls = "space-y-4 border-t border-separator pt-5 first:border-t-0 first:pt-0";
+  const sectionTitleCls = "text-base font-semibold tracking-tight text-label";
+  const hintCls = "mt-1.5 text-xs leading-relaxed text-label-secondary";
+
   if (!isOpen) return null;
 
   return (
+    <>
     <Modal
       isOpen={isOpen}
-      onClose={onClose}
+      onClose={requestClose}
       title={isEditing ? "Chỉnh sửa thông tin cuộc thi" : "Tạo cuộc thi / giải đấu mới"}
-      maxWidth="max-w-2xl"
+      maxWidth="max-w-4xl"
+      closeOnOutsideClick={false}
+      closeOnEscape={false}
+      disableClose={isBusy}
+      footer={
+        <>
+          <Button variant="outline" size="sm" onClick={requestClose} disabled={isBusy} className="h-10 px-4 text-sm">
+            Hủy
+          </Button>
+          <Button
+            variant="primary"
+            size="sm"
+            type="submit"
+            form="competition-form-modal"
+            disabled={isBusy || (!isEditing && isEntitlementInsufficient)}
+            className="h-10 px-5 text-sm"
+          >
+            {isBusy ? "Đang lưu..." : isEditing ? "Lưu thay đổi" : "Tạo cuộc thi"}
+          </Button>
+        </>
+      }
     >
-      <form onSubmit={handleSubmit} className="space-y-4 text-xs">
-        {!isEditing && (
-          <div className="relative overflow-hidden rounded-2xl border border-amber-200/80 dark:border-amber-800/50 bg-indigo-50/70 dark:bg-slate-800/80 p-4">
-            <img
-              src={createCompetitionBg}
-              alt=""
-              aria-hidden="true"
-              className="pointer-events-none absolute inset-0 h-full w-full object-cover object-right opacity-85"
-            />
-            <div className="pointer-events-none absolute inset-0 bg-gradient-to-r from-white/95 via-white/85 to-white/15 dark:from-slate-900/95 dark:via-slate-900/85 dark:to-slate-900/20" />
-            <div className="relative z-10 flex items-center justify-between gap-4">
-              <div className="space-y-1 max-w-md">
-                <p className="text-sm font-semibold text-slate-900 dark:text-white">
-                  Tổ chức cuộc thi tranh biện của bạn
-                </p>
-                <p className="text-[11px] text-slate-600 dark:text-slate-300">
-                  Thiết lập giải đấu, quản lý thí sinh và xây dựng sân chơi tranh biện chuyên nghiệp.
-                </p>
-              </div>
-              <div className="hidden sm:block shrink-0">
-                <AdppMascot mood="celebrating" size="xs" />
-              </div>
-            </div>
-          </div>
-        )}
-
+      <form id="competition-form-modal" onSubmit={handleSubmit} className="space-y-6 text-sm">
         {serverError && (
-          <div className="p-3 bg-rose-50 border border-rose-200 text-rose-700 font-semibold rounded-xl text-xs">
+          <div className="rounded-xl border border-rose-200 dark:border-rose-800 bg-rose-50 dark:bg-rose-950/30 p-3.5 text-sm font-medium text-rose-700 dark:text-rose-200">
             {serverError}
             {needsTopUp && (
-              <Link to={topUpPath} onClick={onClose} className="mt-2 block font-bold text-[#0B5ED7] underline">
-                Nạp thêm Credit
+              <Link
+                to={topUpPath}
+                onClick={onClose}
+                className="mt-2 block text-xs font-semibold text-rose-700 underline dark:text-rose-300"
+              >
+                Đến trang Gói tổ chức để mua thêm quyền →
               </Link>
             )}
           </div>
         )}
 
-        {/* Cover image: picked now and uploaded after creating; uploaded at once when editing */}
-        <CompetitionCoverEditor
-          competitionId={isEditing ? competitionToEdit?.competitionId : null}
-          title={title.trim() || competitionToEdit?.title || "Giải đấu mới"}
-          imageUrl={competitionToEdit?.imageUrl ?? null}
-          disabled={loading || Boolean(competitionToEdit?.isBlocked)}
-          onChange={onImageChange}
-          onPendingFileChange={setPendingCover}
-        />
-        {coverProgress !== null && (
-          <div className="space-y-1" aria-live="polite">
-            <p className="text-(length:--text-caption) text-label-secondary">Đã tạo giải, đang tải ảnh bìa... {coverProgress}%</p>
-            <div
-              role="progressbar"
-              aria-label="Tiến trình tải ảnh bìa"
-              aria-valuemin={0}
-              aria-valuemax={100}
-              aria-valuenow={coverProgress}
-              className="h-1.5 overflow-hidden rounded-full bg-separator"
-            >
-              <div className="h-full rounded-full bg-accent transition-[width] duration-(--t-base) motion-reduce:transition-none" style={{ width: `${coverProgress}%` }} />
-            </div>
-          </div>
-        )}
-
-        {/* Title */}
-        <div>
-          <label className="block font-bold text-slate-700 mb-1">
-            Tên giải đấu <span className="text-rose-500">*</span>
-          </label>
-          <input
-            type="text"
-            required
-            className={`w-full px-3 py-2 border rounded-xl focus:ring-2 focus:ring-[#0B5ED7] focus:outline-hidden transition-colors ${
-              fieldErrors.title ? "border-rose-400 bg-rose-50/20" : "border-slate-200"
-            }`}
-            placeholder="Ví dụ: Giải Tranh Biện Sinh Viên Toàn Quốc 2026..."
-            value={title}
-            onChange={(e) => {
-              setTitle(e.target.value);
-              if (fieldErrors.title) setFieldErrors((prev) => ({ ...prev, title: undefined }));
-            }}
-          />
-          {fieldErrors.title && (
-            <p className="text-rose-600 text-[11px] font-medium mt-1">{fieldErrors.title}</p>
-          )}
-        </div>
-
-        {/* Description */}
-        <div>
-          <label className="block font-bold text-slate-700 mb-1">Mô tả thể lệ & nội dung</label>
-          <textarea
-            rows={3}
-            className="w-full px-3 py-2 border border-slate-200 rounded-xl focus:ring-2 focus:ring-[#0B5ED7] focus:outline-hidden"
-            placeholder="Chi tiết về chủ đề, quy tắc chấm điểm, cơ cấu giải thưởng..."
-            value={description}
-            onChange={(e) => setDescription(e.target.value)}
-          />
-        </div>
-
-        {/* Competition Type & Format */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-          <div>
-            <label className="block font-bold text-slate-700 mb-1">
-              Hình thức thi đấu <span className="text-rose-500">*</span>
-            </label>
-            <select
-              id="competitionType"
-              name="competitionType"
-              disabled={isEditing}
-              className="w-full px-3 py-2 border border-slate-200 rounded-xl bg-white focus:ring-2 focus:ring-[#0B5ED7] focus:outline-hidden disabled:bg-slate-100 disabled:text-slate-500"
-              value={competitionType}
-              onChange={(e) => setCompetitionType(e.target.value as CompetitionType)}
-            >
-              <option value="INDIVIDUAL">Cá nhân (1v1)</option>
-              <option value="TEAM">Đồng đội (2v2)</option>
-            </select>
-            {isEditing && (
-              <p className="text-[10px] text-slate-400 mt-0.5">Không thể đổi hình thức thi đấu khi đã tạo.</p>
-            )}
-          </div>
-
-          {/* The format follows the type: the Backend picks it (TEAM → "2 vs 2", INDIVIDUAL → "1 vs 1"), nothing is sent */}
-          <div className="flex flex-col justify-end">
-            <p
-              data-testid="competition-format-readonly"
-              aria-live="polite"
-              className="flex min-h-10 items-center rounded-ap-md bg-canvas-secondary px-(--s-3) text-(length:--text-callout) text-label"
-            >
-              <span className="text-label-secondary">Hình thức:</span>
-              <span className="ml-1.5 font-semibold tabular-nums">{competitionType === "TEAM" ? "2 vs 2" : "1 vs 1"}</span>
-            </p>
-            <p className="mt-0.5 text-[10px] text-slate-400">
-              {competitionType === "TEAM"
-                ? "Hai đội đối kháng, mỗi đội 2 người. Đổi theo loại giải."
-                : "Hai thí sinh đối kháng trực tiếp. Đổi theo loại giải."}
-            </p>
-          </div>
-        </div>
-
-        {/* Max Participants */}
-        <div>
-          <label className="block font-bold text-slate-700 mb-1">
-            Số lượng tối đa ({competitionType === "TEAM" ? "Đội" : "Thí sinh"})
-          </label>
-          <input
-            type="number"
-            min={2}
-            className={`w-full px-3 py-2 border rounded-xl focus:ring-2 focus:ring-[#0B5ED7] focus:outline-hidden ${
-              fieldErrors.maxParticipants ? "border-rose-400 bg-rose-50/20" : "border-slate-200"
-            }`}
-            placeholder="Ví dụ: 16"
-            value={maxParticipants}
-            onChange={(e) => {
-              setMaxParticipants(e.target.value ? Number(e.target.value) : "");
-              if (fieldErrors.maxParticipants) setFieldErrors((prev) => ({ ...prev, maxParticipants: undefined }));
-            }}
-          />
-          {fieldErrors.maxParticipants && (
-            <p className="text-rose-600 text-[11px] font-medium mt-1">{fieldErrors.maxParticipants}</p>
-          )}
-        </div>
-
-        {/* Registration Dates */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-          <div>
-            <label htmlFor="comp-reg-start" className="block font-bold text-slate-700 mb-1">
-              Mở đăng ký (dự kiến) <span className="text-rose-500">*</span>
-            </label>
-            <input
-              id="comp-reg-start"
-              type="datetime-local"
-              required
-              className={`w-full px-3 py-2 border rounded-xl focus:ring-2 focus:ring-[#0B5ED7] focus:outline-hidden ${
-                fieldErrors.registrationStart ? "border-rose-400 bg-rose-50/20" : "border-slate-200"
-              }`}
-              value={registrationStart}
-              onChange={(e) => {
-                setRegistrationStart(e.target.value);
-                if (fieldErrors.registrationStart) setFieldErrors((prev) => ({ ...prev, registrationStart: undefined }));
-              }}
-            />
-            {fieldErrors.registrationStart && (
-              <p className="text-rose-600 text-[11px] font-medium mt-1">{fieldErrors.registrationStart}</p>
-            )}
-          </div>
-
-          <div>
-            <label htmlFor="comp-reg-end" className="block font-bold text-slate-700 mb-1">
-              Hạn đăng ký <span className="text-rose-500">*</span>
-            </label>
-            <input
-              id="comp-reg-end"
-              type="datetime-local"
-              required
-              className={`w-full px-3 py-2 border rounded-xl focus:ring-2 focus:ring-[#0B5ED7] focus:outline-hidden ${
-                fieldErrors.registrationEnd ? "border-rose-400 bg-rose-50/20" : "border-slate-200"
-              }`}
-              value={registrationEnd}
-              onChange={(e) => {
-                setRegistrationEnd(e.target.value);
-                if (fieldErrors.registrationEnd) setFieldErrors((prev) => ({ ...prev, registrationEnd: undefined }));
-              }}
-            />
-            {fieldErrors.registrationEnd && (
-              <p className="text-rose-600 text-[11px] font-medium mt-1">{fieldErrors.registrationEnd}</p>
-            )}
-          </div>
-        </div>
-
-        {/* Competition Dates */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-          <div>
-            <label htmlFor="comp-start" className="block font-bold text-slate-700 mb-1">
-              Bắt đầu dự kiến <span className="text-rose-500">*</span>
-            </label>
-            <input
-              id="comp-start"
-              type="datetime-local"
-              aria-describedby="comp-planned-hint"
-              required
-              className={`w-full px-3 py-2 border rounded-xl focus:ring-2 focus:ring-[#0B5ED7] focus:outline-hidden ${
-                fieldErrors.startDate ? "border-rose-400 bg-rose-50/20" : "border-slate-200"
-              }`}
-              value={startDate}
-              onChange={(e) => {
-                setStartDate(e.target.value);
-                if (fieldErrors.startDate) setFieldErrors((prev) => ({ ...prev, startDate: undefined }));
-              }}
-            />
-            {fieldErrors.startDate && (
-              <p className="text-rose-600 text-[11px] font-medium mt-1">{fieldErrors.startDate}</p>
-            )}
-          </div>
-
-          <div>
-            <label htmlFor="comp-end" className="block font-bold text-slate-700 mb-1">Kết thúc dự kiến</label>
-            <input
-              id="comp-end"
-              type="datetime-local"
-              aria-describedby="comp-planned-hint"
-              className={`w-full px-3 py-2 border rounded-xl focus:ring-2 focus:ring-[#0B5ED7] focus:outline-hidden ${
-                fieldErrors.endDate ? "border-rose-400 bg-rose-50/20" : "border-slate-200"
-              }`}
-              value={endDate}
-              onChange={(e) => {
-                setEndDate(e.target.value);
-                if (fieldErrors.endDate) setFieldErrors((prev) => ({ ...prev, endDate: undefined }));
-              }}
-            />
-            {fieldErrors.endDate && (
-              <p className="text-rose-600 text-[11px] font-medium mt-1">{fieldErrors.endDate}</p>
-            )}
-          </div>
-        </div>
-
-        <p id="comp-planned-hint" className="-mt-2 text-[11px] text-slate-500">
-          Ban tổ chức có thể bắt đầu sớm hoặc muộn hơn
-        </p>
-
-        {/* Forfeit after absence */}
-        <div>
-          <label htmlFor="comp-forfeit" className="block font-bold text-slate-700 mb-1">
-            Xử thua nếu vắng sau (phút) <span className="text-rose-500">*</span>
-          </label>
-          <input
-            id="comp-forfeit"
-            type="number"
-            inputMode="numeric"
-            min={1}
-            max={120}
-            step={1}
-            required
-            aria-describedby="comp-forfeit-hint"
-            aria-invalid={Boolean(fieldErrors.forfeitAfterMinutes)}
-            className={`w-full px-3 py-2 border rounded-xl focus:ring-2 focus:ring-[#0B5ED7] focus:outline-hidden sm:w-40 ${
-              fieldErrors.forfeitAfterMinutes ? "border-rose-400 bg-rose-50/20" : "border-slate-200"
-            }`}
-            value={forfeitAfterMinutes}
-            onChange={(e) => {
-              setForfeitAfterMinutes(e.target.value === "" ? "" : Number(e.target.value));
-              if (fieldErrors.forfeitAfterMinutes) setFieldErrors((prev) => ({ ...prev, forfeitAfterMinutes: undefined }));
-            }}
-          />
-          <p id="comp-forfeit-hint" className="mt-1 text-[11px] text-slate-500">
-            Quá giờ thi đấu + {forfeitAfterMinutes === "" ? "X" : forfeitAfterMinutes} phút mà một bên chưa có mặt sẽ bị xử thua
-          </p>
-          {fieldErrors.forfeitAfterMinutes && (
-            <p className="text-rose-600 text-[11px] font-medium mt-1">{fieldErrors.forfeitAfterMinutes}</p>
-          )}
-        </div>
-
-        {/* Default match times (minutes; sent in seconds) */}
-        <fieldset className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-          <legend className="sr-only">Thời gian trận mặc định</legend>
-          {(
-            [
-              {
-                id: "comp-prep",
-                label: "Thời gian chuẩn bị mặc định (phút)",
-                value: matchPrepMinutes,
-                set: setMatchPrepMinutes,
-                range: PREP_MINUTES,
-                error: fieldErrors.matchPrepMinutes,
-                key: "matchPrepMinutes" as const,
-                hint: `Từ khi đề được công bố đến lượt 1 (1–15 phút)${offMinuteNote(competitionToEdit?.matchPrepSeconds, matchPrepMinutes)}`,
-              },
-              {
-                id: "comp-turn",
-                label: "Thời gian mỗi lượt (phút)",
-                value: matchTurnMinutes,
-                set: setMatchTurnMinutes,
-                range: TURN_MINUTES,
-                error: fieldErrors.matchTurnMinutes,
-                key: "matchTurnMinutes" as const,
-                hint: `Thời gian phát biểu của mỗi lượt (1–10 phút)${offMinuteNote(competitionToEdit?.matchTurnSeconds, matchTurnMinutes)}`,
-              },
-            ]
-          ).map((f) => (
-            <div key={f.id}>
-              <label htmlFor={f.id} className="block font-bold text-slate-700 mb-1">
-                {f.label} <span className="text-rose-500">*</span>
+        {/* 1. Thông tin giải đấu */}
+        <section className={sectionCls}>
+          <h4 className={sectionTitleCls}>Thông tin giải đấu</h4>
+          <div className="space-y-4">
+            <div>
+              <label className={labelCls}>
+                Tên giải đấu <span className="text-rose-500">*</span>
               </label>
               <input
-                id={f.id}
-                type="number"
-                inputMode="numeric"
-                min={f.range.min}
-                max={f.range.max}
-                step={1}
+                type="text"
                 required
-                aria-describedby={`${f.id}-hint`}
-                aria-invalid={Boolean(f.error)}
-                className={`w-full px-3 py-2 border rounded-xl focus:ring-2 focus:ring-[#0B5ED7] focus:outline-hidden ${
-                  f.error ? "border-rose-400 bg-rose-50/20" : "border-slate-200"
-                }`}
-                value={f.value}
+                className={inputCls(Boolean(fieldErrors.title))}
+                placeholder="Ví dụ: Giải Tranh Biện Sinh Viên Toàn Quốc 2026..."
+                value={title}
                 onChange={(e) => {
-                  f.set(e.target.value === "" ? "" : Number(e.target.value));
-                  if (f.error) setFieldErrors((prev) => ({ ...prev, [f.key]: undefined }));
+                  setTitle(e.target.value);
+                  if (fieldErrors.title) setFieldErrors((prev) => ({ ...prev, title: undefined }));
                 }}
               />
-              <p id={`${f.id}-hint`} className="mt-1 text-[11px] text-slate-500">
-                {f.hint}
-              </p>
-              {f.error && <p className="text-rose-600 text-[11px] font-medium mt-1">{f.error}</p>}
-            </div>
-          ))}
-          <div>
-            <label htmlFor="comp-turn-prep" className="block font-bold text-slate-700 mb-1">
-              Chuẩn bị trước mỗi lượt <span className="text-rose-500">*</span>
-            </label>
-            <select
-              id="comp-turn-prep"
-              required
-              aria-describedby="comp-turn-prep-hint"
-              aria-invalid={Boolean(fieldErrors.matchTurnPrepSeconds)}
-              className={`w-full min-h-[38px] px-3 py-2 border rounded-xl bg-white dark:bg-slate-900 tabular-nums focus:ring-2 focus:ring-[#0B5ED7] focus:outline-hidden ${
-                fieldErrors.matchTurnPrepSeconds ? "border-rose-400 bg-rose-50/20" : "border-slate-200"
-              }`}
-              value={matchTurnPrepSeconds === "" ? "" : String(matchTurnPrepSeconds)}
-              onChange={(e) => {
-                setMatchTurnPrepSeconds(e.target.value === "" ? "" : Number(e.target.value));
-                if (fieldErrors.matchTurnPrepSeconds) setFieldErrors((prev) => ({ ...prev, matchTurnPrepSeconds: undefined }));
-              }}
-            >
-              {turnPrepChoices(typeof matchTurnPrepSeconds === "number" ? matchTurnPrepSeconds : null).map((s) => (
-                <option key={s} value={s}>
-                  {turnPrepOptionLabel(s)}
-                </option>
-              ))}
-            </select>
-            <p id="comp-turn-prep-hint" className="mt-1 text-[11px] text-slate-500">
-              Giữa 2 lượt nói và khi sang vòng mới ({clockOf(TURN_PREP_RANGE.min)}–{clockOf(TURN_PREP_RANGE.max)}, bước 15 giây)
-            </p>
-            {fieldErrors.matchTurnPrepSeconds && (
-              <p className="text-rose-600 text-[11px] font-medium mt-1">{fieldErrors.matchTurnPrepSeconds}</p>
-            )}
-          </div>
-        </fieldset>
-
-        {/* Public Toggle */}
-        <div className="flex items-center gap-2 pt-2">
-          <input
-            type="checkbox"
-            id="isPublic"
-            checked={isPublic}
-            onChange={(e) => setIsPublic(e.target.checked)}
-            className="w-4 h-4 text-[#0B5ED7] rounded-sm focus:ring-[#0B5ED7] accent-[#0B5ED7]"
-          />
-          <label htmlFor="isPublic" className="font-semibold text-slate-700 cursor-pointer">
-            Công khai cuộc thi (Hiển thị cho tất cả thí sinh)
-          </label>
-        </div>
-
-        {!isEditing && (
-          <div
-            className={`p-3.5 rounded-xl border space-y-2 transition-all ${
-              isEntitlementInsufficient
-                ? "bg-rose-50/80 border-rose-200 text-rose-900"
-                : "bg-amber-50/80 border-amber-200 text-amber-900"
-            }`}
-          >
-            <div className="flex items-center justify-between text-xs font-bold flex-wrap gap-2">
-              <span className="flex items-center gap-1.5">
-                <span>🏆 Quyền tạo giải yêu cầu:</span>
-                <span className="text-xs font-extrabold px-2 py-0.5 rounded-lg border bg-amber-100 text-amber-800 border-amber-300">
-                  1 quyền {requiredScale}
-                </span>
-              </span>
-              <span className="flex items-center gap-1.5 text-xs font-bold">
-                <span className="text-slate-600">Quyền {requiredScale} hiện có:</span>
-                <span
-                  className={`font-mono font-extrabold ${
-                    isEntitlementInsufficient ? "text-rose-600" : "text-[#008A64]"
-                  }`}
-                >
-                  {entitlementLoading
-                    ? "Đang tải..."
-                    : availableScaleRights !== null
-                    ? `${availableScaleRights} quyền`
-                    : "--"}
-                </span>
-              </span>
+              {fieldErrors.title && (
+                <p className="mt-1 text-xs font-medium text-rose-600 dark:text-rose-400">{fieldErrors.title}</p>
+              )}
             </div>
 
-            <p className="text-[11px] leading-relaxed opacity-90">
-              * Quy mô: {requiredScale === "SMALL" ? "SMALL (tối đa 8 cá nhân hoặc 4 đội)" : requiredScale === "MEDIUM" ? "MEDIUM (tối đa 16 cá nhân hoặc 8 đội)" : "LARGE (tối đa 32 cá nhân hoặc 16 đội)"}. Hệ thống trừ 1 quyền Organizer tương ứng khi tạo giải thành công. Thí sinh tham gia thi đấu miễn phí.
-            </p>
+            <div>
+              <label className={labelCls}>Mô tả thể lệ &amp; nội dung</label>
+              <textarea
+                rows={3}
+                className="w-full rounded-xl border border-separator bg-elevated px-3 py-2.5 text-sm text-label placeholder:text-label-tertiary transition-colors focus:border-accent focus:outline-hidden focus:ring-2 focus:ring-accent/25"
+                placeholder="Chi tiết về chủ đề, quy tắc chấm điểm, cơ cấu giải thưởng..."
+                value={description}
+                onChange={(e) => setDescription(e.target.value)}
+              />
+            </div>
 
-            {isEntitlementInsufficient && (
-              <div className="flex items-center justify-between pt-1 border-t border-rose-200/80 text-xs flex-wrap gap-2">
-                <span className="font-semibold text-rose-700">
-                  ⚠️ Bạn chưa có quyền Organizer quy mô {requiredScale}.
-                </span>
-                <Link
-                  to={`/organizer/payments?highlight=${requiredScale}&returnTo=${encodeURIComponent("/organizer/competitions")}`}
-                  className="px-2.5 py-1 bg-rose-600 hover:bg-rose-700 text-white rounded-lg font-bold text-[11px] transition-colors"
+            <CompetitionCoverEditor
+              competitionId={isEditing ? competitionToEdit?.competitionId : null}
+              title={title.trim() || competitionToEdit?.title || "Giải đấu mới"}
+              imageUrl={competitionToEdit?.imageUrl ?? null}
+              disabled={loading || Boolean(competitionToEdit?.isBlocked)}
+              onChange={onImageChange}
+              onPendingFileChange={setPendingCover}
+            />
+            {coverProgress !== null && (
+              <div className="space-y-1.5" aria-live="polite">
+                <p className="text-xs text-label-secondary">Đã tạo giải, đang tải ảnh bìa... {coverProgress}%</p>
+                <div
+                  role="progressbar"
+                  aria-label="Tiến trình tải ảnh bìa"
+                  aria-valuemin={0}
+                  aria-valuemax={100}
+                  aria-valuenow={coverProgress}
+                  className="h-1.5 overflow-hidden rounded-full bg-separator"
                 >
-                  Mua gói Organizer →
-                </Link>
+                  <div className="h-full rounded-full bg-accent transition-[width] duration-(--t-base) motion-reduce:transition-none" style={{ width: `${coverProgress}%` }} />
+                </div>
               </div>
             )}
           </div>
-        )}
+        </section>
 
-        {!isEditing && (
-          <p className="text-[11px] text-slate-500 bg-slate-50 p-2.5 rounded-xl border border-slate-200">
-            * Sau khi tạo, cuộc thi sẽ ở trạng thái <strong>Bản nháp (Draft)</strong> và bạn sẽ tự động là Giám khảo. Bạn có thể mở đăng ký khi đã sẵn sàng.
+        {/* 2. Hình thức và quy mô */}
+        <section className={sectionCls}>
+          <h4 className={sectionTitleCls}>Hình thức và quy mô</h4>
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+            <div>
+              <label htmlFor="competitionType" className={labelCls}>
+                Hình thức thi đấu <span className="text-rose-500">*</span>
+              </label>
+              <select
+                id="competitionType"
+                name="competitionType"
+                disabled={isEditing}
+                className={`${inputCls()} disabled:cursor-not-allowed disabled:bg-canvas-secondary disabled:text-label-secondary`}
+                value={competitionType}
+                onChange={(e) => setCompetitionType(e.target.value as CompetitionType)}
+              >
+                <option value="INDIVIDUAL">Cá nhân (1v1)</option>
+                <option value="TEAM">Đồng đội (2v2)</option>
+              </select>
+              {isEditing && (
+                <p className={hintCls}>Không thể đổi hình thức thi đấu khi đã tạo.</p>
+              )}
+            </div>
+
+            <div>
+              <span className={labelCls}>Định dạng phòng đấu</span>
+              <p
+                data-testid="competition-format-readonly"
+                aria-live="polite"
+                className="flex h-10 items-center rounded-xl border border-separator bg-canvas-secondary px-3 text-sm text-label"
+              >
+                <span className="text-label-secondary">Hình thức:</span>
+                <span className="ml-1.5 font-semibold tabular-nums">{competitionType === "TEAM" ? "2 vs 2" : "1 vs 1"}</span>
+              </p>
+              <p className={hintCls}>
+                {competitionType === "TEAM"
+                  ? "Hai đội đối kháng, mỗi đội 2 người."
+                  : "Hai thí sinh đối kháng trực tiếp."}
+              </p>
+            </div>
+
+            <div>
+              <label className={labelCls}>
+                Số lượng tối đa ({competitionType === "TEAM" ? "Đội" : "Thí sinh"})
+              </label>
+              <input
+                type="number"
+                min={2}
+                className={inputCls(Boolean(fieldErrors.maxParticipants))}
+                placeholder="Ví dụ: 16"
+                value={maxParticipants}
+                onChange={(e) => {
+                  setMaxParticipants(e.target.value ? Number(e.target.value) : "");
+                  if (fieldErrors.maxParticipants) setFieldErrors((prev) => ({ ...prev, maxParticipants: undefined }));
+                }}
+              />
+              {fieldErrors.maxParticipants && (
+                <p className="mt-1 text-xs font-medium text-rose-600 dark:text-rose-400">{fieldErrors.maxParticipants}</p>
+              )}
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2.5 pt-1">
+            <input
+              type="checkbox"
+              id="isPublic"
+              checked={isPublic}
+              onChange={(e) => setIsPublic(e.target.checked)}
+              className="h-4 w-4 rounded-sm accent-accent"
+            />
+            <label htmlFor="isPublic" className="cursor-pointer text-sm font-medium text-label">
+              Công khai cuộc thi (Hiển thị cho tất cả thí sinh)
+            </label>
+          </div>
+        </section>
+
+        {/* 3. Lịch trình tổ chức */}
+        <section className={sectionCls}>
+          <h4 className={sectionTitleCls}>Lịch trình tổ chức</h4>
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <div>
+              <label htmlFor="comp-reg-start" className={labelCls}>
+                Mở đăng ký (dự kiến) <span className="text-rose-500">*</span>
+              </label>
+              <input
+                id="comp-reg-start"
+                type="datetime-local"
+                required
+                className={inputCls(Boolean(fieldErrors.registrationStart))}
+                value={registrationStart}
+                onChange={(e) => {
+                  setRegistrationStart(e.target.value);
+                  if (fieldErrors.registrationStart) setFieldErrors((prev) => ({ ...prev, registrationStart: undefined }));
+                }}
+              />
+              {fieldErrors.registrationStart && (
+                <p className="mt-1 text-xs font-medium text-rose-600 dark:text-rose-400">{fieldErrors.registrationStart}</p>
+              )}
+            </div>
+
+            <div>
+              <label htmlFor="comp-reg-end" className={labelCls}>
+                Hạn đăng ký <span className="text-rose-500">*</span>
+              </label>
+              <input
+                id="comp-reg-end"
+                type="datetime-local"
+                required
+                className={inputCls(Boolean(fieldErrors.registrationEnd))}
+                value={registrationEnd}
+                onChange={(e) => {
+                  setRegistrationEnd(e.target.value);
+                  if (fieldErrors.registrationEnd) setFieldErrors((prev) => ({ ...prev, registrationEnd: undefined }));
+                }}
+              />
+              {fieldErrors.registrationEnd && (
+                <p className="mt-1 text-xs font-medium text-rose-600 dark:text-rose-400">{fieldErrors.registrationEnd}</p>
+              )}
+            </div>
+
+            <div>
+              <label htmlFor="comp-start" className={labelCls}>
+                Bắt đầu dự kiến <span className="text-rose-500">*</span>
+              </label>
+              <input
+                id="comp-start"
+                type="datetime-local"
+                aria-describedby="comp-planned-hint"
+                required
+                className={inputCls(Boolean(fieldErrors.startDate))}
+                value={startDate}
+                onChange={(e) => {
+                  setStartDate(e.target.value);
+                  if (fieldErrors.startDate) setFieldErrors((prev) => ({ ...prev, startDate: undefined }));
+                }}
+              />
+              {fieldErrors.startDate && (
+                <p className="mt-1 text-xs font-medium text-rose-600 dark:text-rose-400">{fieldErrors.startDate}</p>
+              )}
+            </div>
+
+            <div>
+              <label htmlFor="comp-end" className={labelCls}>Kết thúc dự kiến</label>
+              <input
+                id="comp-end"
+                type="datetime-local"
+                aria-describedby="comp-planned-hint"
+                className={inputCls(Boolean(fieldErrors.endDate))}
+                value={endDate}
+                onChange={(e) => {
+                  setEndDate(e.target.value);
+                  if (fieldErrors.endDate) setFieldErrors((prev) => ({ ...prev, endDate: undefined }));
+                }}
+              />
+              {fieldErrors.endDate && (
+                <p className="mt-1 text-xs font-medium text-rose-600 dark:text-rose-400">{fieldErrors.endDate}</p>
+              )}
+            </div>
+          </div>
+
+          <p id="comp-planned-hint" className="text-xs text-label-secondary">
+            Ban tổ chức có thể bắt đầu sớm hoặc muộn hơn lịch dự kiến.
           </p>
-        )}
 
-        <div className="flex justify-end gap-2 pt-3 border-t border-slate-100">
-          <Button variant="outline" size="sm" onClick={onClose} disabled={loading}>
-            Hủy
-          </Button>
-          <Button variant="primary" size="sm" type="submit" disabled={loading}>
-            {loading ? "Đang lưu..." : isEditing ? "Lưu thay đổi" : "Tạo cuộc thi"}
-          </Button>
-        </div>
+          <div className="max-w-xs">
+            <label htmlFor="comp-forfeit" className={labelCls}>
+              Xử thua nếu vắng sau (phút) <span className="text-rose-500">*</span>
+            </label>
+            <input
+              id="comp-forfeit"
+              type="number"
+              inputMode="numeric"
+              min={1}
+              max={120}
+              step={1}
+              required
+              aria-describedby="comp-forfeit-hint"
+              aria-invalid={Boolean(fieldErrors.forfeitAfterMinutes)}
+              className={inputCls(Boolean(fieldErrors.forfeitAfterMinutes))}
+              value={forfeitAfterMinutes}
+              onChange={(e) => {
+                setForfeitAfterMinutes(e.target.value === "" ? "" : Number(e.target.value));
+                if (fieldErrors.forfeitAfterMinutes) setFieldErrors((prev) => ({ ...prev, forfeitAfterMinutes: undefined }));
+              }}
+            />
+            <p id="comp-forfeit-hint" className={hintCls}>
+              Quá giờ thi đấu + {forfeitAfterMinutes === "" ? "X" : forfeitAfterMinutes} phút mà một bên chưa có mặt sẽ bị xử thua.
+            </p>
+            {fieldErrors.forfeitAfterMinutes && (
+              <p className="mt-1 text-xs font-medium text-rose-600 dark:text-rose-400">{fieldErrors.forfeitAfterMinutes}</p>
+            )}
+          </div>
+        </section>
+
+        {/* 4. Cấu hình thời gian tranh biện */}
+        <section className={sectionCls}>
+          <h4 className={sectionTitleCls}>Cấu hình thời gian tranh biện</h4>
+          <fieldset className="grid grid-cols-1 gap-4 md:grid-cols-3">
+            <legend className="sr-only">Cấu hình thời gian tranh biện</legend>
+            {(
+              [
+                {
+                  id: "comp-prep",
+                  label: "Chuẩn bị ban đầu",
+                  ariaLabel: "Thời gian chuẩn bị mặc định",
+                  unit: "phút",
+                  value: matchPrepMinutes,
+                  set: setMatchPrepMinutes,
+                  range: PREP_MINUTES,
+                  error: fieldErrors.matchPrepMinutes,
+                  key: "matchPrepMinutes" as const,
+                  hint: `Từ công bố đề đến lượt 1 (1–15 phút)${offMinuteNote(competitionToEdit?.matchPrepSeconds, matchPrepMinutes)}`,
+                },
+                {
+                  id: "comp-turn",
+                  label: "Phát biểu mỗi lượt",
+                  ariaLabel: "Thời gian mỗi lượt",
+                  unit: "phút",
+                  value: matchTurnMinutes,
+                  set: setMatchTurnMinutes,
+                  range: TURN_MINUTES,
+                  error: fieldErrors.matchTurnMinutes,
+                  key: "matchTurnMinutes" as const,
+                  hint: `Thời lượng phát biểu mỗi lượt (1–10 phút)${offMinuteNote(competitionToEdit?.matchTurnSeconds, matchTurnMinutes)}`,
+                },
+              ]
+            ).map((f) => (
+              <div key={f.id} className="flex flex-col">
+                <label htmlFor={f.id} className="mb-1.5 flex min-h-5 items-center justify-between gap-2 text-sm font-medium text-label">
+                  <span>
+                    {f.label} <span className="text-rose-500">*</span>
+                  </span>
+                  <span className="text-xs font-normal text-label-secondary">{f.unit}</span>
+                </label>
+                <input
+                  id={f.id}
+                  aria-label={f.ariaLabel}
+                  type="number"
+                  inputMode="numeric"
+                  min={f.range.min}
+                  max={f.range.max}
+                  step={1}
+                  required
+                  aria-describedby={`${f.id}-hint`}
+                  aria-invalid={Boolean(f.error)}
+                  className={inputCls(Boolean(f.error))}
+                  value={f.value}
+                  onChange={(e) => {
+                    f.set(e.target.value === "" ? "" : Number(e.target.value));
+                    if (f.error) setFieldErrors((prev) => ({ ...prev, [f.key]: undefined }));
+                  }}
+                />
+                <p id={`${f.id}-hint`} className={hintCls}>
+                  {f.hint}
+                </p>
+                {f.error && <p className="mt-1 text-xs font-medium text-rose-600 dark:text-rose-400">{f.error}</p>}
+              </div>
+            ))}
+
+            <div className="flex flex-col">
+              <label htmlFor="comp-turn-prep" className="mb-1.5 flex min-h-5 items-center justify-between gap-2 text-sm font-medium text-label">
+                <span>
+                  Chuẩn bị mỗi lượt <span className="text-rose-500">*</span>
+                </span>
+                <span className="text-xs font-normal text-label-secondary">giây</span>
+              </label>
+              <select
+                id="comp-turn-prep"
+                aria-label="Chuẩn bị trước mỗi lượt"
+                required
+                aria-describedby="comp-turn-prep-hint"
+                aria-invalid={Boolean(fieldErrors.matchTurnPrepSeconds)}
+                className={`${inputCls(Boolean(fieldErrors.matchTurnPrepSeconds))} tabular-nums`}
+                value={matchTurnPrepSeconds === "" ? "" : String(matchTurnPrepSeconds)}
+                onChange={(e) => {
+                  setMatchTurnPrepSeconds(e.target.value === "" ? "" : Number(e.target.value));
+                  if (fieldErrors.matchTurnPrepSeconds) setFieldErrors((prev) => ({ ...prev, matchTurnPrepSeconds: undefined }));
+                }}
+              >
+                {turnPrepChoices(typeof matchTurnPrepSeconds === "number" ? matchTurnPrepSeconds : null).map((s) => (
+                  <option key={s} value={s}>
+                    {turnPrepOptionLabel(s)}
+                  </option>
+                ))}
+              </select>
+              <p id="comp-turn-prep-hint" className={hintCls}>
+                Giữa 2 lượt nói ({clockOf(TURN_PREP_RANGE.min)}–{clockOf(TURN_PREP_RANGE.max)}, bước 15 giây)
+              </p>
+              {fieldErrors.matchTurnPrepSeconds && (
+                <p className="mt-1 text-xs font-medium text-rose-600 dark:text-rose-400">{fieldErrors.matchTurnPrepSeconds}</p>
+              )}
+            </div>
+          </fieldset>
+        </section>
+
+        {/* 5. Quyền tổ chức */}
+        {!isEditing && (
+          <section className={sectionCls}>
+            <div
+              data-testid="organizer-entitlement-summary"
+              className={`rounded-2xl border p-5 space-y-4 transition-colors ${
+                isEntitlementInsufficient || (organizerError && !entitlementEval)
+                  ? "border-rose-200 dark:border-rose-800/60 bg-rose-50/40 dark:bg-rose-950/20"
+                  : "border-separator bg-canvas-secondary/60 dark:bg-slate-900/40"
+              }`}
+            >
+              {/* Card Header */}
+              <div className="flex items-center justify-between gap-3 flex-wrap">
+                <h4 className={sectionTitleCls}>Quyền tổ chức</h4>
+                {entitlementLoading && !entitlementEval ? (
+                  <span className="inline-flex items-center rounded-full bg-canvas-secondary px-3 py-1 text-xs font-medium text-label-secondary">
+                    Đang kiểm tra...
+                  </span>
+                ) : organizerError && !entitlementEval ? (
+                  <span className="inline-flex items-center gap-1.5 rounded-full bg-rose-100 dark:bg-rose-950/60 px-3 py-1 text-xs font-semibold text-rose-700 dark:text-rose-300">
+                    <AlertCircle size={14} aria-hidden="true" />
+                    Lỗi kiểm tra
+                  </span>
+                ) : isEntitlementInsufficient ? (
+                  <span className="inline-flex items-center gap-1.5 rounded-full bg-rose-100 dark:bg-rose-950/60 px-3 py-1 text-xs font-semibold text-rose-700 dark:text-rose-300">
+                    <AlertCircle size={14} aria-hidden="true" />
+                    Thiếu quyền
+                  </span>
+                ) : entitlementEval?.hasEnoughRights ? (
+                  <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-100 dark:bg-emerald-950/60 px-3 py-1 text-xs font-semibold text-emerald-700 dark:text-emerald-300">
+                    <CheckCircle2 size={14} aria-hidden="true" />
+                    Đủ quyền
+                  </span>
+                ) : null}
+              </div>
+
+              {/* Loading Skeleton */}
+              {entitlementLoading && !entitlementEval ? (
+                <div className="space-y-3 animate-pulse" aria-label="Đang tải quyền tổ chức">
+                  <div className="grid grid-cols-3 gap-3">
+                    <div className="h-16 rounded-xl bg-separator/60" />
+                    <div className="h-16 rounded-xl bg-separator/60" />
+                    <div className="h-16 rounded-xl bg-separator/60" />
+                  </div>
+                  <div className="h-14 rounded-xl bg-separator/40" />
+                </div>
+              ) : organizerError && !entitlementEval ? (
+                <div className="flex items-center justify-between gap-3 flex-wrap text-sm">
+                  <p className="text-rose-700 dark:text-rose-300">{organizerError}</p>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => void refreshEntitlements()}
+                    className="h-9 gap-1.5 text-xs"
+                  >
+                    <RefreshCw size={13} aria-hidden="true" />
+                    Thử lại
+                  </Button>
+                </div>
+              ) : entitlementEval ? (
+                <>
+                  {/* Balance Overview: 3 balanced cards */}
+                  <div
+                    data-testid="owned-entitlements-breakdown"
+                    className="grid grid-cols-1 gap-3 sm:grid-cols-3"
+                  >
+                    <div className="rounded-xl border border-separator bg-elevated px-3.5 py-3">
+                      <p className="text-xs text-label-secondary">Giải nhỏ</p>
+                      <p data-testid="owned-small-count" className="mt-1 text-xl font-semibold tabular-nums text-label">
+                        {entitlementEval.ownedByScale.SMALL}
+                      </p>
+                    </div>
+                    <div className="rounded-xl border border-separator bg-elevated px-3.5 py-3">
+                      <p className="text-xs text-label-secondary">Giải trung bình</p>
+                      <p data-testid="owned-medium-count" className="mt-1 text-xl font-semibold tabular-nums text-label">
+                        {entitlementEval.ownedByScale.MEDIUM}
+                      </p>
+                    </div>
+                    <div className="rounded-xl border border-separator bg-elevated px-3.5 py-3">
+                      <p className="text-xs text-label-secondary">Giải lớn</p>
+                      <p data-testid="owned-large-count" className="mt-1 text-xl font-semibold tabular-nums text-label">
+                        {entitlementEval.ownedByScale.LARGE}
+                      </p>
+                    </div>
+                  </div>
+
+                  {/* Usage Summary rows */}
+                  <div className="divide-y divide-separator rounded-xl border border-separator bg-elevated px-4 text-sm">
+                    <div className="flex items-center justify-between gap-4 py-2.5">
+                      <span className="text-label-secondary">Quy mô giải đấu</span>
+                      <span className="font-medium text-label">
+                        {getScaleShortLabel(requiredScale)} ({COMPETITION_SCALE_META[requiredScale].capacityText})
+                      </span>
+                    </div>
+                    {entitlementEval.hasEnoughRights && entitlementEval.selectedEntitlementType ? (
+                      <>
+                        <div className="flex items-center justify-between gap-4 py-2.5">
+                          <span className="text-label-secondary">Quyền sẽ sử dụng</span>
+                          <span className="font-semibold text-label">
+                            1 {getScaleRightLabel(entitlementEval.selectedEntitlementType)}
+                          </span>
+                        </div>
+                        <div className="flex items-center justify-between gap-4 py-2.5">
+                          <span className="text-label-secondary">
+                            {capitalize(getScaleRightLabel(entitlementEval.selectedEntitlementType))} còn lại
+                          </span>
+                          <span data-testid="expected-remaining-after" className="font-semibold tabular-nums text-label">
+                            {entitlementEval.selectedEntitlementRemaining} → {entitlementEval.expectedRemainingAfterCreation}
+                          </span>
+                        </div>
+                      </>
+                    ) : (
+                      <div className="flex items-center justify-between gap-4 py-2.5">
+                        <span className="text-label-secondary">Quyền tối thiểu cần có</span>
+                        <span className="font-semibold text-rose-700 dark:text-rose-300">
+                          1 {getScaleRightLabel(requiredScale)}
+                        </span>
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Concise helper or insufficient CTA */}
+                  {entitlementEval.hasEnoughRights ? (
+                    <p className="text-xs leading-relaxed text-label-secondary">
+                      {entitlementEval.selectedEntitlementType === "LARGE" && entitlementEval.isUsingHigherTierRight
+                        ? "Quyền giải lớn được sử dụng cho mọi quy mô. Thí sinh tham gia miễn phí."
+                        : entitlementEval.selectedEntitlementType === "MEDIUM" && entitlementEval.isUsingHigherTierRight
+                        ? "Quyền giải trung bình được sử dụng cho quy mô nhỏ và trung bình. Thí sinh tham gia miễn phí."
+                        : "Chỉ trừ 1 quyền khi tạo giải thành công. Thí sinh tham gia miễn phí."}
+                    </p>
+                  ) : (
+                    <div className="flex items-center justify-between gap-3 flex-wrap pt-1">
+                      <span className="text-xs font-medium text-rose-700 dark:text-rose-300">
+                        Bạn chưa có quyền phù hợp để tạo {getScaleCompetitionLabel(requiredScale)}.
+                      </span>
+                      <Link
+                        to={`/organizer/payments?highlight=${requiredScale}&returnTo=${encodeURIComponent("/organizer/competitions")}`}
+                        className="inline-flex h-9 items-center rounded-xl bg-rose-600 px-3.5 text-xs font-semibold text-white transition-colors hover:bg-rose-700"
+                      >
+                        Mua gói tổ chức
+                      </Link>
+                    </div>
+                  )}
+                </>
+              ) : null}
+            </div>
+
+            <p className="mt-3 text-xs text-label-secondary">
+              * Sau khi tạo, cuộc thi sẽ ở trạng thái <strong>Bản nháp</strong> và bạn sẽ tự động là Giám khảo. Bạn có thể mở đăng ký khi đã sẵn sàng.
+            </p>
+          </section>
+        )}
       </form>
     </Modal>
+
+    {showDiscardConfirm && (
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="discard-competition-title"
+        className="fixed inset-0 z-[60] flex items-center justify-center bg-black/55 p-4 backdrop-blur-xs"
+      >
+        <div className="w-full max-w-md rounded-2xl border border-slate-200 dark:border-slate-700 bg-elevated p-6 text-label shadow-2xl space-y-4">
+          <div className="space-y-1.5">
+            <h4 id="discard-competition-title" className="text-base font-semibold text-label">
+              {isEditing ? "Hủy chỉnh sửa cuộc thi?" : "Hủy tạo cuộc thi?"}
+            </h4>
+            <p className="text-xs leading-relaxed text-label-secondary">
+              Thông tin bạn vừa nhập chưa được lưu. Nếu thoát, các thay đổi sẽ bị mất.
+            </p>
+          </div>
+          <div className="flex items-center justify-end gap-2 pt-2">
+            <Button
+              variant="outline"
+              size="sm"
+              type="button"
+              onClick={() => {
+                setShowDiscardConfirm(false);
+                onClose();
+              }}
+              className="border-rose-200 text-rose-600 hover:bg-rose-50 dark:border-rose-800 dark:text-rose-400 dark:hover:bg-rose-950/40"
+            >
+              Thoát không lưu
+            </Button>
+            <Button
+              variant="primary"
+              size="sm"
+              type="button"
+              autoFocus
+              onClick={() => setShowDiscardConfirm(false)}
+            >
+              Tiếp tục chỉnh sửa
+            </Button>
+          </div>
+        </div>
+      </div>
+    )}
+    </>
   );
 };
 
