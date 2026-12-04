@@ -4,7 +4,7 @@ import { COMPETITIONS_PATH, competitionPath, useBackLink } from "../shared/organ
 import { Link, useParams } from "react-router-dom";
 import { AlertCircle, ChevronLeft, Eye, Mic, RefreshCw } from "lucide-react";
 import debateApi from "../../../api/debateApi";
-import { debateHubService, type LiveTranscriptEvent } from "../../../services/debateHub";
+import { debateHubService } from "../../../services/debateHub";
 import type { ArgumentDetailDto, CompetitionMatchContext, DebateSessionResponse } from "../../../types";
 import AppToast from "../../../components/common/AppToast";
 import StartMatchSheet, { type StartMatchTarget } from "../shared/StartMatchSheet";
@@ -52,7 +52,12 @@ const MatchWatch: React.FC = () => {
   const [context, setContext] = useState<CompetitionMatchContext | null>(null);
   const [speeches, setSpeeches] = useState<ArgumentDetailDto[]>([]);
   const [speaking, setSpeaking] = useState<Record<number, boolean>>({});
-  const [live, setLive] = useState<LiveTranscriptEvent | null>(null);
+  const [live, setLive] = useState<{
+    userId: string | number | null;
+    fullName: string;
+    confirmedText: string;
+    interimText: string;
+  } | null>(null);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
   const [offset, setOffset] = useState(0);
@@ -129,7 +134,29 @@ const MatchWatch: React.FC = () => {
       onUserJoined: (d) => handlers.current.video.handleUserJoined(Number(d.userId)),
       onUserLeft: (d) => handlers.current.video.handleUserLeft(Number(d.userId)),
       onSpeakingStatusChanged: (d) => setSpeaking((prev) => ({ ...prev, [Number(d.userId)]: d.isSpeaking })),
-      onLiveTranscriptUpdated: (d) => setLive(d.text ? d : null),
+      onLiveTranscriptUpdated: (d) =>
+        setLive((prev) => {
+          const sameUser = prev && String(prev.userId) === String(d.userId);
+          const baseConfirmed = sameUser ? prev.confirmedText : "";
+          const chunk = d.text?.trim() ?? "";
+          if (d.isFinal) {
+            const nextConfirmed = chunk ? `${baseConfirmed} ${chunk}`.trim() : baseConfirmed;
+            if (!nextConfirmed) return null;
+            return {
+              userId: d.userId,
+              fullName: d.fullName,
+              confirmedText: nextConfirmed,
+              interimText: "",
+            };
+          }
+          if (!baseConfirmed && !d.text) return null;
+          return {
+            userId: d.userId,
+            fullName: d.fullName,
+            confirmedText: baseConfirmed,
+            interimText: d.text || "",
+          };
+        }),
       onArgumentSubmitted: () => {
         setLive(null);
         void handlers.current.loadTranscript();
@@ -162,7 +189,7 @@ const MatchWatch: React.FC = () => {
 
   useEffect(() => {
     endRef.current?.scrollIntoView?.({ block: "nearest" });
-  }, [speeches.length, live?.text]);
+  }, [speeches.length, live?.confirmedText, live?.interimText]);
 
   const status = statusOf(session?.status);
   const waiting = status === "Waiting";
@@ -356,11 +383,19 @@ const MatchWatch: React.FC = () => {
               </li>
             );
           })}
-          {live && (
+          {live && (live.confirmedText || live.interimText) && (
             <li className="flex justify-start" data-testid="live-transcript" aria-live="polite">
               <div className="max-w-[85%] rounded-ap-lg border border-dashed border-separator px-(--s-4) py-(--s-3)">
                 <p className="text-(length:--text-caption) font-semibold text-ap-success">{live.fullName} · đang nói</p>
-                <p className="mt-1 text-(length:--text-callout) italic text-label-secondary">{live.text}</p>
+                <p className="mt-1 whitespace-pre-wrap text-(length:--text-callout) leading-(--leading-body) text-label">
+                  {live.confirmedText && <span>{live.confirmedText}</span>}
+                  {live.interimText && (
+                    <span className="italic text-label-secondary">
+                      {live.confirmedText ? " " : ""}
+                      {live.interimText}
+                    </span>
+                  )}
+                </p>
               </div>
             </li>
           )}
