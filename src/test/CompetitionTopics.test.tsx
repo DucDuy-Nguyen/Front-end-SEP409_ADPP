@@ -223,6 +223,29 @@ describe("PrepareSessionSheet: the competition's own topics", () => {
     expect(bank.getAll).not.toHaveBeenCalled();
     expect(screen.getByRole("button", { name: "Tạo phiên" })).toBeDisabled();
   });
+
+  it("allows switching between competition topics and system topics", async () => {
+    comp.getTopics.mockResolvedValue(set([topic({ topicId: 2, title: "Đề của giải" })]));
+    bank.getAll.mockResolvedValue(ok({ items: [{ topicId: 77, title: "Đề hệ thống", description: "Mô tả đề hệ thống" }] }));
+    comp.prepareDebate.mockResolvedValue(ok({}));
+    renderSheet();
+
+    const select = (await screen.findByLabelText("Chủ đề cho trận")) as HTMLSelectElement;
+    await waitFor(() => expect(select).toBeEnabled());
+    expect(screen.getByRole("radio", { name: /Chủ đề của giải/ })).toHaveAttribute("aria-checked", "true");
+    expect(screen.getByRole("option", { name: "Đề của giải" })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("radio", { name: /Chủ đề của hệ thống/ }));
+    expect(await screen.findByRole("option", { name: "Đề hệ thống" })).toBeInTheDocument();
+    expect(bank.getAll).toHaveBeenCalledTimes(1);
+
+    fireEvent.change(select, { target: { value: "77" } });
+    expect(screen.getByTestId("topic-preview")).toHaveTextContent("Mô tả đề hệ thống");
+
+    fireEvent.click(screen.getByRole("radio", { name: /Chủ đề của giải/ }));
+    expect(await screen.findByRole("option", { name: "Đề của giải" })).toBeInTheDocument();
+    expect(select.value).toBe("");
+  });
 });
 
 describe("Admin: blocking a topic", () => {
