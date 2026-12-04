@@ -4755,13 +4755,18 @@ const DebateRoom: React.FC = () => {
           onSkipPreparation={() => void handleSkipPreparation()}
           p2pPreparationReady={
             isP2pOr2v2 && userRoleInRoom === "Debater" && myNumericUserId !== null
-              ? {
-                  isReady: prepReadyUserIds.includes(myNumericUserId),
-                  isSubmitting: isMarkingPrepReady,
-                  readyCount: prepReadyUserIds.length,
-                  totalCount: Math.max(2, p2pPeers.length + 1),
-                  onReady: () => void handleMarkPreparationReady(),
-                }
+              ? (() => {
+                  const isInitialPrep = currentRound === 1 && messages.length === 0;
+                  return {
+                    isReady: prepReadyUserIds.includes(myNumericUserId),
+                    isSubmitting: isMarkingPrepReady,
+                    readyCount: prepReadyUserIds.length,
+                    totalCount: isInitialPrep ? Math.max(2, p2pPeers.length + 1) : 1,
+                    requiresBothSides: isInitialPrep,
+                    canClickReady: isInitialPrep || isMyP2pTurn,
+                    onReady: () => void handleMarkPreparationReady(),
+                  };
+                })()
               : undefined
           }
           readingPartName={

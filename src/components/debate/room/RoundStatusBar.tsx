@@ -81,6 +81,10 @@ interface RoundStatusBarProps {
     isSubmitting: boolean;
     readyCount: number;
     totalCount: number;
+    /** true on initial prep before Round 1 (both sides ready); false on subsequent turns (only next speaker ready). */
+    requiresBothSides?: boolean;
+    /** When requiresBothSides is false, whether the current user is the next speaker who can click Ready. */
+    canClickReady?: boolean;
     onReady: () => void;
   };
   /** The part the AI is reading right now (null: nothing is being read): the skip button names it. */
@@ -270,28 +274,39 @@ const RoundStatusBar: React.FC<RoundStatusBarProps> = ({
           </button>
         )}
         {isPreparing && !showSkipPreparation && p2pPreparationReady && (
-          <button
-            type="button"
-            data-testid="p2p-preparation-ready-btn"
-            disabled={p2pPreparationReady.isReady || p2pPreparationReady.isSubmitting || isPrepStarting}
-            onClick={p2pPreparationReady.onReady}
-            className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold shadow-xs transition-colors ${
-              p2pPreparationReady.isReady
-                ? "bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-300 dark:border-emerald-700 text-emerald-700 dark:text-emerald-300 cursor-default"
-                : "bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 disabled:cursor-not-allowed text-white cursor-pointer"
-            }`}
-          >
-            {p2pPreparationReady.isSubmitting ? (
-              <Loader2 size={14} className="animate-spin" aria-hidden="true" />
-            ) : (
-              <Check size={14} aria-hidden="true" />
-            )}
-            <span>
-              {p2pPreparationReady.isReady
-                ? `Đã sẵn sàng (${p2pPreparationReady.readyCount}/${p2pPreparationReady.totalCount})`
-                : `Sẵn sàng (${p2pPreparationReady.readyCount}/${p2pPreparationReady.totalCount})`}
+          p2pPreparationReady.requiresBothSides === false && p2pPreparationReady.canClickReady === false ? (
+            <span
+              data-testid="p2p-preparation-waiting-opponent"
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700"
+            >
+              <span>Đang chờ đối thủ sẵn sàng...</span>
             </span>
-          </button>
+          ) : (
+            <button
+              type="button"
+              data-testid="p2p-preparation-ready-btn"
+              disabled={p2pPreparationReady.isReady || p2pPreparationReady.isSubmitting || isPrepStarting}
+              onClick={p2pPreparationReady.onReady}
+              className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold shadow-xs transition-colors ${
+                p2pPreparationReady.isReady
+                  ? "bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-300 dark:border-emerald-700 text-emerald-700 dark:text-emerald-300 cursor-default"
+                  : "bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 disabled:cursor-not-allowed text-white cursor-pointer"
+              }`}
+            >
+              {p2pPreparationReady.isSubmitting ? (
+                <Loader2 size={14} className="animate-spin" aria-hidden="true" />
+              ) : (
+                <Check size={14} aria-hidden="true" />
+              )}
+              <span>
+                {p2pPreparationReady.requiresBothSides === false
+                  ? (p2pPreparationReady.isReady ? "Đang vào lượt..." : "Sẵn sàng nói ngay")
+                  : p2pPreparationReady.isReady
+                    ? `Đã sẵn sàng (${p2pPreparationReady.readyCount}/${p2pPreparationReady.totalCount})`
+                    : `Sẵn sàng (${p2pPreparationReady.readyCount}/${p2pPreparationReady.totalCount})`}
+              </span>
+            </button>
+          )
         )}
 
         <div className="text-right">
