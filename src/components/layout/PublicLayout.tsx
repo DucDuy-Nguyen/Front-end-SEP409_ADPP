@@ -6,9 +6,16 @@ import { useAuth } from "../../hooks/useAuth";
 import { useTheme } from "../../hooks/useTheme";
 import { Menu, Moon, Sun, X } from "lucide-react";
 import UserAvatarDropdown from "./UserAvatarDropdown";
+import { getAuthenticatedHomePath } from "../../utils/roleRedirect";
 
-const NAV_LINKS = [
-  { label: "Trang chủ", path: "/" },
+interface PublicNavItem {
+  label: string;
+  path: string;
+  hash?: string;
+  isPrimaryHome?: boolean;
+}
+
+const SECTION_LINKS: PublicNavItem[] = [
   { label: "Tranh biện là gì?", path: "/#tranh-bien-la-gi", hash: "tranh-bien-la-gi" },
   { label: "Demo AI", path: "/#demo-tranh-bien", hash: "demo-tranh-bien" },
   { label: "Khám phá ADPP", path: "/#kham-pha-adpp", hash: "kham-pha-adpp" },
@@ -16,13 +23,20 @@ const NAV_LINKS = [
 ];
 
 const PublicLayout: React.FC = () => {
-  const { isAuthenticated } = useAuth();
+  const { isAuthenticated, user, role, loading } = useAuth();
   const location = useLocation();
   const navigate = useNavigate();
   const { resolvedTheme, toggleTheme } = useTheme();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [scrolled, setScrolled] = useState(false);
   const [activeHash, setActiveHash] = useState<string>("");
+
+  const homeTarget = isAuthenticated ? getAuthenticatedHomePath(user, role) : "/";
+  const homeLabel = isAuthenticated ? "Bảng điều khiển" : "Trang chủ";
+  const navLinks: PublicNavItem[] = [
+    { label: homeLabel, path: homeTarget, isPrimaryHome: true },
+    ...SECTION_LINKS,
+  ];
 
   useEffect(() => {
     const onScroll = () => {
@@ -67,8 +81,12 @@ const PublicLayout: React.FC = () => {
     return () => observer.disconnect();
   }, [location.pathname]);
 
-  const handleNavClick = (e: React.MouseEvent, item: (typeof NAV_LINKS)[0]) => {
+  const handleNavClick = (e: React.MouseEvent, item: PublicNavItem) => {
     setMobileMenuOpen(false);
+    if (item.isPrimaryHome && loading && !isAuthenticated) {
+      e.preventDefault();
+      return;
+    }
     if (item.hash) {
       if (location.pathname === "/") {
         e.preventDefault();
@@ -87,6 +105,12 @@ const PublicLayout: React.FC = () => {
     }
   };
 
+  const handleLogoClick = (e: React.MouseEvent) => {
+    if (loading && !isAuthenticated) {
+      e.preventDefault();
+    }
+  };
+
   return (
     <div className="min-h-screen flex flex-col font-sans selection:bg-[#4F46E5] selection:text-white bg-[#F8FAFC] dark:bg-[#050A13] text-[#0F172A] dark:text-[#F8FAFC] transition-colors duration-200">
       {/* Sticky Navigation Bar with Glass Effect on Scroll */}
@@ -99,7 +123,12 @@ const PublicLayout: React.FC = () => {
       >
         <div className="max-w-7xl mx-auto h-full flex items-center justify-between gap-3">
           {/* Brand */}
-          <Link to="/" className="flex items-center gap-2.5 sm:gap-3 group shrink-0">
+          <Link
+            to={homeTarget}
+            onClick={handleLogoClick}
+            data-testid="public-logo-link"
+            className="flex items-center gap-2.5 sm:gap-3 group shrink-0"
+          >
             <AppLogo size={34} className="transition-transform duration-300 group-hover:scale-105" />
             <div className="flex flex-col">
               <span className="tracking-tight font-bold text-lg text-[#172554] dark:text-[#F8FAFC] leading-tight group-hover:text-[#4F46E5] dark:group-hover:text-[#22D3EE] transition-colors">
@@ -113,14 +142,14 @@ const PublicLayout: React.FC = () => {
 
           {/* Desktop Links */}
           <nav className="hidden lg:flex items-center gap-6 text-sm font-semibold">
-            {NAV_LINKS.map((item) => {
+            {navLinks.map((item) => {
               const isHomeActive =
-                item.path === "/" && location.pathname === "/" && !activeHash;
+                item.isPrimaryHome && location.pathname === item.path && !activeHash;
               const isHashActive = Boolean(
                 item.hash && location.pathname === "/" && activeHash === item.hash
               );
               const isRouteActive =
-                item.path !== "/" && !item.hash && location.pathname === item.path;
+                !item.isPrimaryHome && !item.hash && location.pathname === item.path;
               const isActive = isHomeActive || isHashActive || isRouteActive;
 
               return (
@@ -194,7 +223,7 @@ const PublicLayout: React.FC = () => {
         {/* Mobile Drawer */}
         {mobileMenuOpen && (
           <div className="lg:hidden absolute left-0 right-0 top-full bg-white/95 dark:bg-[#0C131F]/95 backdrop-blur-xl border-b border-slate-200 dark:border-slate-800 px-5 py-4 shadow-xl space-y-1.5">
-            {NAV_LINKS.map((item) => (
+            {navLinks.map((item) => (
               <Link
                 key={item.label}
                 to={item.path}

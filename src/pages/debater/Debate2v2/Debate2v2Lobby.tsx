@@ -31,7 +31,7 @@ const Debate2v2Lobby: React.FC = () => {
   const [isUserReady, setIsUserReady] = useState<boolean>(true);
   const [selectedUserRole, setSelectedUserRole] = useState<"PRO1" | "PRO2" | "CON1" | "CON2">("PRO1");
   const [roomTitle, setRoomTitle] = useState<string>("");
-  const [timeLimit, setTimeLimit] = useState<number>(180);
+  const timeLimit = 180;
   const [roomVisibility, setRoomVisibility] = useState<"public" | "private" | null>(null);
 
   // API Call States
@@ -255,20 +255,10 @@ const Debate2v2Lobby: React.FC = () => {
             </select>
           </div>
           <div>
-            <label htmlFor="d2v2-time" className={labelClass}>Thời gian mỗi lượt (giây)</label>
-            <select
-              id="d2v2-time"
-              value={timeLimit}
-              onChange={(e) => setTimeLimit(Number(e.target.value))}
-              aria-label="Thời gian mỗi lượt"
-              className={fieldClass}
-            >
-              <option value={60}>60 giây (Nhanh)</option>
-              <option value={120}>120 giây (Tiêu chuẩn)</option>
-              <option value={180}>180 giây (3 phút - Khuyến nghị)</option>
-              <option value={240}>240 giây (4 phút)</option>
-              <option value={300}>300 giây (5 phút)</option>
-            </select>
+            <label className={labelClass}>Thời gian mỗi lượt (giây)</label>
+            <div className={`${fieldClass} flex items-center bg-slate-100 dark:bg-slate-800/70 text-slate-600 dark:text-slate-300 cursor-not-allowed`}>
+              180 giây (3 phút — Tiêu chuẩn)
+            </div>
           </div>
         </div>
 

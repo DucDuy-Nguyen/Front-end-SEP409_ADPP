@@ -1,8 +1,9 @@
 import React, { useState, useRef, useEffect } from "react";
 import { UserCodeTag } from "../common/UserCode";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "../../hooks/useAuth";
 import { ROLES } from "../../utils/constants";
+import { resolveActiveWorkspace } from "../../utils/roleRedirect";
 import { User, Settings, LogOut, ChevronDown, ShieldCheck, Loader2, Coins } from "lucide-react";
 
 export interface UserAvatarDropdownProps {
@@ -12,9 +13,11 @@ export interface UserAvatarDropdownProps {
 const UserAvatarDropdown: React.FC<UserAvatarDropdownProps> = ({ className = "" }) => {
   const { user, role, logout } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
 
   const [isOpen, setIsOpen] = useState(false);
   const [loggingOut, setLoggingOut] = useState(false);
+  const [avatarFailed, setAvatarFailed] = useState(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
 
   // Close dropdown on outside click
@@ -81,6 +84,15 @@ const UserAvatarDropdown: React.FC<UserAvatarDropdownProps> = ({ className = "" 
     (user?.avatarUrl && user.avatarUrl !== "string" ? user.avatarUrl : null) ||
     (user?.email ? localStorage.getItem(`adpp_user_avatar_${user.email}`) : null);
 
+  useEffect(() => {
+    setAvatarFailed(false);
+  }, [effectiveAvatar]);
+
+  const activeWorkspace = resolveActiveWorkspace(location.pathname, user, role);
+  const isOrganizerWorkspace = activeWorkspace === "Organizer";
+  const paymentLinkPath = isOrganizerWorkspace ? "/organizer/payments" : "/debater/payments";
+  const paymentLinkLabel = isOrganizerWorkspace ? "Gói tổ chức & Thanh toán" : "Gói lượt & Điểm thưởng";
+
   return (
     <div className={`relative inline-block text-left ${className}`} ref={dropdownRef}>
       {/* Trigger Button */}
@@ -92,10 +104,11 @@ const UserAvatarDropdown: React.FC<UserAvatarDropdownProps> = ({ className = "" 
         aria-haspopup="true"
       >
         <div className="relative">
-          {effectiveAvatar ? (
+          {effectiveAvatar && !avatarFailed ? (
             <img
               src={effectiveAvatar}
               alt={displayName}
+              onError={() => setAvatarFailed(true)}
               className="w-8 h-8 rounded-full object-cover ring-1 ring-separator"
             />
           ) : (
@@ -126,10 +139,11 @@ const UserAvatarDropdown: React.FC<UserAvatarDropdownProps> = ({ className = "" 
         <div className="absolute right-0 mt-2 w-72 origin-top-right rounded-ap-xl bg-elevated ring-1 ring-separator shadow-ap-lg py-2 z-50 animate-fade-in motion-reduce:animate-none divide-y divide-separator">
           {/* Top User Info */}
           <div className="px-4 py-3 flex items-center gap-3">
-            {effectiveAvatar ? (
+            {effectiveAvatar && !avatarFailed ? (
               <img
                 src={effectiveAvatar}
                 alt={displayName}
+                onError={() => setAvatarFailed(true)}
                 className="w-10 h-10 rounded-full object-cover ring-1 ring-separator shrink-0"
               />
             ) : (
@@ -167,12 +181,12 @@ const UserAvatarDropdown: React.FC<UserAvatarDropdownProps> = ({ className = "" 
             )}
 
             <Link
-              to={String(role) === ROLES.ORGANIZER ? "/organizer/payments" : "/debater/payments"}
+              to={paymentLinkPath}
               onClick={() => setIsOpen(false)}
               className="flex min-h-11 items-center gap-2.5 px-4 text-(length:--text-callout) font-medium text-label hover:bg-canvas-secondary transition-colors focus-visible:outline-none focus-visible:bg-canvas-secondary"
             >
               <Coins size={16} className="text-ap-warning" />
-              <span>Nạp điểm tín chỉ</span>
+              <span>{paymentLinkLabel}</span>
             </Link>
 
             <Link

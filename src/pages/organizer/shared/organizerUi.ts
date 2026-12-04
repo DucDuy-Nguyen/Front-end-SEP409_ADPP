@@ -46,19 +46,30 @@ export const BRACKET_HINT = "Hãy xóa sơ đồ (tab Bracket → Xếp lại s�
 interface ApiError {
   status?: number;
   statusCode?: number;
+  code?: string;
   message?: string;
 }
 
-/** 403 → no permission, 404 → not found, 409 and others → the server's message. */
+/** 401/403/404/409/500/502/503/timeout friendly Vietnamese messages. */
 export const errorMessage = (err: unknown, fallback = "Đã xảy ra lỗi. Vui lòng thử lại.") => {
   const e = (err ?? {}) as ApiError;
   const status = e.status || e.statusCode;
+  const raw = e.message || "";
+  if (status === 401) return "Phiên đăng nhập không hợp lệ hoặc đã hết hạn.";
   if (status === 403) return "Bạn không có quyền thực hiện thao tác này.";
-  if (status === 404) return e.message || "Không tìm thấy dữ liệu.";
+  if (status === 404) {
+    return raw && !/request failed with status code/i.test(raw)
+      ? raw
+      : "Không tìm thấy nội dung điều khoản.";
+  }
+  if (status === 502 || status === 503) return "Không thể kết nối đến dịch vụ.";
+  if (status && status >= 500) return "Hệ thống đang gặp sự cố.";
+  if (e.code === "ECONNABORTED" || /timeout/i.test(raw)) return "Kết nối quá thời gian.";
   if (status === 409) {
     // Wrong state: the server says why
-    const msg = e.message || fallback;
+    const msg = raw || fallback;
     return /bracket/i.test(msg) ? `${msg} ${BRACKET_HINT}` : msg;
   }
-  return e.message || fallback;
+  if (/request failed with status code/i.test(raw)) return fallback;
+  return raw || fallback;
 };

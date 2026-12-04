@@ -4,17 +4,14 @@ import { useAuth } from "../../../hooks/useAuth";
 import { ROLES } from "../../../utils/constants";
 import { LogOut, Home } from "lucide-react";
 import AdppMascot from "../../../components/common/AdppMascot";
+import { getAuthenticatedHomePath } from "../../../utils/roleRedirect";
 
 const Unauthorized: React.FC = () => {
-  const { user, role, logout } = useAuth();
+  const { isAuthenticated, user, role, logout } = useAuth();
   const navigate = useNavigate();
 
-  const getFallbackPath = () => {
-    if (role === ROLES.ADMIN) return "/admin/dashboard";
-    if (role === ROLES.ORGANIZER) return "/organizer/competitions";
-    if (role === ROLES.DEBATER) return "/debater/dashboard";
-    return "/";
-  };
+  const getFallbackPath = () =>
+    isAuthenticated ? getAuthenticatedHomePath(user, role) : "/";
 
   const getRoleLabel = () => {
     if (role === ROLES.ADMIN) return "Quản trị viên (Administrator)";
