@@ -71,6 +71,50 @@ export interface PatchCreditPackageRequest {
   isActive?: boolean;
 }
 
+export type AdminServicePackageType = "DEBATER" | "ORGANIZER";
+export type AdminCompetitionScale = "SMALL" | "MEDIUM" | "LARGE";
+
+export interface ServicePackageAdminItem {
+  packageId: number;
+  packageCode: string;
+  packageName: string;
+  packageType: AdminServicePackageType | string;
+  priceVnd: number;
+  currency: string;
+  grantedUses: number;
+  competitionScale?: AdminCompetitionScale | string | null;
+  isActive: boolean;
+  createdAt: string;
+  updatedAt?: string | null;
+}
+
+export interface CreateServicePackageRequest {
+  packageCode: string;
+  packageName: string;
+  packageType: AdminServicePackageType;
+  priceVnd: number;
+  grantedUses: number;
+  competitionScale?: AdminCompetitionScale | null;
+  isActive?: boolean;
+}
+
+export interface PatchServicePackageRequest {
+  packageCode?: string;
+  packageName?: string;
+  packageType?: AdminServicePackageType;
+  priceVnd?: number;
+  grantedUses?: number;
+  competitionScale?: AdminCompetitionScale | null;
+  isActive?: boolean;
+}
+
+export interface DeleteServicePackageResponse {
+  packageId: number;
+  packageCode: string;
+  deleted: boolean;
+  deactivatedOnly: boolean;
+}
+
 export interface AuditLogItem {
   auditLogId: number;
   actorUserId?: number | null;

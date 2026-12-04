@@ -17,6 +17,10 @@ import {
   CreditPackageAdminItem,
   CreateCreditPackageRequest,
   PatchCreditPackageRequest,
+  ServicePackageAdminItem,
+  CreateServicePackageRequest,
+  PatchServicePackageRequest,
+  DeleteServicePackageResponse,
   AuditLogItem,
   MonitoringEventItem,
   AdminGetAuditLogsParams,
@@ -141,6 +145,43 @@ const adminApi = {
     data: PatchCreditPackageRequest
   ): Promise<ApiResponse<CreditPackageAdminItem>> =>
     axiosClient.patch(`/admin/credit-packages/${packageId}`, data),
+
+  /**
+   * GET /api/admin/service-packages
+   * Lấy danh sách tất cả các gói dịch vụ (Debater & Organizer)
+   */
+  getServicePackages: (type?: string): Promise<ApiResponse<ServicePackageAdminItem[]>> =>
+    axiosClient.get("/admin/service-packages", {
+      params: type ? { type } : undefined,
+    }),
+
+  /**
+   * POST /api/admin/service-packages
+   * Tạo gói dịch vụ mới (Debater hoặc Organizer)
+   */
+  createServicePackage: (
+    data: CreateServicePackageRequest
+  ): Promise<ApiResponse<ServicePackageAdminItem>> =>
+    axiosClient.post("/admin/service-packages", data),
+
+  /**
+   * PATCH /api/admin/service-packages/{packageId}
+   * Cập nhật thông tin hoặc trạng thái gói dịch vụ
+   */
+  patchServicePackage: (
+    packageId: number,
+    data: PatchServicePackageRequest
+  ): Promise<ApiResponse<ServicePackageAdminItem>> =>
+    axiosClient.patch(`/admin/service-packages/${packageId}`, data),
+
+  /**
+   * DELETE /api/admin/service-packages/{packageId}
+   * Xóa gói chưa có giao dịch hoặc tạm ngưng gói đã được mua
+   */
+  deleteServicePackage: (
+    packageId: number
+  ): Promise<ApiResponse<DeleteServicePackageResponse>> =>
+    axiosClient.delete(`/admin/service-packages/${packageId}`),
 
   getAuditLogs: (
     params?: AdminGetAuditLogsParams
