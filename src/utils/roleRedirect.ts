@@ -67,3 +67,59 @@ export function resolveActiveWorkspace(
   if (fallbackRole === ROLES.ORGANIZER) return "Organizer";
   return "Debater";
 }
+
+export const ACTIVE_WORKSPACE_STORAGE_KEY = "adpp_active_workspace";
+
+export function persistActiveWorkspace(workspace: WorkspaceType): void {
+  try {
+    if (typeof sessionStorage !== "undefined") {
+      sessionStorage.setItem(ACTIVE_WORKSPACE_STORAGE_KEY, workspace);
+    }
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+export function clearActiveWorkspace(): void {
+  try {
+    if (typeof sessionStorage !== "undefined") {
+      sessionStorage.removeItem(ACTIVE_WORKSPACE_STORAGE_KEY);
+    }
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+export function readActiveWorkspace(user?: User | null): WorkspaceType | null {
+  try {
+    if (typeof sessionStorage === "undefined") return null;
+    const raw = sessionStorage.getItem(ACTIVE_WORKSPACE_STORAGE_KEY);
+    if (raw !== "Debater" && raw !== "Organizer" && raw !== "Admin") return null;
+    const available = getAvailableWorkspaces(user);
+    return available.includes(raw) ? raw : null;
+  } catch {
+    return null;
+  }
+}
+
+export function getDashboardPathForWorkspace(workspace: WorkspaceType): string {
+  if (workspace === "Admin") return "/admin/dashboard";
+  if (workspace === "Organizer") return "/organizer/dashboard";
+  return "/debater/dashboard";
+}
+
+/**
+ * Resolves the home/dashboard path for an authenticated user, prioritizing
+ * their currently active workspace if they hold multiple roles.
+ */
+export function getAuthenticatedHomePath(
+  user?: User | null,
+  fallbackRole?: RoleType | null
+): string {
+  if (!user && !fallbackRole) return "/";
+  const activeWs = readActiveWorkspace(user);
+  if (activeWs) {
+    return getDashboardPathForWorkspace(activeWs);
+  }
+  return getDefaultDashboardPath(fallbackRole || user?.role);
+}

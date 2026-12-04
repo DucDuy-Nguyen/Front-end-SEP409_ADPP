@@ -1,6 +1,8 @@
 import React, { useState } from "react";
 import { Outlet, useLocation } from "react-router-dom";
 import Sidebar from "./Sidebar";
+import { useAuth } from "../../hooks/useAuth";
+import { persistActiveWorkspace, resolveActiveWorkspace } from "../../utils/roleRedirect";
 import DashboardHeader from "./DashboardHeader";
 import CompetitionStartedToast from "../competition/common/CompetitionStartedToast";
 import NotificationToaster from "../notifications/NotificationToaster";
@@ -11,7 +13,13 @@ const COLLAPSED_KEY = "adpp_sidebar_collapsed_v2";
 
 const DashboardLayout: React.FC = () => {
   const location = useLocation();
+  const { user, role } = useAuth();
   const isDebateRoom = /^\/debater\/debate\/[^/]+$/.test(location.pathname);
+
+  React.useEffect(() => {
+    const active = resolveActiveWorkspace(location.pathname, user, role);
+    persistActiveWorkspace(active);
+  }, [location.pathname, user, role]);
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [isCollapsed, setIsCollapsed] = useState<boolean>(() => {
     try {

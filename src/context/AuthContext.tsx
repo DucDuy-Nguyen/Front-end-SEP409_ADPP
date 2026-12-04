@@ -1,6 +1,7 @@
 import { createContext, useState, useEffect, useCallback, ReactNode } from "react";
 import { User, LoginRequest, GoogleLoginRequest, UpgradeToOrganizerRequest, AuthContextType, RoleType } from "../types";
 import { getToken, setToken, getRefreshToken, setRefreshToken, getUserData, setUserData, clearAuthStorage } from "../utils/token";
+import { clearActiveWorkspace } from "../utils/roleRedirect";
 import { getAuthErrorMessage } from "../utils/authError";
 import authApi from "../api/authApi";
 import userApi from "../api/userApi";
@@ -234,6 +235,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     } finally {
       // Clear all stored authentication keys unconditionally
       clearAuthStorage();
+      clearActiveWorkspace();
       setTokenState(null);
       setUser(null);
     }

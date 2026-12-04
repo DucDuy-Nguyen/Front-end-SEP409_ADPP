@@ -624,7 +624,17 @@ const Register: React.FC<RegisterProps> = ({ accountType = "Debater" }) => {
                 disabled={loading}
                 className="mt-0.5 h-4 w-4 rounded border-separator accent-accent"
               />
-              <span>Tôi đồng ý với Điều khoản sử dụng và Chính sách bảo mật của ADPP.</span>
+              <span>
+                Tôi đồng ý với Điều khoản sử dụng (
+                <Link
+                  to={isOrganizer ? "/terms/organizer" : "/terms/participant"}
+                  state={{ from: isOrganizer ? "/register/organizer" : "/register/debater" }}
+                  className="font-medium text-accent hover:underline"
+                >
+                  {isOrganizer ? "Quy định dành cho Ban tổ chức" : "Quy định dành cho thí sinh"}
+                </Link>
+                ) và Chính sách bảo mật của ADPP.
+              </span>
             </label>
 
             <button type="submit" disabled={loading} className={primaryButton}>
