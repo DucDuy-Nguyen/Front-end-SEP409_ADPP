@@ -11,6 +11,7 @@ import {
   RefreshCw,
   Eye,
   Lock,
+  X,
 } from "lucide-react";
 import organizerVerificationApi from "../../../api/organizerVerificationApi";
 import type {
@@ -21,120 +22,28 @@ import type {
 interface DocSlot {
   docType: string;
   label: string;
-  required: boolean;
-  hint?: string;
 }
-
-const TIER1_SLOTS: Record<VerificationOrgGroup, DocSlot[]> = {
-  Individual: [
-    {
-      docType: "REPRESENTATIVE_ID",
-      label: "Giấy tờ xác minh danh tính người đại diện (CCCD / Passport)",
-      required: true,
-      hint: "Bạn có thể chèn chữ 'Chỉ dùng để xác minh tại ADPP' lên ảnh giấy tờ.",
-    },
-    {
-      docType: "PAST_EVENT_PROOF",
-      label: "Minh chứng từng tổ chức giải đấu (tùy chọn)",
-      required: false,
-    },
-  ],
-  Club: [
-    {
-      docType: "REPRESENTATIVE_ID",
-      label: "Giấy tờ xác minh danh tính người đại diện (CCCD / Passport)",
-      required: true,
-      hint: "Bạn có thể chèn chữ 'Chỉ dùng để xác minh tại ADPP' lên ảnh giấy tờ.",
-    },
-    {
-      docType: "CLUB_CERT",
-      label: "Giấy xác nhận hoạt động CLB tranh biện",
-      required: true,
-    },
-    {
-      docType: "AUTH_LETTER",
-      label: "Giấy giới thiệu hoặc ủy quyền từ CLB",
-      required: true,
-    },
-    {
-      docType: "PAST_EVENT_PROOF",
-      label: "Minh chứng từng tổ chức giải đấu (tùy chọn)",
-      required: false,
-    },
-  ],
-  School: [
-    {
-      docType: "REPRESENTATIVE_ID",
-      label: "Giấy tờ xác minh danh tính người đại diện (CCCD / Passport)",
-      required: true,
-    },
-    {
-      docType: "AUTH_LETTER",
-      label: "Giấy giới thiệu hoặc ủy quyền từ Trường / Khoa",
-      required: true,
-    },
-    {
-      docType: "ORG_DECISION",
-      label: "Quyết định thành lập hoặc tài liệu xác minh tổ chức",
-      required: true,
-    },
-    {
-      docType: "PAST_EVENT_PROOF",
-      label: "Minh chứng từng tổ chức giải đấu (tùy chọn)",
-      required: false,
-    },
-  ],
-  Enterprise: [
-    {
-      docType: "REPRESENTATIVE_ID",
-      label: "Giấy tờ xác minh danh tính người đại diện (CCCD / Passport)",
-      required: true,
-    },
-    {
-      docType: "AUTH_LETTER",
-      label: "Giấy giới thiệu hoặc ủy quyền từ Doanh nghiệp",
-      required: true,
-    },
-    {
-      docType: "BUSINESS_LICENSE",
-      label: "Giấy phép đăng ký doanh nghiệp (GPKD)",
-      required: true,
-    },
-    {
-      docType: "PAST_EVENT_PROOF",
-      label: "Minh chứng từng tổ chức giải đấu (tùy chọn)",
-      required: false,
-    },
-  ],
-};
 
 const TIER2_JUDGING_SLOTS: DocSlot[] = [
   {
     docType: "ADJUDICATOR_CERT",
     label: "Chứng chỉ / Giấy chứng nhận Giám khảo (WSDC, BP, AP, VDO, Trường Teen...)",
-    required: false,
   },
   {
     docType: "JUDGING_TRACK_RECORD",
     label: "Minh chứng kinh nghiệm chấm giải / thành tích tranh biện",
-    required: false,
   },
   {
     docType: "ACADEMIC_CREDENTIAL",
     label: "Thẻ Giảng viên / Giáo viên hoặc xác nhận chuyên môn",
-    required: false,
   },
   {
     docType: "JUDGE_PANEL_DECISION",
     label: "Quyết định thành lập Ban Giám khảo / Hội đồng chuyên môn",
-    required: false,
   },
 ];
 
-const STATUS_META: Record<
-  string,
-  { label: string; desc: string; tone: string }
-> = {
+const STATUS_META: Record<string, { label: string; desc: string; tone: string }> = {
   Verified: {
     label: "Đã xác minh (Verified Organizer)",
     desc: "Tài khoản đã được Quản trị viên phê duyệt và có đầy đủ quyền tổ chức giải đấu.",
@@ -152,7 +61,7 @@ const STATUS_META: Record<
   },
   Rejected: {
     label: "Hồ sơ bị từ chối",
-    desc: "Hồ sơ chưa đạt yêu cầu xác minh. Vui lòng xem lý do và chuẩn bị lại giấy tờ hợp lệ.",
+    desc: "Hồ sơ chưa đạt yêu cầu xác minh. Vui lòng xem lý do và chuẩn bị lại thông tin/minh chứng hợp lệ.",
     tone: "bg-rose-50 dark:bg-rose-950/40 border-rose-200 dark:border-rose-900/40 text-rose-800 dark:text-rose-200",
   },
   Revoked: {
@@ -165,6 +74,12 @@ const STATUS_META: Record<
     desc: "Bạn cần nộp hồ sơ xác minh tư cách Organizer để được Quản trị viên phê duyệt trước khi tạo giải đấu.",
     tone: "bg-amber-50 dark:bg-amber-950/40 border-amber-200 dark:border-amber-900/40 text-amber-800 dark:text-amber-200",
   },
+};
+
+const formatBytes = (bytes: number) => {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
 };
 
 const OrganizerVerificationPage: React.FC = () => {
@@ -184,13 +99,14 @@ const OrganizerVerificationPage: React.FC = () => {
   const [officialLink, setOfficialLink] = useState("");
   const [legalDeclared, setLegalDeclared] = useState(false);
 
-  // Tier 2 state
+  // Tier 1 multi-file list (ORG_CAPABILITY_PROOF, optional)
+  const [tier1Files, setTier1Files] = useState<File[]>([]);
+
+  // Tier 2 state (multiple files per judging doc type)
   const [requestJudging, setRequestJudging] = useState(false);
   const [judgingSummary, setJudgingSummary] = useState("");
   const [codeOfConduct, setCodeOfConduct] = useState(false);
-
-  // Uploaded files map: docType -> File
-  const [filesByType, setFilesByType] = useState<Record<string, File | null>>({});
+  const [tier2FilesByType, setTier2FilesByType] = useState<Record<string, File[]>>({});
 
   const loadOverview = useCallback(async () => {
     setLoading(true);
@@ -227,8 +143,30 @@ const OrganizerVerificationPage: React.FC = () => {
     void loadOverview();
   }, [loadOverview]);
 
-  const handleFileChange = (docType: string, file: File | null) => {
-    setFilesByType((prev) => ({ ...prev, [docType]: file }));
+  const handleAddTier1Files = (fileList: FileList | null) => {
+    if (!fileList || fileList.length === 0) return;
+    const incoming = Array.from(fileList);
+    setTier1Files((prev) => [...prev, ...incoming].slice(0, 10));
+  };
+
+  const handleRemoveTier1File = (idx: number) => {
+    setTier1Files((prev) => prev.filter((_, i) => i !== idx));
+  };
+
+  const handleAddTier2Files = (docType: string, fileList: FileList | null) => {
+    if (!fileList || fileList.length === 0) return;
+    const incoming = Array.from(fileList);
+    setTier2FilesByType((prev) => ({
+      ...prev,
+      [docType]: [...(prev[docType] || []), ...incoming],
+    }));
+  };
+
+  const handleRemoveTier2File = (docType: string, idx: number) => {
+    setTier2FilesByType((prev) => ({
+      ...prev,
+      [docType]: (prev[docType] || []).filter((_, i) => i !== idx),
+    }));
   };
 
   const handlePreviewMyDoc = async (docId: number) => {
@@ -246,9 +184,26 @@ const OrganizerVerificationPage: React.FC = () => {
     setErrorMsg("");
     setSuccessMsg("");
 
-    const selectedEntries = Object.entries(filesByType).filter(([, f]) => f !== null) as [string, File][];
-    if (selectedEntries.length === 0) {
-      setErrorMsg("Vui lòng chọn ít nhất một tệp giấy tờ minh chứng để nộp.");
+    const statusKeyNow = overview?.verificationStatus || "Unverified";
+    const isTier1Only = statusKeyNow === "Verified" && !overview?.canJudgeMatches;
+    const effectiveRequestJudging = requestJudging || isTier1Only;
+
+    const allFiles: { docType: string; file: File }[] = [];
+    if (!isTier1Only) {
+      for (const file of tier1Files) {
+        allFiles.push({ docType: "ORG_CAPABILITY_PROOF", file });
+      }
+    }
+    if (effectiveRequestJudging) {
+      for (const [docType, list] of Object.entries(tier2FilesByType)) {
+        for (const file of list) {
+          allFiles.push({ docType, file });
+        }
+      }
+    }
+
+    if (allFiles.length > 10) {
+      setErrorMsg("Tổng số tệp đính kèm không được vượt quá 10 tệp cho mỗi lần nộp hồ sơ.");
       return;
     }
 
@@ -261,13 +216,13 @@ const OrganizerVerificationPage: React.FC = () => {
     if (orgTaxOrCode.trim()) fd.append("organizationTaxOrCode", orgTaxOrCode.trim());
     if (officialLink.trim()) fd.append("officialLinkUrl", officialLink.trim());
     fd.append("legalDeclarationAccepted", String(legalDeclared));
-    fd.append("requestJudgingAuthority", String(requestJudging));
+    fd.append("requestJudgingAuthority", String(effectiveRequestJudging));
     if (judgingSummary.trim()) fd.append("judgingExperienceSummary", judgingSummary.trim());
     fd.append("codeOfConductAccepted", String(codeOfConduct));
 
-    for (const [docType, file] of selectedEntries) {
-      fd.append("docTypes", docType);
-      fd.append("files", file);
+    for (const item of allFiles) {
+      fd.append("docTypes", item.docType);
+      fd.append("files", item.file);
     }
 
     setSubmitting(true);
@@ -275,7 +230,8 @@ const OrganizerVerificationPage: React.FC = () => {
       const res = await organizerVerificationApi.submit(fd);
       if (res?.success) {
         setSuccessMsg(res.message || "Nộp hồ sơ xác minh thành công!");
-        setFilesByType({});
+        setTier1Files([]);
+        setTier2FilesByType({});
         await loadOverview();
       } else {
         setErrorMsg(res?.message || "Nộp hồ sơ thất bại.");
@@ -392,10 +348,7 @@ const OrganizerVerificationPage: React.FC = () => {
               </label>
               <select
                 value={orgType}
-                onChange={(e) => {
-                  setOrgType(e.target.value as VerificationOrgGroup);
-                  setFilesByType({});
-                }}
+                onChange={(e) => setOrgType(e.target.value as VerificationOrgGroup)}
                 className="w-full px-3 py-2.5 rounded-xl bg-slate-50 dark:bg-[#090E19] border border-slate-200 dark:border-slate-800 text-slate-800 dark:text-slate-200 font-semibold"
               >
                 <option value="Individual">Cá nhân</option>
@@ -489,44 +442,64 @@ const OrganizerVerificationPage: React.FC = () => {
             )}
           </div>
 
-          {/* Tier 1 Documents */}
+          {/* Tier 1: Minh chứng năng lực tổ chức (không thu thập CCCD, hỗ trợ upload nhiều file) */}
           {!isTier1OnlyVerified && (
             <div className="space-y-3 pt-2 border-t border-slate-100 dark:border-slate-800">
               <div className="flex items-center justify-between">
                 <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">
-                  1. Giấy tờ xác minh tư cách tổ chức (Bậc 1)
+                  1. Hồ sơ năng lực tổ chức (Bậc 1)
                 </h3>
-                <span className="text-[11px] text-slate-400">PDF, PNG, JPG, WebP (tối đa 5 MB/file)</span>
-              </div>
-              <div className="p-3 rounded-xl bg-slate-50 dark:bg-[#090E19] border border-slate-200/60 dark:border-slate-800 text-[11px] text-slate-600 dark:text-slate-400 flex items-center gap-2">
-                <Lock size={14} className="text-[#0B5ED7] shrink-0" />
-                <span>Giấy tờ được bảo mật và chỉ Quản trị viên có thẩm quyền mới được xem để duyệt hồ sơ.</span>
+                <span className="text-[11px] text-slate-400">PDF, PNG, JPG, WebP (tối đa 5 MB/file, tối đa 10 tệp)</span>
               </div>
 
-              <div className="grid grid-cols-1 gap-3">
-                {TIER1_SLOTS[orgType].map((slot) => (
-                  <div
-                    key={slot.docType}
-                    className="p-3.5 rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-[#090E19]/60 flex flex-col sm:flex-row sm:items-center justify-between gap-2"
-                  >
-                    <div>
-                      <p className="font-bold text-slate-800 dark:text-slate-200">
-                        {slot.label} {slot.required && <span className="text-rose-500">*</span>}
-                      </p>
-                      {slot.hint && <p className="text-[11px] text-slate-400 mt-0.5">{slot.hint}</p>}
-                    </div>
-                    <label className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 font-bold text-[#0B5ED7] cursor-pointer hover:bg-blue-50 shrink-0">
-                      <Upload size={13} />
-                      <span>{filesByType[slot.docType]?.name || "Chọn tệp"}</span>
-                      <input
-                        type="file"
-                        accept=".pdf,.png,.jpg,.jpeg,.webp"
-                        className="hidden"
-                        onChange={(e) => handleFileChange(slot.docType, e.target.files?.[0] || null)}
-                      />
-                    </label>
+              <div className="p-4 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#090E19]/70 space-y-3">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div>
+                    <p className="text-sm font-bold text-slate-900 dark:text-slate-100">
+                      Minh chứng năng lực tổ chức
+                    </p>
+                    <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                      Thư giới thiệu, chứng nhận, minh chứng sự kiện đã tổ chức (tùy chọn). Che thông tin cá nhân không cần thiết.
+                    </p>
                   </div>
-                ))}
+                  <label className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 font-bold text-[#0B5ED7] cursor-pointer hover:bg-blue-50 shrink-0 self-start sm:self-center">
+                    <Upload size={14} />
+                    <span>Chọn tệp</span>
+                    <input
+                      type="file"
+                      multiple
+                      accept=".pdf,.png,.jpg,.jpeg,.webp"
+                      className="hidden"
+                      onChange={(e) => {
+                        handleAddTier1Files(e.target.files);
+                        e.target.value = "";
+                      }}
+                    />
+                  </label>
+                </div>
+
+                {tier1Files.length > 0 && (
+                  <div className="flex flex-wrap gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
+                    {tier1Files.map((file, idx) => (
+                      <div
+                        key={`${file.name}-${idx}`}
+                        className="inline-flex items-center gap-2 px-2.5 py-1.5 rounded-xl bg-blue-50/70 dark:bg-blue-950/40 border border-blue-200/70 dark:border-blue-900/50 text-slate-700 dark:text-slate-200"
+                      >
+                        <FileText size={13} className="text-[#0B5ED7] shrink-0" />
+                        <span className="font-semibold max-w-[200px] truncate">{file.name}</span>
+                        <span className="text-[10px] text-slate-400">({formatBytes(file.size)})</span>
+                        <button
+                          type="button"
+                          onClick={() => handleRemoveTier1File(idx)}
+                          className="text-slate-400 hover:text-rose-500 cursor-pointer"
+                          title="Gỡ tệp"
+                        >
+                          <X size={13} />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
               </div>
             </div>
           )}
@@ -569,27 +542,56 @@ const OrganizerVerificationPage: React.FC = () => {
                 </div>
 
                 <p className="font-bold text-slate-700 dark:text-slate-300">
-                  Tải lên ít nhất 1 minh chứng chuyên môn chấm điểm <span className="text-rose-500">*</span>
+                  Tải lên ít nhất 1 minh chứng chuyên môn chấm điểm (có thể chọn nhiều tệp) <span className="text-rose-500">*</span>
                 </p>
                 <div className="grid grid-cols-1 gap-2.5">
-                  {TIER2_JUDGING_SLOTS.map((slot) => (
-                    <div
-                      key={slot.docType}
-                      className="p-3 rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-[#090E19]/60 flex flex-col sm:flex-row sm:items-center justify-between gap-2"
-                    >
-                      <span className="font-medium text-slate-700 dark:text-slate-300">{slot.label}</span>
-                      <label className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 font-bold text-[#0B5ED7] cursor-pointer hover:bg-blue-50 shrink-0">
-                        <Upload size={13} />
-                        <span>{filesByType[slot.docType]?.name || "Chọn tệp"}</span>
-                        <input
-                          type="file"
-                          accept=".pdf,.png,.jpg,.jpeg,.webp"
-                          className="hidden"
-                          onChange={(e) => handleFileChange(slot.docType, e.target.files?.[0] || null)}
-                        />
-                      </label>
-                    </div>
-                  ))}
+                  {TIER2_JUDGING_SLOTS.map((slot) => {
+                    const list = tier2FilesByType[slot.docType] || [];
+                    return (
+                      <div
+                        key={slot.docType}
+                        className="p-3 rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-[#090E19]/60 space-y-2"
+                      >
+                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                          <span className="font-medium text-slate-700 dark:text-slate-300">{slot.label}</span>
+                          <label className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 font-bold text-[#0B5ED7] cursor-pointer hover:bg-blue-50 shrink-0 self-start sm:self-center">
+                            <Upload size={13} />
+                            <span>Chọn tệp</span>
+                            <input
+                              type="file"
+                              multiple
+                              accept=".pdf,.png,.jpg,.jpeg,.webp"
+                              className="hidden"
+                              onChange={(e) => {
+                                handleAddTier2Files(slot.docType, e.target.files);
+                                e.target.value = "";
+                              }}
+                            />
+                          </label>
+                        </div>
+                        {list.length > 0 && (
+                          <div className="flex flex-wrap gap-1.5">
+                            {list.map((f, idx) => (
+                              <span
+                                key={`${f.name}-${idx}`}
+                                className="inline-flex items-center gap-1.5 px-2 py-1 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-[11px]"
+                              >
+                                <FileText size={11} className="text-[#0B5ED7]" />
+                                <span className="max-w-[180px] truncate font-semibold">{f.name}</span>
+                                <button
+                                  type="button"
+                                  onClick={() => handleRemoveTier2File(slot.docType, idx)}
+                                  className="text-slate-400 hover:text-rose-500 cursor-pointer"
+                                >
+                                  <X size={11} />
+                                </button>
+                              </span>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
                 </div>
 
                 <label className="flex items-start gap-2 cursor-pointer p-3 rounded-xl bg-blue-50/60 dark:bg-blue-950/30 border border-blue-200/70 dark:border-blue-900/50">
@@ -608,8 +610,30 @@ const OrganizerVerificationPage: React.FC = () => {
             )}
           </div>
 
-          {/* Legal Declaration */}
-          <div className="pt-3 border-t border-slate-100 dark:border-slate-800 space-y-4">
+          {/* Chính sách bảo vệ dữ liệu cá nhân (Nghị định 13/2023/NĐ-CP) */}
+          <div className="p-4 rounded-2xl bg-slate-50 dark:bg-[#090E19] border border-slate-200/80 dark:border-slate-800 space-y-2">
+            <div className="flex items-center gap-2 font-bold text-slate-900 dark:text-slate-100">
+              <Lock size={15} className="text-[#0B5ED7] shrink-0" />
+              <span>Chính sách bảo vệ dữ liệu cá nhân (Nghị định 13/2023/NĐ-CP)</span>
+            </div>
+            <ul className="list-disc pl-5 space-y-1 text-[11px] text-slate-600 dark:text-slate-400 leading-relaxed">
+              <li>
+                <strong>Không thu thập giấy tờ định danh nhạy cảm:</strong> ADPP <strong>không yêu cầu</strong> cung cấp CCCD, CMND hay Hộ chiếu. Vui lòng tự che mờ các thông tin cá nhân không cần thiết trước khi tải tệp lên.
+              </li>
+              <li>
+                <strong>Mục đích xử lý dữ liệu:</strong> Thông tin liên hệ và tệp minh chứng chỉ được sử dụng cho mục đích thẩm định tư cách Organizer và thẩm quyền Giám khảo trên nền tảng ADPP.
+              </li>
+              <li>
+                <strong>Bảo mật &amp; Kiểm soát truy cập:</strong> Mọi tệp đính kèm được lưu trữ riêng tư, chỉ chính chủ và Quản trị viên có phân quyền mới được xem qua xác thực JWT; tuyệt đối không chia sẻ cho bên thứ ba.
+              </li>
+              <li>
+                <strong>Quyền của chủ thể dữ liệu:</strong> Bạn có quyền xem lại, yêu cầu cập nhật hoặc yêu cầu xóa tệp minh chứng đã nộp sau khi hoàn tất quá trình xác minh.
+              </li>
+            </ul>
+          </div>
+
+          {/* Legal & Privacy Consent */}
+          <div className="pt-2 border-t border-slate-100 dark:border-slate-800 space-y-4">
             <label className="flex items-start gap-2 cursor-pointer">
               <input
                 type="checkbox"
@@ -619,7 +643,7 @@ const OrganizerVerificationPage: React.FC = () => {
                 className="mt-0.5 w-4 h-4 accent-[#0B5ED7]"
               />
               <span className="text-slate-700 dark:text-slate-300">
-                Tôi cam đoan toàn bộ thông tin và giấy tờ cung cấp là chính xác, thuộc quyền đại diện hợp pháp của tôi/tổ chức và đồng ý cho ADPP lưu trữ phục vụ mục đích xác minh.
+                Tôi đã đọc <strong>Chính sách bảo vệ dữ liệu cá nhân</strong>, cam đoan toàn bộ thông tin và minh chứng cung cấp là chính xác và đồng ý cho ADPP lưu trữ phục vụ mục đích xác minh.
               </span>
             </label>
 
@@ -673,7 +697,7 @@ const OrganizerVerificationPage: React.FC = () => {
                         className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-[#0B5ED7] font-semibold hover:bg-blue-50 cursor-pointer"
                       >
                         <FileText size={12} />
-                        <span>{d.docLabel}</span>
+                        <span>{d.fileName}</span>
                         <Eye size={12} />
                       </button>
                     ))}
@@ -689,4 +713,3 @@ const OrganizerVerificationPage: React.FC = () => {
 };
 
 export default OrganizerVerificationPage;
-
