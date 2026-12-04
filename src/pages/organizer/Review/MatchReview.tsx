@@ -1,8 +1,9 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { AlertCircle, AlertTriangle, CheckCircle2, ChevronDown, ChevronLeft, Loader2, RefreshCw, Sparkles, Trophy } from "lucide-react";
 import organizerApi from "../../../api/organizerApi";
 import debateApi from "../../../api/debateApi";
+import { AuthContext } from "../../../context/AuthContext";
 import type { DebateTranscriptResponse, FinalizeDecisionRequest, MatchReviewDossier, RoundRubricRow } from "../../../types";
 import { useMyMatchEvents } from "../../../hooks/useCompetitionStarted";
 import { MatchStatusBadge } from "../../../components/competition/bracket/BracketMatchCard";
@@ -70,6 +71,15 @@ const AiScoreCell: React.FC<{ row?: RoundRubricRow; label: string }> = ({ row, l
 const MatchReview: React.FC = () => {
   const { id = "", mid = "" } = useParams<{ id: string; mid: string }>();
   const navigate = useNavigate();
+  const auth = useContext(AuthContext);
+  const currentUser = auth?.user ?? null;
+  const isAdminUser = Boolean(
+    currentUser &&
+      (currentUser.role === "Admin" ||
+        currentUser.roles?.some((r) => ["admin", "administrator"].includes(r.toLowerCase())))
+  );
+  // Organizer without Tier-2 judging verification can only accept AI results, never override or manually score.
+  const canManualJudge = currentUser ? Boolean(currentUser.canJudgeMatches) || isAdminUser : true;
   // Back to where grading was opened from (queue, bracket, sessions board); a direct link goes to the queue
   const back = useBackLink(JUDGING_PATH);
   const [review, setReview] = useState<MatchReviewDossier | null>(null);
@@ -178,7 +188,8 @@ const MatchReview: React.FC = () => {
   const criteria = review.criteria ?? [];
   const aiDone = evalStatus === "Completed";
   const aiFailed = isFailed(evalStatus);
-  const manual = mode !== "ACCEPT";
+  const effectiveMode: Mode = !canManualJudge && aiDone ? "ACCEPT" : mode;
+  const manual = canManualJudge && effectiveMode !== "ACCEPT";
   const byside = (side: string) => participants.find((p) => sideOf(p.side) === side);
   const nameOf = (side: string) => {
     const p = byside(side);
@@ -196,8 +207,9 @@ const MatchReview: React.FC = () => {
   const gridComplete = rounds.length > 0 && buildFinalizeScores(rounds, participants, criteria, scores) !== null;
   const gridTooClose = gridComplete && isTooClose(proTotal, conTotal, margin);
   // "Đồng ý với AI" would be refused: its totals are too close
-  const acceptBlocked = mode === "ACCEPT" && Boolean(review.acceptTooClose);
+  const acceptBlocked = effectiveMode === "ACCEPT" && Boolean(review.acceptTooClose);
   const goOverride = () => {
+    if (!canManualJudge) return;
     setSubmitError("");
     setMode("OVERRIDE");
   };
@@ -208,25 +220,26 @@ const MatchReview: React.FC = () => {
   const submit = async () => {
     setSubmitError("");
     let body: FinalizeDecisionRequest;
-    if (mode === "ACCEPT") {
+    if (effectiveMode === "ACCEPT") {
       if (review.acceptTooClose) return setSubmitError(closeText);
       body = { decisionType: "ACCEPT" };
     } else {
+      if (!canManualJudge) return setSubmitError("Tài khoản chưa có xác minh Bậc 2 (Giám khảo) nên không thể chấm lại hoặc chấm tay.");
       if (!reason.trim()) return setSubmitError("Vui lòng nhập lý do quyết định.");
       if (rounds.length === 0) return setSubmitError("Thiếu dữ liệu vòng đấu để chấm tay.");
       const built = buildFinalizeScores(rounds, participants, criteria, scores);
       if (!built) return setSubmitError("Chấm đủ mọi tiêu chí của mọi vòng cho cả hai bên, mỗi ô từ 1 đến 5.");
       if (gridTooClose) return setSubmitError(closeText);
       // No winner sent: the BE takes the higher total
-      body = { decisionType: mode, decisionReason: reason.trim(), scores: built };
+      body = { decisionType: effectiveMode, decisionReason: reason.trim(), scores: built };
     }
     setSubmitting(true);
     try {
       await organizerApi.finalizeMatch(id, mid, body);
       navigate(back.to, { replace: true, state: { finalizedMatchId: Number(mid) } });
     } catch (err) {
-      // Too close: nothing was saved; from ACCEPT the judge goes straight to scoring again
-      if (isScoresTooCloseError(err) && mode === "ACCEPT") setMode("OVERRIDE");
+      // Too close: nothing was saved; from ACCEPT a Tier-2 judge goes straight to scoring again
+      if (isScoresTooCloseError(err) && effectiveMode === "ACCEPT" && canManualJudge) setMode("OVERRIDE");
       setSubmitError(finalizeError(err, margin));
     } finally {
       setSubmitting(false);
@@ -407,7 +420,7 @@ const MatchReview: React.FC = () => {
               </div>
             ) : (
               <>
-                {aiDone && (
+                {aiDone && canManualJudge && (
                   <div role="radiogroup" aria-label="Cách chốt" className="inline-flex gap-1 rounded-ap-pill bg-canvas-secondary p-1">
                     {(
                       [
@@ -419,15 +432,42 @@ const MatchReview: React.FC = () => {
                         key={m}
                         type="button"
                         role="radio"
-                        aria-checked={mode === m}
+                        aria-checked={effectiveMode === m}
                         onClick={() => setMode(m)}
                         className={`min-h-10 cursor-pointer rounded-ap-pill px-(--s-4) text-(length:--text-callout) font-medium transition-[background-color,box-shadow,color] duration-(--t-base) ease-ap focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-accent/30 ${
-                          mode === m ? "bg-elevated text-label shadow-ap-sm" : "text-label-secondary hover:text-label"
+                          effectiveMode === m ? "bg-elevated text-label shadow-ap-sm" : "text-label-secondary hover:text-label"
                         }`}
                       >
                         {label}
                       </button>
                     ))}
+                  </div>
+                )}
+
+                {aiDone && !canManualJudge && (
+                  <div
+                    data-testid="tier2-judging-notice"
+                    className="rounded-ap-md bg-canvas-secondary p-(--s-3) text-(length:--text-callout) text-label-secondary"
+                  >
+                    Tài khoản chưa được xác minh <strong>Bậc 2 (Giám khảo)</strong> nên chỉ có thể chọn{" "}
+                    <strong className="text-label">Đồng ý với AI</strong>.{" "}
+                    <Link to="/organizer/verification" className="font-medium text-accent hover:underline">
+                      Đăng ký xác minh Bậc 2
+                    </Link>
+                  </div>
+                )}
+
+                {aiFailed && !canManualJudge && (
+                  <div
+                    role="alert"
+                    data-testid="tier2-manual-blocked"
+                    className="rounded-ap-md bg-ap-warning/15 p-(--s-4) text-(length:--text-callout) text-label"
+                  >
+                    AI chấm không thành công và tài khoản của bạn chưa có xác minh <strong>Bậc 2 (Giám khảo)</strong> nên chưa thể chấm tay trận này. Vui lòng{" "}
+                    <Link to="/organizer/verification" className="font-semibold text-accent hover:underline">
+                      đăng ký xác minh Bậc 2
+                    </Link>{" "}
+                    hoặc phân công giám khảo đã xác minh Bậc 2 cho trận đấu.
                   </div>
                 )}
 
@@ -442,13 +482,15 @@ const MatchReview: React.FC = () => {
                       Kết quả AI: <span className="font-semibold tabular-nums text-accent">PRO {formatScore(review.acceptScorePro)}</span> –{" "}
                       <span className="font-semibold tabular-nums text-ap-danger">CON {formatScore(review.acceptScoreCon)}</span>. {closeText}
                     </p>
-                    <button
-                      type="button"
-                      onClick={goOverride}
-                      className="inline-flex min-h-11 shrink-0 cursor-pointer items-center justify-center rounded-ap-pill bg-elevated px-(--s-5) text-(length:--text-callout) font-medium text-label shadow-ap-sm transition-[background-color,color,transform] duration-(--t-fast) ease-ap hover:text-accent active:scale-[0.97] motion-reduce:transition-none motion-reduce:active:scale-100 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-accent/30"
-                    >
-                      Chấm lại
-                    </button>
+                    {canManualJudge && (
+                      <button
+                        type="button"
+                        onClick={goOverride}
+                        className="inline-flex min-h-11 shrink-0 cursor-pointer items-center justify-center rounded-ap-pill bg-elevated px-(--s-5) text-(length:--text-callout) font-medium text-label shadow-ap-sm transition-[background-color,color,transform] duration-(--t-fast) ease-ap hover:text-accent active:scale-[0.97] motion-reduce:transition-none motion-reduce:active:scale-100 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-accent/30"
+                      >
+                        Chấm lại
+                      </button>
+                    )}
                   </div>
                 )}
 
@@ -553,10 +595,12 @@ const MatchReview: React.FC = () => {
                   </div>
                 )}
 
-                <button type="button" onClick={() => void submit()} disabled={submitting || acceptBlocked} className={`${primaryBtn} w-full sm:w-auto`}>
-                  {submitting && <Loader2 size={16} className="animate-spin motion-reduce:animate-none" aria-hidden="true" />}
-                  {mode === "ACCEPT" ? "Chốt theo kết quả AI" : "Chốt kết quả"}
-                </button>
+                {!(aiFailed && !canManualJudge) && (
+                  <button type="button" onClick={() => void submit()} disabled={submitting || acceptBlocked} className={`${primaryBtn} w-full sm:w-auto`}>
+                    {submitting && <Loader2 size={16} className="animate-spin motion-reduce:animate-none" aria-hidden="true" />}
+                    {effectiveMode === "ACCEPT" ? "Chốt theo kết quả AI" : "Chốt kết quả"}
+                  </button>
+                )}
               </>
             )}
           </section>

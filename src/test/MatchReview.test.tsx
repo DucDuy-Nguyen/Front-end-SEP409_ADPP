@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, fireEvent, waitFor, within, act } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import MatchReview from "../pages/organizer/Review/MatchReview";
+import { AuthContext } from "../context/AuthContext";
 import { gridTotals, groupRubrics, prefillScores, scoreKey } from "../pages/organizer/Review/reviewLogic";
 import organizerApi from "../api/organizerApi";
 import debateApi from "../api/debateApi";
@@ -402,5 +403,63 @@ describe("match review page", () => {
     expect(done).toHaveTextContent("61.0");
     expect(within(done).getByText("Thắng")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Chốt/ })).not.toBeInTheDocument();
+  });
+
+  it("Organizer without Tier-2 verification (canJudgeMatches=false): only sees 'Chốt theo kết quả AI', never 'Chấm lại'", async () => {
+    org.getMatchReview.mockResolvedValue(ok(review()));
+    render(
+      <AuthContext.Provider
+        value={{
+          user: { id: "10", userId: 10, email: "org@test.vn", fullName: "Org Tier 1", role: "Organizer", roles: ["Organizer"], canJudgeMatches: false },
+          role: "Organizer",
+          isAuthenticated: true,
+          loading: false,
+          login: vi.fn(),
+          loginWithGoogle: vi.fn(),
+          register: vi.fn(),
+          logout: vi.fn(),
+          refreshUser: vi.fn(),
+        } as never}
+      >
+        <MemoryRouter initialEntries={["/organizer/competitions/5/matches/11/review"]}>
+          <Routes>
+            <Route path="/organizer/competitions/:id/matches/:mid/review" element={<MatchReview />} />
+          </Routes>
+        </MemoryRouter>
+      </AuthContext.Provider>
+    );
+
+    expect(await screen.findByRole("button", { name: "Chốt theo kết quả AI" })).toBeInTheDocument();
+    expect(screen.getByTestId("tier2-judging-notice")).toBeInTheDocument();
+    expect(screen.queryByRole("radio", { name: "Chấm lại" })).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("Lý do quyết định *")).not.toBeInTheDocument();
+  });
+
+  it("Organizer without Tier-2 verification when AI failed: hides manual scoring grid and shows Tier-2 notice", async () => {
+    org.getMatchReview.mockResolvedValue(ok(review({ evaluationStatus: "Failed", roundRubrics: [] })));
+    render(
+      <AuthContext.Provider
+        value={{
+          user: { id: "10", userId: 10, email: "org@test.vn", fullName: "Org Tier 1", role: "Organizer", roles: ["Organizer"], canJudgeMatches: false },
+          role: "Organizer",
+          isAuthenticated: true,
+          loading: false,
+          login: vi.fn(),
+          loginWithGoogle: vi.fn(),
+          register: vi.fn(),
+          logout: vi.fn(),
+          refreshUser: vi.fn(),
+        } as never}
+      >
+        <MemoryRouter initialEntries={["/organizer/competitions/5/matches/11/review"]}>
+          <Routes>
+            <Route path="/organizer/competitions/:id/matches/:mid/review" element={<MatchReview />} />
+          </Routes>
+        </MemoryRouter>
+      </AuthContext.Provider>
+    );
+
+    expect(await screen.findByTestId("tier2-manual-blocked")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Chốt kết quả/ })).not.toBeInTheDocument();
   });
 });
