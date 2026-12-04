@@ -81,23 +81,18 @@ const DebateSidebar: React.FC<DebateSidebarProps> = ({
   activeTab,
   proTeam,
   conTeam,
-  currentRound: _currentRound,
+  currentRound,
   casePlan,
   evaluationResult,
   multimodalResult,
   isEvaluating = false,
-  isCoachingLoading = false,
-  isHintLoading = false,
   freeHint = null,
-  hintActive = false,
   evaluatorError,
   rebuttalTips,
   coachingAdvice,
   competitionMatch,
   onTabChange,
   onClose,
-  onRequestCoaching,
-  onRequestHint,
   onSubmitJudgeScore,
   evidenceSessionId,
   taskGuide = null,
@@ -470,16 +465,12 @@ const DebateSidebar: React.FC<DebateSidebarProps> = ({
 
           {effectiveActiveTab === "coach" && (
             <div className="space-y-4">
-              <RebuttalSuggestion tips={rebuttalTips} />
+              {rebuttalTips && <RebuttalSuggestion tips={rebuttalTips} />}
               <AICoachingPanel
-                costPerUse={0}
+                currentRound={currentRound}
+                isCompetition={mode === "competition"}
                 advice={coachingAdvice}
-                onRequestCoaching={onRequestCoaching}
-                onRequestHint={onRequestHint}
-                isHintLoading={isHintLoading}
                 freeHint={freeHint}
-                hintActive={hintActive}
-                isLoading={isCoachingLoading || isEvaluating}
               />
             </div>
           )}

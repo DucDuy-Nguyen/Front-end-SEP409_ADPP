@@ -218,6 +218,29 @@ describe("free AI Hint (Rebuttal only)", () => {
     expect(hint).not.toHaveBeenCalled();
   });
 
+  it("Round 1: shows the notice that suggestions will appear in Round 2 (and no AI Coaching analysis button)", async () => {
+    api.getSessionDetails.mockResolvedValue(ok(session(1)));
+    await renderRoom();
+    await flush();
+
+    fireEvent.click(screen.getByLabelText("Gợi ý phản biện (AI Hints)"));
+    expect(screen.getByText("Gợi ý phản biện sẽ mở ở Vòng 2")).toBeInTheDocument();
+    expect(screen.queryByText(/Yêu cầu phân tích AI/i)).not.toBeInTheDocument();
+    expect(hint).not.toHaveBeenCalled();
+  });
+
+  it("Round 3: keeps the Round 2 hint on screen without making any new request", async () => {
+    sessionStorage.setItem("adpp_ai_hint_42", "Gợi ý phản biện từ Vòng 2");
+    api.getSessionDetails.mockResolvedValue(ok(session(3)));
+    await renderRoom();
+    await flush();
+
+    fireEvent.click(screen.getByLabelText("Gợi ý phản biện (AI Hints)"));
+    expect(screen.getByText("Gợi ý phản biện (AI Hint — Miễn phí)")).toBeInTheDocument();
+    expect(screen.getByText("Gợi ý phản biện từ Vòng 2")).toBeInTheDocument();
+    expect(hint).not.toHaveBeenCalled();
+  });
+
   it("never in a competition match, even in the Rebuttal", async () => {
     api.getSessionDetails.mockResolvedValue(ok(session(2, { debateType: 4, title: "[Giải đấu] Tứ kết", competitionId: 5, competitionMatchId: 101 })));
     await renderRoom("/debater/debate/42?mode=competition");

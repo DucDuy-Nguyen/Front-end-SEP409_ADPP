@@ -105,7 +105,7 @@ import {
   resolveTurnSpeechInput,
 } from "../../../services/realtimeStt";
 import { useAuth } from "../../../hooks/useAuth";
-import { getSpeakerRelation, isSameUserId } from "../../../utils/debateSpeaker";
+import { isSameUserId } from "../../../utils/debateSpeaker";
 import {
   useDebateNavigationGuard,
   saveActiveDebateSession,
@@ -131,7 +131,6 @@ import {
   BackendDebateSide,
   BackendDifficulty,
   DebateRoundType,
-  TurnSpeaker,
   DebateSessionResponse,
   SideSwapRequestResponse,
   DebateRoomMode,
@@ -141,7 +140,6 @@ import {
   EmotionSample,
   FrameAnalysisResult,
   MultimodalTurnResult,
-  CoachingResult,
 } from "../../../types";
 import type { CreateTurnRequest, TurnResponse } from "../../../types";
 import { getErrorMessage } from "../../../utils/debateScoring";
@@ -819,11 +817,8 @@ const DebateRoom: React.FC = () => {
   const [evaluatorError, setEvaluatorError] = useState<string | null>(null);
   const [casePlan, setCasePlan] = useState<CaseFileResponse | null>(null);
   const [evaluationResult, setEvaluationResult] = useState<ArgumentEvaluationResult | null>(null);
-  const [coachingResult, setCoachingResult] = useState<CoachingResult | null>(null);
-  const [isCoachingLoading, setIsCoachingLoading] = useState<boolean>(false);
 
   // AI Hint states (free, auto-triggered once in Rebuttal round only; the BE keeps it to 1 per player per session)
-  const [isHintLoading, setIsHintLoading] = useState<boolean>(false);
   /** The free hint is not on screen yet: being written, retried (409 in progress) or failed (502). */
   const [freeHintStatus, setFreeHintStatus] = useState<"idle" | "loading" | "retrying" | "failed">("idle");
   const autoHintRequestedRef = useRef<Set<string>>(new Set());
@@ -1185,18 +1180,6 @@ const DebateRoom: React.FC = () => {
         (mySide === 1 || String(mySide) === "PRO")) ||
       (String(sessionDetails.currentTurnSide) === "CON" &&
         (mySide === 2 || String(mySide) === "CON"));
-
-  // Who a speech counts as when grading the current user. In P2P every human is a "Debater" message, so
-  // the author must be identified; a teammate's or unidentifiable speech gets no role (null) and is not sent.
-  const participants = sessionDetails?.participants;
-  const getEvaluatorSpeaker = useCallback(
-    (m: DebateRoomMessage): TurnSpeaker | null => {
-      if (!isP2pOr2v2) return m.speaker === "Debater" ? "learner" : "opponent";
-      const relation = getSpeakerRelation(m, participants ?? [], currentUserId);
-      return relation === "self" ? "learner" : relation === "opponent" ? "opponent" : null;
-    },
-    [isP2pOr2v2, participants, currentUserId]
-  );
 
   // Two-sided round tracking: a round is only complete when both PRO and CON have spoken (or explicit timeout before submission)
   const hasDebaterSpokenInRound = useCallback(
@@ -4199,7 +4182,6 @@ const DebateRoom: React.FC = () => {
       if (hintSessionRef.current !== sid || !freeHintEligibleRef.current) return;
       // A new requestId every call: the BE dedupes per player and session, not per request
       const requestId = `auto-hint-${sid}-r2-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-      setIsHintLoading(true);
       setFreeHintStatus((st) => (st === "retrying" ? st : "loading"));
 
       const onFailure = (failure: unknown) => {
@@ -4231,10 +4213,7 @@ const DebateRoom: React.FC = () => {
             onFailure(res);
           }
         })
-        .catch(onFailure)
-        .finally(() => {
-          if (!unmountedRef.current) setIsHintLoading(false);
-        });
+        .catch(onFailure);
     },
     [clearHintRetry]
   );
@@ -4272,113 +4251,23 @@ const DebateRoom: React.FC = () => {
   // Unmount or another session in the same room component: a pending retry of the old one never fires
   useEffect(() => clearHintRetry, [clearHintRetry, numSessionId]);
 
-  // Convert evaluation suggestions & AI Coaching result (/coaching/argument) to coaching advice cards
-  const showRebuttalHint = currentRound === 2 && !isCompetition && (Boolean(aiHintText) || aiHintEvidence.length > 0);
+  // Show the free Rebuttal hint in Round 2 and keep it visible in Round 3 without making any new request
+  const showRebuttalHint = currentRound >= 2 && !isCompetition && (Boolean(aiHintText) || aiHintEvidence.length > 0);
   // Loading / failed: shown in place of the hint card, never on top of a hint already there (cached)
   const freeHintState: FreeHintState | null =
     currentRound === 2 && !isCompetition && !showRebuttalHint && freeHintStatus !== "idle"
       ? { status: freeHintStatus, onRetry: retryFreeHint }
       : null;
-  const coachingAdvice: CoachingAdvice[] = [
-    ...(showRebuttalHint
-      ? [
-        {
-          type: "strategy" as const,
-          label: "Gợi ý phản biện (AI Hint — Miễn phí)",
-          content: aiHintText || "",
-          suggestedEvidence: aiHintEvidence.length > 0 ? aiHintEvidence : undefined,
-        },
-      ]
-      : []),
-    ...(coachingResult
-      ? [
-        ...(coachingResult.focus_area
-          ? [
-            {
-              type: "weakness" as const,
-              label: "Trọng tâm cần cải thiện (AI Coach)",
-              content: `${coachingResult.focus_area} — ${coachingResult.summary}`,
-            },
-          ]
-          : []),
-        ...(coachingResult.rewritten_example
-          ? [
-            {
-              type: "evidence" as const,
-              label: "Ví dụ viết lại mẫu từ AI Coach",
-              content: coachingResult.rewritten_example,
-            },
-          ]
-          : []),
-        ...(coachingResult.drills?.map((d) => ({
-          type: "strategy" as const,
-          label: "Bài tập rèn luyện lập luận",
-          content: d,
-        })) || []),
-        ...(coachingResult.next_turn_advice?.map((a) => ({
-          type: "strategy" as const,
-          label: "Chiến thuật lượt tiếp theo",
-          content: a,
-        })) || []),
-      ]
-      : []),
-    ...(evaluationResult
-      ? [
-        ...(evaluationResult.weaknesses?.map((w) => ({
-          type: "weakness" as const,
-          label: "Điểm yếu cần khắc phục",
-          content: w,
-        })) || []),
-        ...(evaluationResult.suggestions?.map((s) => ({
-          type: "strategy" as const,
-          label: "Gợi ý chiến lược tiếp theo",
-          content: s,
-        })) || []),
-      ]
-      : []),
-  ];
-
-  // Request AI Coaching (/coaching/argument) & Evaluation from the side panel
-  const handleRequestEvaluation = useCallback(async () => {
-    const latestDebaterMsg = messages.filter((m) => getEvaluatorSpeaker(m) === "learner").slice(-1)[0];
-    if (!latestDebaterMsg) return;
-    const msgRound = latestDebaterMsg.roundNumber;
-    const stage: DebateRoundType = msgRound === 1 ? "opening" : msgRound === 2 ? "rebuttal" : "closing";
-    const opponentText =
-      messages.filter((m) => getEvaluatorSpeaker(m) === "opponent").slice(-1)[0]?.content || null;
-
-    setIsCoachingLoading(true);
-    setEvaluatorError(null);
-    try {
-      let evalRes = evaluationResult;
-      if (!evalRes) {
-        evalRes = await aiApi.evaluateSpeechArgument({
-          motion: resolvedMotion,
-          side: debaterSide,
-          stage,
-          argument_text: latestDebaterMsg.content,
-          opponent_argument_text: opponentText,
-          delivery_analytics: latestDebaterMsg.deliveryAnalytics ?? undefined,
-        });
-        setEvaluationResult(evalRes);
-      }
-
-      const coachRes = await aiApi.coachArgument({
-        motion: resolvedMotion,
-        side: debaterSide,
-        stage,
-        argument_text: latestDebaterMsg.content,
-        opponent_argument_text: opponentText,
-        evaluation: evalRes,
-      });
-      setCoachingResult(coachRes);
-    } catch (evalErr: unknown) {
-      console.error("Error requesting AI coaching:", evalErr);
-      setEvaluatorError(`AI Coaching: ${getErrorMessage(evalErr, "Lỗi không xác định")}`);
-    } finally {
-      setIsCoachingLoading(false);
-    }
-  }, [messages, resolvedMotion, debaterSide, getEvaluatorSpeaker, evaluationResult]);
+  const coachingAdvice: CoachingAdvice[] = showRebuttalHint
+    ? [
+      {
+        type: "strategy" as const,
+        label: "Gợi ý phản biện (AI Hint — Miễn phí)",
+        content: aiHintText || "",
+        suggestedEvidence: aiHintEvidence.length > 0 ? aiHintEvidence : undefined,
+      },
+    ]
+    : [];
 
   const handleFinishDebate = async () => {
     if (
@@ -5616,7 +5505,6 @@ const DebateRoom: React.FC = () => {
             evaluationResult={evaluationResult}
             multimodalResult={multimodalResult}
             isEvaluating={isEvaluating}
-            isCoachingLoading={isCoachingLoading}
             evaluatorError={evaluatorError}
             coachingAdvice={coachingAdvice}
             onTabChange={(tab) => {
@@ -5624,10 +5512,7 @@ const DebateRoom: React.FC = () => {
               if (tab === "evaluator") setHasNewEvaluation(false);
             }}
             onClose={() => setIsSidebarOpen(false)}
-            onRequestCoaching={handleRequestEvaluation}
-            isHintLoading={isHintLoading}
             freeHint={freeHintState}
-            hintActive={showRebuttalHint || freeHintState !== null}
             evidenceSessionId={evidenceSessionId}
             taskGuide={aiTaskGuide}
           />
