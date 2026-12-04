@@ -12,6 +12,7 @@ import ReviewStatusCard from "../../../components/competition/review/ReviewStatu
 import { TopicCard } from "../../organizer/Competitions/tabs/TopicsTab";
 import type { CompetitionTopicDto, CompetitionTopicSet } from "../../../types/competitionTopic.types";
 import type { AdminCompetitionDetail, AdminCompetitionModeration } from "../../../types/adminCompetition.types";
+import type { AdminCompetitionReviewDetail, AdminReviewOrganizer, CompetitionReviewResponse } from "../../../types/competitionReview.types";
 import { formatLocalDateTime } from "../../../utils/competitionTime";
 import { badge, dangerBtn, errorMessage, primaryBtn, secondaryBtn, statusLabel, surface, typeLabel } from "../../organizer/shared/organizerUi";
 
@@ -147,14 +148,67 @@ const AdminCompetitionDetailPage: React.FC = () => {
     );
   }
 
-  const { competition: full, moderation: m } = detail;
-  const { competition: c, organizer, review } = full;
+  const rawDetail = detail as unknown as Record<string, unknown>;
+  const rawCompetition = detail.competition as unknown as Record<string, unknown> | undefined;
+  const c = (
+    rawCompetition && typeof rawCompetition === "object" && "competition" in rawCompetition && rawCompetition.competition
+      ? rawCompetition.competition
+      : rawCompetition &&
+          typeof rawCompetition === "object" &&
+          ("competitionId" in rawCompetition || "competitionType" in rawCompetition || "title" in rawCompetition)
+        ? rawCompetition
+        : "competitionId" in rawDetail || "competitionType" in rawDetail || "title" in rawDetail
+          ? rawDetail
+          : undefined
+  ) as AdminCompetitionReviewDetail["competition"] | undefined;
+
+  if (!c) {
+    return (
+      <div className="mx-auto max-w-6xl space-y-(--s-4) pt-(--s-6)">
+        <Link to="/admin/competitions" className="inline-flex items-center gap-1 text-(length:--text-callout) text-accent hover:underline">
+          <ChevronLeft size={16} aria-hidden="true" /> Quản lý cuộc thi
+        </Link>
+        <div role="alert" className="flex flex-wrap items-center gap-(--s-2) rounded-ap-md bg-ap-danger/10 p-(--s-3) text-(length:--text-callout)">
+          <AlertCircle size={16} className="shrink-0 text-ap-danger" aria-hidden="true" />
+          <span className="min-w-0 flex-1">{error || "Dữ liệu chi tiết giải đấu không hợp lệ."}</span>
+          <button type="button" onClick={() => void load()} className={secondaryBtn}>
+            <RefreshCw size={14} aria-hidden="true" /> Thử lại
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  const organizer = (
+    rawCompetition && typeof rawCompetition === "object" && "organizer" in rawCompetition
+      ? rawCompetition.organizer
+      : rawDetail.organizer
+  ) as AdminReviewOrganizer | null | undefined;
+  const review = (
+    rawCompetition && typeof rawCompetition === "object" && "review" in rawCompetition
+      ? rawCompetition.review
+      : rawDetail.review
+  ) as CompetitionReviewResponse | null | undefined;
+  const m: AdminCompetitionModeration = detail.moderation ?? {
+    isHidden: Boolean(rawDetail.isHidden),
+    hiddenAt: (rawDetail.hiddenAt as string | null | undefined) ?? null,
+    hiddenByName: (rawDetail.hiddenByName as string | null | undefined) ?? null,
+    hiddenReason: (rawDetail.hiddenReason as string | null | undefined) ?? null,
+    isBlocked: Boolean(rawDetail.isBlocked),
+    blockedAt: (rawDetail.blockedAt as string | null | undefined) ?? null,
+    blockedByName: (rawDetail.blockedByName as string | null | undefined) ?? null,
+    blockReason: (rawDetail.blockReason as string | null | undefined) ?? null,
+  };
+  const teams = Array.isArray(detail.teams) ? detail.teams : [];
+  const registrations = Array.isArray(detail.registrations) ? detail.registrations : [];
+  const judges = Array.isArray(detail.judges) ? detail.judges : [];
+  const reviewDocs = Array.isArray(review?.documents) ? review.documents : [];
   const isTeam = c.competitionType === "TEAM";
   const spectators = c.allowSpectators ?? c.audienceEnabled;
   const tabs: { id: TabId; label: string }[] = [
-    { id: "people", label: isTeam ? `Đội (${detail.teams.length})` : `Người đăng ký (${detail.registrations.length})` },
+    { id: "people", label: isTeam ? `Đội (${teams.length})` : `Người đăng ký (${registrations.length})` },
     { id: "topics", label: "Đề thi" },
-    { id: "judges", label: `Giám khảo (${detail.judges.length})` },
+    { id: "judges", label: `Giám khảo (${judges.length})` },
     { id: "matches", label: "Trận đấu" },
   ];
   const matchEntries = Object.entries(detail.matchesByStatus ?? {});
@@ -251,17 +305,17 @@ const AdminCompetitionDetailPage: React.FC = () => {
         </div>
 
         <div className="space-y-(--s-5)">
-          <ReviewStatusCard review={review} />
-          {review.approvalStatus === "Pending" && (
+          {review && <ReviewStatusCard review={review} />}
+          {review?.approvalStatus === "Pending" && (
             <Link to={`/admin/competition-reviews/${c.competitionId}`} className={`${primaryBtn} w-full`}>
               <ClipboardCheck size={16} aria-hidden="true" /> Đi tới xét duyệt
             </Link>
           )}
           <section className={`${surface} space-y-(--s-3) p-(--s-5)`} aria-labelledby="ac-docs">
             <h2 id="ac-docs" className="text-(length:--text-headline) font-semibold">
-              Giấy tờ ({review.documents.length})
+              Giấy tờ ({reviewDocs.length})
             </h2>
-            <ReviewDocumentList competitionId={c.competitionId} documents={review.documents} allowPreview />
+            <ReviewDocumentList competitionId={c.competitionId} documents={reviewDocs} allowPreview />
           </section>
         </div>
       </div>
@@ -286,27 +340,27 @@ const AdminCompetitionDetailPage: React.FC = () => {
 
         {tab === "people" &&
           (isTeam ? (
-            detail.teams.length === 0 ? (
+            teams.length === 0 ? (
               <Empty>Chưa có đội nào.</Empty>
             ) : (
               <ul className="divide-y divide-separator">
-                {detail.teams.map((t) => (
+                {teams.map((t) => (
                   <li key={t.teamId} className="space-y-1 py-(--s-3) text-(length:--text-callout)">
                     <p className="flex flex-wrap items-center gap-(--s-2) font-medium">
                       {t.teamName}
                       <span className={`${badge} bg-canvas-secondary text-label-secondary`}>{statusLabel(t.status)}</span>
                     </p>
                     <p className="text-label-secondary">Đội trưởng: {t.captainName}</p>
-                    {t.memberNames.length > 0 && <p className="text-label-secondary">Thành viên: {t.memberNames.join(", ")}</p>}
+                    {Array.isArray(t.memberNames) && t.memberNames.length > 0 && <p className="text-label-secondary">Thành viên: {t.memberNames.join(", ")}</p>}
                   </li>
                 ))}
               </ul>
             )
-          ) : detail.registrations.length === 0 ? (
+          ) : registrations.length === 0 ? (
             <Empty>Chưa có ai đăng ký.</Empty>
           ) : (
             <ul className="divide-y divide-separator">
-              {detail.registrations.map((r) => (
+              {registrations.map((r) => (
                 <li key={r.userId} className="flex flex-wrap items-center justify-between gap-(--s-2) py-(--s-3) text-(length:--text-callout)">
                   <span className="min-w-0">
                     <span className="block font-medium">{r.fullName}</span>
@@ -357,11 +411,11 @@ const AdminCompetitionDetailPage: React.FC = () => {
           ))}
 
         {tab === "judges" &&
-          (detail.judges.length === 0 ? (
+          (judges.length === 0 ? (
             <Empty>Chưa có giám khảo.</Empty>
           ) : (
             <ul className="divide-y divide-separator">
-              {detail.judges.map((j) => (
+              {judges.map((j) => (
                 <li key={j.userId} className="py-(--s-3) text-(length:--text-callout)">
                   <span className="block font-medium">{j.fullName}</span>
                   <span className="block text-label-secondary">{j.email || "—"}</span>
@@ -373,7 +427,7 @@ const AdminCompetitionDetailPage: React.FC = () => {
         {tab === "matches" && (
           <div className="space-y-(--s-3) text-(length:--text-callout)">
             <p>
-              Số vòng: <span className="font-semibold tabular-nums">{detail.roundCount}</span>
+              Số vòng: <span className="font-semibold tabular-nums">{detail.roundCount ?? 0}</span>
             </p>
             {matchEntries.length === 0 ? (
               <Empty>Chưa có trận nào.</Empty>

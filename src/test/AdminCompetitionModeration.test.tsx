@@ -291,6 +291,25 @@ describe("Admin: competition detail (read only)", () => {
     renderDetail();
     expect(await screen.findByRole("link", { name: /Đi tới xét duyệt/ })).toHaveAttribute("href", "/admin/competition-reviews/5");
   });
+
+  it("renders safely when the backend returns a flat competition object instead of nested competition.competition", async () => {
+    const nested = detailData();
+    admin.getCompetition.mockResolvedValue(
+      ok({
+        competition: nested.competition.competition,
+        organizer: nested.competition.organizer,
+        review: nested.competition.review,
+        moderation: nested.moderation,
+        registrations: nested.registrations,
+        teams: nested.teams,
+        judges: nested.judges,
+        roundCount: nested.roundCount,
+        matchesByStatus: nested.matchesByStatus,
+      }) as never
+    );
+    renderDetail();
+    expect(await screen.findByRole("heading", { name: nested.competition.competition.title })).toBeInTheDocument();
+  });
 });
 
 describe("ModerationBanner", () => {
