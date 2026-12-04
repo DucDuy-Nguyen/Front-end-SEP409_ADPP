@@ -3,6 +3,22 @@ import { normalizeTopicCategory } from "../constants/topicCategories";
 
 export type PracticeSide = "PRO" | "CON";
 
+export type PracticeHistoryStatusKey =
+  | "preparing"
+  | "in_progress"
+  | "evaluating"
+  | "completed"
+  | "cancelled"
+  | "expired";
+
+export type PracticeHistoryFilter = "all" | "active" | "completed" | "cancelled";
+
+export interface SessionLifecycleInfo {
+  key: PracticeHistoryStatusKey;
+  label: string;
+  filterBucket: Exclude<PracticeHistoryFilter, "all">;
+}
+
 export interface PracticedTopic {
   key: string;
   title: string;
@@ -15,8 +31,83 @@ export interface PracticedTopic {
   lastSide: PracticeSide | null;
 }
 
-const isAiPractice = (type: DebateHistoryItemDto["debateType"]) => type === 1 || String(type) === "AiPractice";
-const isCompleted = (status: DebateHistoryItemDto["status"]) => status === 3 || String(status) === "Completed";
+export interface PracticedTopicWithSessions extends PracticedTopic {
+  latestItem: DebateHistoryItemDto;
+  latestStatus: SessionLifecycleInfo;
+  sessions: DebateHistoryItemDto[];
+}
+
+export const isAiPracticeType = (type: DebateHistoryItemDto["debateType"]) =>
+  type === 1 || String(type).toLowerCase() === "aipractice";
+
+const isAiPractice = isAiPracticeType;
+const isCompleted = (status: DebateHistoryItemDto["status"]) =>
+  status === 3 || String(status).toLowerCase() === "completed";
+
+export function resolveSessionLifecycleStatus(item: DebateHistoryItemDto): SessionLifecycleInfo {
+  const s = item.status;
+  const sLower = String(s).toLowerCase();
+  if (s === 4 || sLower === "cancelled") {
+    return { key: "cancelled", label: "Đã hủy", filterBucket: "cancelled" };
+  }
+  if (s === 5 || sLower === "expired") {
+    return { key: "expired", label: "Hết hạn", filterBucket: "cancelled" };
+  }
+  if (s === 3 || sLower === "completed") {
+    if (item.hasEvaluation === false) {
+      return { key: "evaluating", label: "Đang chấm điểm", filterBucket: "active" };
+    }
+    return { key: "completed", label: "Hoàn thành", filterBucket: "completed" };
+  }
+  if (s === 2 || sLower === "inprogress") {
+    if (item.isPreparing) {
+      return { key: "preparing", label: "Đang chuẩn bị", filterBucket: "active" };
+    }
+    return { key: "in_progress", label: "Đang tranh biện", filterBucket: "active" };
+  }
+  // Waiting (1)
+  return { key: "preparing", label: "Đang chuẩn bị", filterBucket: "active" };
+}
+
+export function groupAiPracticeHistory(
+  history: DebateHistoryItemDto[],
+  filter: PracticeHistoryFilter = "all"
+): PracticedTopicWithSessions[] {
+  const byKey = new Map<string, DebateHistoryItemDto[]>();
+
+  for (const item of history) {
+    if (!isAiPractice(item.debateType)) continue;
+    const lifecycle = resolveSessionLifecycleStatus(item);
+    if (filter !== "all" && lifecycle.filterBucket !== filter) continue;
+    const key = topicKey(item);
+    if (!key) continue;
+    const list = byKey.get(key);
+    if (list) {
+      list.push(item);
+    } else {
+      byKey.set(key, [item]);
+    }
+  }
+
+  return Array.from(byKey.entries())
+    .map(([key, sessions]) => {
+      const sorted = [...sessions].sort((a, b) => timeOf(b) - timeOf(a));
+      const latest = sorted[0];
+      return {
+        key,
+        title: latest.title || latest.topic,
+        motion: latest.topic || latest.title,
+        count: sorted.length,
+        lastSessionId: latest.sessionId,
+        lastPracticedAt: latest.endedAt || latest.startedAt || latest.createdAt,
+        lastSide: toPracticeSide(latest.userSide),
+        latestItem: latest,
+        latestStatus: resolveSessionLifecycleStatus(latest),
+        sessions: sorted,
+      };
+    })
+    .sort((a, b) => parseTime(b.lastPracticedAt) - parseTime(a.lastPracticedAt));
+}
 
 export const toPracticeSide = (side: DebateHistoryItemDto["userSide"]): PracticeSide | null =>
   side === 1 || String(side) === "PRO" ? "PRO" : side === 2 || String(side) === "CON" ? "CON" : null;

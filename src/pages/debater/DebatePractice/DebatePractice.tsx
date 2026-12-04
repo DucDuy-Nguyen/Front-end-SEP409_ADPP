@@ -17,16 +17,23 @@ import {
 } from "lucide-react";
 import { debateApi, topicApi } from "../../../api";
 import PracticeStartPanel, { type AIDifficultyLevel } from "../../../components/debate/practice/PracticeStartPanel";
-import { Topic } from "../../../types";
+import { DebateHistoryItemDto, Topic } from "../../../types";
 import { readActiveDebateSession } from "../../../hooks/useDebateNavigationGuard";
 import { TOPIC_CATEGORIES, normalizeTopicCategory } from "../../../constants/topicCategories";
 import {
   findListedTopic,
+  groupAiPracticeHistory,
   groupPracticedTopics,
+  isAiPracticeType,
   PracticedTopic,
+  PracticeHistoryFilter,
+  PracticeHistoryStatusKey,
+  resolveSessionLifecycleStatus,
   suggestTopics,
   topicIdOf,
+  toPracticeSide,
 } from "../../../utils/debateTopicHistory";
+import DebateSessionDetailModal from "../../../components/debate/DebateSessionDetailModal";
 import TopicCard from "../../../components/topic/TopicCard";
 import { AdppMascot } from "../../../components/common";
 import { useCredit } from "../../../hooks/useCredit";
@@ -106,7 +113,15 @@ const DebatePractice: React.FC = () => {
   const [outOfPasses, setOutOfPasses] = useState<InsufficientPassesInfo | null>(null);
   const remainingPasses = debatePasses?.totalRemainingPasses ?? null;
 
+  const [rawHistory, setRawHistory] = useState<DebateHistoryItemDto[]>([]);
   const [practiced, setPracticed] = useState<PracticedTopic[]>([]);
+  const [historyFilter, setHistoryFilter] = useState<PracticeHistoryFilter>("all");
+  const [expandedTopics, setExpandedTopics] = useState<Record<string, boolean>>({});
+  const [detailModalTarget, setDetailModalTarget] = useState<{
+    session: DebateHistoryItemDto;
+    retryTo?: string | null;
+    retryState?: Record<string, unknown>;
+  } | null>(null);
   const [historyLoading, setHistoryLoading] = useState(true);
   const [historyError, setHistoryError] = useState<string | null>(null);
 
@@ -133,6 +148,7 @@ const DebatePractice: React.FC = () => {
     try {
       const res = await debateApi.getUserHistory();
       if (!res?.success || !Array.isArray(res.data)) throw new Error("Không thể tải lịch sử luyện tập.");
+      setRawHistory(res.data);
       setPracticed(groupPracticedTopics(res.data));
     } catch (err: unknown) {
       const e = err as { message?: string };
@@ -179,7 +195,40 @@ const DebatePractice: React.FC = () => {
       ? suggestions
       : suggestions.filter((t) => normalizeTopicCategory(t.category) === suggestionCategory);
   }, [suggestions, showAllSuggestions, suggestionCategory]);
-  const visibleHistory = showAllHistory ? practiced : practiced.slice(0, HISTORY_PREVIEW);
+  const aiHistorySessions = useMemo(
+    () => rawHistory.filter((h) => isAiPracticeType(h.debateType)),
+    [rawHistory]
+  );
+  const historyFilterCounts = useMemo(() => {
+    const counts = { all: aiHistorySessions.length, active: 0, completed: 0, cancelled: 0 };
+    for (const s of aiHistorySessions) {
+      counts[resolveSessionLifecycleStatus(s).filterBucket] += 1;
+    }
+    return counts;
+  }, [aiHistorySessions]);
+  const filteredHistoryGroups = useMemo(
+    () => groupAiPracticeHistory(rawHistory, historyFilter),
+    [rawHistory, historyFilter]
+  );
+  const visibleHistory = showAllHistory
+    ? filteredHistoryGroups
+    : filteredHistoryGroups.slice(0, HISTORY_PREVIEW);
+
+  const statusBadgeClass = (key: PracticeHistoryStatusKey) => {
+    switch (key) {
+      case "preparing":
+        return "bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-800/60";
+      case "in_progress":
+        return "bg-blue-50 text-blue-700 border-blue-200 dark:bg-blue-950/40 dark:text-blue-300 dark:border-blue-800/60";
+      case "evaluating":
+        return "bg-indigo-50 text-indigo-700 border-indigo-200 dark:bg-indigo-950/40 dark:text-indigo-300 dark:border-indigo-800/60";
+      case "completed":
+        return "bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-800/60";
+      case "cancelled":
+      case "expired":
+        return "bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-950/40 dark:text-rose-300 dark:border-rose-800/60";
+    }
+  };
 
   const topicPath = (topic: Topic) => `/debater/topics/${topicIdOf(topic)}`;
 
@@ -539,10 +588,46 @@ const DebatePractice: React.FC = () => {
 
       {/* ── Section C: Recent Practice History ── */}
       <section className="space-y-4" aria-labelledby="practice-history-title">
-        <h2 id="practice-history-title" className={sectionTitle}>
-          <History size={18} className="text-indigo-600 dark:text-cyan-400" aria-hidden="true" />
-          <span>Lịch sử luyện tập</span>
-        </h2>
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <h2 id="practice-history-title" className={sectionTitle}>
+            <History size={18} className="text-indigo-600 dark:text-cyan-400" aria-hidden="true" />
+            <span>Lịch sử luyện tập</span>
+          </h2>
+          {aiHistorySessions.length > 0 && (
+            <div className="flex flex-wrap items-center gap-1.5" role="tablist" aria-label="Lọc lịch sử luyện tập">
+              {(
+                [
+                  { id: "all", label: "Tất cả" },
+                  { id: "active", label: "Đang diễn ra" },
+                  { id: "completed", label: "Hoàn thành" },
+                  { id: "cancelled", label: "Đã hủy" },
+                ] as const
+              ).map((tab) => {
+                const active = historyFilter === tab.id;
+                return (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={active}
+                    data-testid={`practice-history-filter-${tab.id}`}
+                    onClick={() => {
+                      setHistoryFilter(tab.id);
+                      setShowAllHistory(false);
+                    }}
+                    className={`rounded-full px-3 py-1.5 text-xs font-semibold transition cursor-pointer ${
+                      active
+                        ? "bg-[#172554] text-white dark:bg-indigo-600"
+                        : "bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-indigo-50"
+                    }`}
+                  >
+                    {tab.label} ({historyFilterCounts[tab.id]})
+                  </button>
+                );
+              })}
+            </div>
+          )}
+        </div>
 
         {historyLoading ? (
           <div className={loadingBox} data-testid="practiced-loading" role="status">
@@ -564,13 +649,19 @@ const DebatePractice: React.FC = () => {
               </button>
             </div>
           </div>
-        ) : practiced.length === 0 ? (
+        ) : aiHistorySessions.length === 0 ? (
           <div data-testid="practiced-empty" className={emptyBox}>
             <p className="text-sm font-semibold text-slate-800 dark:text-slate-200">
               Bạn chưa luyện chủ đề nào với AI
             </p>
             <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400">
-              Chọn một chủ đề gợi ý ở trên để bắt đầu. Chủ đề đã hoàn thành sẽ xuất hiện ở đây để bạn học lại.
+              Chọn một chủ đề gợi ý ở trên để bắt đầu. Các phiên đang diễn ra, hoàn thành hoặc đã hủy sẽ xuất hiện ở đây.
+            </p>
+          </div>
+        ) : filteredHistoryGroups.length === 0 ? (
+          <div data-testid="practiced-filter-empty" className={emptyBox}>
+            <p className="text-sm font-semibold text-slate-800 dark:text-slate-200">
+              Không có phiên luyện tập nào thuộc bộ lọc này.
             </p>
           </div>
         ) : (
@@ -580,11 +671,14 @@ const DebatePractice: React.FC = () => {
                 const source = findListedTopic(item, listed);
                 const canRetry = Boolean(source);
                 const thumb = resolveTopicIllustration(source ?? { title: item.title });
+                const latestStatus = item.latestStatus;
+                const isExpanded = Boolean(expandedTopics[item.key]);
+                const retryState = source ? { topic: source, defaultSide: item.lastSide } : undefined;
                 return (
                   <li
                     key={item.key}
                     data-testid="practiced-topic"
-                    className="rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 shadow-xs transition hover:shadow-md"
+                    className="rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 shadow-xs transition hover:shadow-md space-y-3"
                   >
                     <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
                       <div className="flex items-center gap-3.5 min-w-0">
@@ -595,9 +689,16 @@ const DebatePractice: React.FC = () => {
                           className="hidden sm:block h-14 w-24 shrink-0 rounded-xl object-cover"
                         />
                         <div className="min-w-0 space-y-1">
-                          <h3 className="text-sm sm:text-base font-semibold text-slate-900 dark:text-white truncate">
-                            {item.title}
-                          </h3>
+                          <div className="flex flex-wrap items-center gap-2">
+                            <h3 className="text-sm sm:text-base font-semibold text-slate-900 dark:text-white truncate">
+                              {item.title}
+                            </h3>
+                            <span
+                              className={`inline-flex items-center rounded-md border px-2 py-0.5 text-[11px] font-semibold ${statusBadgeClass(latestStatus.key)}`}
+                            >
+                              {latestStatus.label}
+                            </span>
+                          </div>
                           <p className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-500 dark:text-slate-400">
                             <span>Đã luyện {item.count} lần</span>
                             {formatDate(item.lastPracticedAt) && (
@@ -616,46 +717,180 @@ const DebatePractice: React.FC = () => {
                           )}
                         </div>
                       </div>
-                      <div className="flex shrink-0 items-center gap-2">
-                        <Link
-                          to={`/debater/debate/${item.lastSessionId}/result`}
-                          className="inline-flex min-h-10 items-center px-3 text-xs sm:text-sm font-medium text-indigo-600 dark:text-cyan-400 hover:underline"
-                        >
-                          Xem kết quả
-                        </Link>
-                        {source ? (
+                      <div className="flex flex-wrap shrink-0 items-center gap-2">
+                        {(latestStatus.key === "preparing" || latestStatus.key === "in_progress") && (
                           <Link
-                            to={topicPath(source)}
-                            state={{ topic: source, defaultSide: item.lastSide }}
-                            data-testid="retry-topic-btn"
-                            className={softPill}
+                            to={`/debater/debate/${item.lastSessionId}`}
+                            data-testid={`resume-session-btn-${item.lastSessionId}`}
+                            className="inline-flex min-h-10 items-center gap-1.5 rounded-full bg-[#0B5ED7] hover:bg-[#0a4fb4] px-4 text-xs sm:text-sm font-semibold text-white transition"
                           >
-                            <RotateCcw size={14} aria-hidden="true" />
-                            <span>Học lại</span>
+                            <span>Tiếp tục</span>
+                            <ArrowRight size={14} aria-hidden="true" />
                           </Link>
-                        ) : (
-                          <button type="button" data-testid="retry-topic-btn" disabled className={softPill}>
-                            <RotateCcw size={14} aria-hidden="true" />
-                            <span>Học lại</span>
+                        )}
+                        {latestStatus.key === "evaluating" && (
+                          <Link
+                            to={`/debater/debate/${item.lastSessionId}/result`}
+                            className="inline-flex min-h-10 items-center px-3 text-xs sm:text-sm font-medium text-indigo-600 dark:text-cyan-400 hover:underline"
+                          >
+                            Xem tiến trình
+                          </Link>
+                        )}
+                        {latestStatus.key === "completed" && (
+                          <Link
+                            to={`/debater/debate/${item.lastSessionId}/result`}
+                            className="inline-flex min-h-10 items-center px-3 text-xs sm:text-sm font-medium text-indigo-600 dark:text-cyan-400 hover:underline"
+                          >
+                            Xem kết quả
+                          </Link>
+                        )}
+                        {(latestStatus.key === "cancelled" || latestStatus.key === "expired") && (
+                          <button
+                            type="button"
+                            data-testid={`view-cancelled-detail-btn-${item.lastSessionId}`}
+                            onClick={() =>
+                              setDetailModalTarget({
+                                session: item.latestItem,
+                                retryTo: source ? topicPath(source) : null,
+                                retryState,
+                              })
+                            }
+                            className="inline-flex min-h-10 items-center px-3 text-xs sm:text-sm font-medium text-indigo-600 dark:text-cyan-400 hover:underline cursor-pointer"
+                          >
+                            Xem chi tiết
+                          </button>
+                        )}
+                        {(latestStatus.key === "completed" ||
+                          latestStatus.key === "cancelled" ||
+                          latestStatus.key === "expired") &&
+                          (source ? (
+                            <Link
+                              to={topicPath(source)}
+                              state={retryState}
+                              data-testid="retry-topic-btn"
+                              className={softPill}
+                            >
+                              <RotateCcw size={14} aria-hidden="true" />
+                              <span>Học lại</span>
+                            </Link>
+                          ) : (
+                            <button type="button" data-testid="retry-topic-btn" disabled className={softPill}>
+                              <RotateCcw size={14} aria-hidden="true" />
+                              <span>Học lại</span>
+                            </button>
+                          ))}
+                        {item.sessions.length > 1 && (
+                          <button
+                            type="button"
+                            data-testid={`toggle-topic-sessions-${item.lastSessionId}`}
+                            onClick={() =>
+                              setExpandedTopics((prev) => ({ ...prev, [item.key]: !prev[item.key] }))
+                            }
+                            className="inline-flex min-h-9 items-center gap-1 rounded-full border border-slate-200 dark:border-slate-700 px-3 text-xs font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer"
+                          >
+                            <span>{isExpanded ? "Thu gọn" : `Xem ${item.sessions.length} lần`}</span>
+                            {isExpanded ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
                           </button>
                         )}
                       </div>
                     </div>
+
+                    {isExpanded && item.sessions.length > 1 && (
+                      <div className="border-t border-slate-100 dark:border-slate-800 pt-3 space-y-2">
+                        {item.sessions.map((s) => {
+                          const sStatus = resolveSessionLifecycleStatus(s);
+                          const sSide = toPracticeSide(s.userSide);
+                          return (
+                            <div
+                              key={s.sessionId}
+                              className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-slate-50/80 dark:bg-slate-800/40 px-3 py-2 text-xs"
+                            >
+                              <div className="flex flex-wrap items-center gap-2">
+                                <span className="font-mono font-bold text-slate-700 dark:text-slate-200">
+                                  #{s.sessionId}
+                                </span>
+                                <span
+                                  className={`rounded-md border px-2 py-0.5 text-[11px] font-semibold ${statusBadgeClass(sStatus.key)}`}
+                                >
+                                  {sStatus.label}
+                                </span>
+                                {sSide && (
+                                  <span className="text-slate-500 dark:text-slate-400">
+                                    {sSide === "PRO" ? "Ủng hộ (PRO)" : "Phản đối (CON)"}
+                                  </span>
+                                )}
+                                <span className="text-slate-400 font-mono">
+                                  {formatDate(s.endedAt || s.startedAt || s.createdAt)}
+                                </span>
+                              </div>
+                              <div className="flex items-center gap-2">
+                                {(sStatus.key === "preparing" || sStatus.key === "in_progress") && (
+                                  <Link
+                                    to={`/debater/debate/${s.sessionId}`}
+                                    className="font-semibold text-[#0B5ED7] hover:underline"
+                                  >
+                                    Tiếp tục
+                                  </Link>
+                                )}
+                                {sStatus.key === "evaluating" && (
+                                  <Link
+                                    to={`/debater/debate/${s.sessionId}/result`}
+                                    className="font-semibold text-indigo-600 dark:text-cyan-400 hover:underline"
+                                  >
+                                    Xem tiến trình
+                                  </Link>
+                                )}
+                                {sStatus.key === "completed" && (
+                                  <Link
+                                    to={`/debater/debate/${s.sessionId}/result`}
+                                    className="font-semibold text-indigo-600 dark:text-cyan-400 hover:underline"
+                                  >
+                                    Xem kết quả
+                                  </Link>
+                                )}
+                                {(sStatus.key === "cancelled" || sStatus.key === "expired") && (
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      setDetailModalTarget({
+                                        session: s,
+                                        retryTo: source ? topicPath(source) : null,
+                                        retryState,
+                                      })
+                                    }
+                                    className="font-semibold text-indigo-600 dark:text-cyan-400 hover:underline cursor-pointer"
+                                  >
+                                    Xem chi tiết
+                                  </button>
+                                )}
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
                   </li>
                 );
               })}
             </ul>
-            {practiced.length > HISTORY_PREVIEW && (
+            {filteredHistoryGroups.length > HISTORY_PREVIEW && (
               <ShowAllButton
                 testId="history-show-all"
                 expanded={showAllHistory}
-                total={practiced.length}
+                total={filteredHistoryGroups.length}
                 onToggle={() => setShowAllHistory((v) => !v)}
               />
             )}
           </>
         )}
       </section>
+
+      <DebateSessionDetailModal
+        session={detailModalTarget?.session ?? null}
+        retryTo={detailModalTarget?.retryTo}
+        retryState={detailModalTarget?.retryState}
+        onClose={() => setDetailModalTarget(null)}
+      />
 
       <OutOfPassesDialog
         open={outOfPasses !== null}

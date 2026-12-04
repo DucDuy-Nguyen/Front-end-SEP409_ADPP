@@ -370,7 +370,12 @@ export interface DebateHistoryItemDto {
   status: BackendSessionStatus | number;
   userSide: SystemDebateSide | number;
   createdAt: string;
+  startedAt?: string;
   endedAt?: string;
+  difficulty?: string | null;
+  isPreparing?: boolean;
+  hasEvaluation?: boolean;
+  argumentCount?: number;
   maxParticipants?: number;
   participantCount?: number;
   isTeamDebate?: boolean;
