@@ -14,6 +14,8 @@ import {
   X,
 } from "lucide-react";
 import organizerVerificationApi from "../../../api/organizerVerificationApi";
+import { useNotificationCreated } from "../../../hooks/useNotificationCreated";
+import { useAuth } from "../../../hooks/useAuth";
 import type {
   MyOrganizerVerificationOverviewResponse,
   VerificationOrgGroup,
@@ -83,6 +85,7 @@ const formatBytes = (bytes: number) => {
 };
 
 const OrganizerVerificationPage: React.FC = () => {
+  const { user, setUser } = useAuth();
   const [overview, setOverview] = useState<MyOrganizerVerificationOverviewResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
@@ -115,6 +118,21 @@ const OrganizerVerificationPage: React.FC = () => {
       const res = await organizerVerificationApi.getMine();
       if (res?.success && res.data) {
         setOverview(res.data);
+        if (user) {
+          const nextStatus = String(res.data.verificationStatus ?? "");
+          const nextCanJudge = Boolean(res.data.canJudgeMatches);
+          if (
+            user.organizerVerificationStatus !== nextStatus ||
+            Boolean(user.canJudgeMatches) !== nextCanJudge
+          ) {
+            setUser({
+              ...user,
+              organizerVerificationStatus: nextStatus,
+              organizerVerifiedAt: res.data.verifiedAt ?? user.organizerVerifiedAt,
+              canJudgeMatches: nextCanJudge,
+            });
+          }
+        }
         const rawType = res.data.currentOrganizationType || res.data.latestRequest?.organizationType || "Individual";
         if (rawType === "Club" || rawType === "School" || rawType === "Enterprise" || rawType === "Individual") {
           setOrgType(rawType);
@@ -137,7 +155,13 @@ const OrganizerVerificationPage: React.FC = () => {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [user, setUser]);
+
+  useNotificationCreated((n) => {
+    if (n.type.toUpperCase().includes("VERIFICATION")) {
+      void loadOverview();
+    }
+  });
 
   useEffect(() => {
     void loadOverview();

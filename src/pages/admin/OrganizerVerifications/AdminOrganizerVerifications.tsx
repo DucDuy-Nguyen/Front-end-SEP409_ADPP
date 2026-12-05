@@ -13,6 +13,7 @@ import {
   RotateCcw,
 } from "lucide-react";
 import organizerVerificationApi from "../../../api/organizerVerificationApi";
+import { useNotificationCreated } from "../../../hooks/useNotificationCreated";
 import type {
   AdminOrganizerVerificationListResponse,
   OrganizerVerificationRequestDto,
@@ -59,6 +60,12 @@ const AdminOrganizerVerifications: React.FC = () => {
     void fetchList();
   }, [fetchList]);
 
+  useNotificationCreated((n) => {
+    if (n.type.toUpperCase().includes("VERIFICATION")) {
+      void fetchList();
+    }
+  });
+
   const openDetail = (item: OrganizerVerificationRequestDto) => {
     setSelected(item);
     setApproveJudging(item.requestJudgingAuthority);
@@ -89,6 +96,7 @@ const AdminOrganizerVerifications: React.FC = () => {
         setSuccessMsg(res.message || "Đã phê duyệt hồ sơ Organizer.");
         setSelected(null);
         await fetchList();
+        window.dispatchEvent(new Event("organizer-verification-updated"));
       } else {
         setErrorMsg(res?.message || "Phê duyệt thất bại.");
       }
@@ -115,6 +123,7 @@ const AdminOrganizerVerifications: React.FC = () => {
         setSuccessMsg("Đã gửi yêu cầu bổ sung hồ sơ.");
         setSelected(null);
         await fetchList();
+        window.dispatchEvent(new Event("organizer-verification-updated"));
       } else {
         setErrorMsg(res?.message || "Gửi yêu cầu bổ sung thất bại.");
       }
@@ -141,6 +150,7 @@ const AdminOrganizerVerifications: React.FC = () => {
         setSuccessMsg("Đã từ chối hồ sơ xác minh.");
         setSelected(null);
         await fetchList();
+        window.dispatchEvent(new Event("organizer-verification-updated"));
       } else {
         setErrorMsg(res?.message || "Từ chối thất bại.");
       }

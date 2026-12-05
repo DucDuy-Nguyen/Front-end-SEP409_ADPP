@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useState } from "react";
 import AppLogo from "../common/AppLogo";
 import { NavLink, useLocation } from "react-router-dom";
 import adminApi from "../../api/adminApi";
+import organizerVerificationApi from "../../api/organizerVerificationApi";
 import { useNotificationCreated } from "../../hooks/useNotificationCreated";
 import { useAuth } from "../../hooks/useAuth";
 import {
@@ -60,11 +61,32 @@ const AdminSidebar: React.FC<AdminSidebarProps> = ({
       })
       .catch(() => {});
   }, []);
+
+  // Organizer verification dossiers waiting for approval
+  const [verificationPending, setVerificationPending] = useState(0);
+  const refreshVerificationQueue = useCallback(() => {
+    organizerVerificationApi
+      .adminList({ status: "Pending", page: 1, pageSize: 1 })
+      .then((res) => {
+        if (res?.success && res.data) setVerificationPending(res.data.pendingCount ?? 0);
+      })
+      .catch(() => {});
+  }, []);
+
   useEffect(() => {
     refreshQueue();
-  }, [refreshQueue, location.pathname]);
+    refreshVerificationQueue();
+  }, [refreshQueue, refreshVerificationQueue, location.pathname]);
+
+  useEffect(() => {
+    const onVerificationUpdated = () => refreshVerificationQueue();
+    window.addEventListener("organizer-verification-updated", onVerificationUpdated);
+    return () => window.removeEventListener("organizer-verification-updated", onVerificationUpdated);
+  }, [refreshVerificationQueue]);
+
   useNotificationCreated((n) => {
     if (n.type === "COMPETITION_REVIEW_SUBMITTED") refreshQueue();
+    if (n.type.toUpperCase().includes("VERIFICATION")) refreshVerificationQueue();
   });
 
   // Tinh gọn danh mục Sidebar Admin theo yêu cầu:
@@ -81,7 +103,12 @@ const AdminSidebar: React.FC<AdminSidebarProps> = ({
       title: "NGƯỜI DÙNG & VAI TRÒ",
       items: [
         { label: "Quản lý người dùng", path: "/admin/users", icon: Users },
-        { label: "Duyệt hồ sơ Organizer", path: "/admin/organizer-verifications", icon: ShieldCheck },
+        {
+          label: "Duyệt hồ sơ Organizer",
+          path: "/admin/organizer-verifications",
+          icon: ShieldCheck,
+          badge: verificationPending > 0 ? { count: verificationPending, urgent: false } : undefined,
+        },
         { label: "Phân quyền vai trò", path: "/admin/roles", icon: ShieldCheck },
       ],
     },
