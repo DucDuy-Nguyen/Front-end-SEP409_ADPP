@@ -29,6 +29,7 @@ import type {
   CreateKnowledgeSourceRequest,
   FactCardItem,
   FactCardStatus,
+  KnowledgeBaseReviewer,
   KnowledgeBaseStats,
   KnowledgeSourceItem,
   UpdateFactCardRequest,
@@ -132,8 +133,9 @@ const KnowledgeBaseManagement: React.FC = () => {
     String(user?.organizerVerificationStatus ?? "").toUpperCase() === "VERIFIED" &&
     Boolean(user?.canJudgeMatches);
   const canCreateSource = isAdmin || isTier2Organizer;
+  const canApproveFacts = isAdmin || isTier2Organizer;
   const currentUserId = user?.userId != null && Number.isFinite(Number(user.userId)) ? Number(user.userId) : null;
-  const canManageFact = (fact: FactCardItem) =>
+  const canEditFact = (fact: FactCardItem) =>
     isAdmin || (isTier2Organizer && currentUserId !== null && fact.created_by_user_id === currentUserId);
 
   const [activeTab, setActiveTab] = useState<"sources" | "facts">("sources");
@@ -159,6 +161,10 @@ const KnowledgeBaseManagement: React.FC = () => {
   const [factTopicFilter, setFactTopicFilter] = useState("");
   const [factStatusFilter, setFactStatusFilter] = useState<FactCardStatus | "">("pending");
   const [factSourceFilter, setFactSourceFilter] = useState<{ id: string; title: string } | null>(null);
+  const [orgScopeFilter, setOrgScopeFilter] = useState<"all" | "created_by_me" | "reviewed_by_me">("all");
+  const [reviewers, setReviewers] = useState<KnowledgeBaseReviewer[]>([]);
+  const [adminReviewerId, setAdminReviewerId] = useState<string>("");
+  const [adminReviewerMode, setAdminReviewerMode] = useState<"reviewed" | "created">("reviewed");
   const [searchInput, setSearchInput] = useState("");
   const [searchQuery, setSearchQuery] = useState("");
   const [loadingFacts, setLoadingFacts] = useState(false);
@@ -225,11 +231,26 @@ const KnowledgeBaseManagement: React.FC = () => {
   const fetchFacts = useCallback(async () => {
     setLoadingFacts(true);
     try {
+      let createdByUserId: number | undefined;
+      let reviewedByUserId: number | undefined;
+      if (isAdmin && adminReviewerId) {
+        const targetId = Number(adminReviewerId);
+        if (Number.isFinite(targetId)) {
+          if (adminReviewerMode === "created") createdByUserId = targetId;
+          else reviewedByUserId = targetId;
+        }
+      } else if (isTier2Organizer && currentUserId !== null) {
+        if (orgScopeFilter === "created_by_me") createdByUserId = currentUserId;
+        else if (orgScopeFilter === "reviewed_by_me") reviewedByUserId = currentUserId;
+      }
+
       const res = await knowledgeBaseApi.getFacts({
         topic: factTopicFilter || undefined,
         status: factStatusFilter || undefined,
         sourceId: factSourceFilter?.id || undefined,
         q: searchQuery || undefined,
+        createdByUserId,
+        reviewedByUserId,
         page: factsPage,
         pageSize: PAGE_SIZE,
       });
@@ -250,7 +271,35 @@ const KnowledgeBaseManagement: React.FC = () => {
     } finally {
       setLoadingFacts(false);
     }
-  }, [factTopicFilter, factStatusFilter, factSourceFilter, searchQuery, factsPage]);
+  }, [
+    factTopicFilter,
+    factStatusFilter,
+    factSourceFilter,
+    searchQuery,
+    factsPage,
+    isAdmin,
+    adminReviewerId,
+    adminReviewerMode,
+    isTier2Organizer,
+    currentUserId,
+    orgScopeFilter,
+  ]);
+
+  useEffect(() => {
+    if (!isAdmin) return;
+    let cancelled = false;
+    knowledgeBaseApi
+      .getReviewers()
+      .then((res) => {
+        if (!cancelled && res.success && Array.isArray(res.data)) {
+          setReviewers(res.data);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [isAdmin]);
 
   useEffect(() => {
     void fetchStats();
@@ -435,15 +484,23 @@ const KnowledgeBaseManagement: React.FC = () => {
     );
   };
 
-  const manageableFactsOnPage = facts.filter(canManageFact);
+  const reviewerNameById = React.useMemo(() => {
+    const map = new Map<number, string>();
+    for (const r of reviewers) {
+      map.set(r.userId, r.fullName || r.email);
+    }
+    return map;
+  }, [reviewers]);
+
+  const approvableFactsOnPage = canApproveFacts ? facts : [];
   const allSelectedOnPage =
-    manageableFactsOnPage.length > 0 &&
-    manageableFactsOnPage.every((f) => selectedFactIds.includes(f.id));
+    approvableFactsOnPage.length > 0 &&
+    approvableFactsOnPage.every((f) => selectedFactIds.includes(f.id));
   const toggleSelectAllOnPage = () => {
     if (allSelectedOnPage) {
       setSelectedFactIds([]);
     } else {
-      setSelectedFactIds(manageableFactsOnPage.map((f) => f.id));
+      setSelectedFactIds(approvableFactsOnPage.map((f) => f.id));
     }
   };
 
@@ -871,6 +928,69 @@ const KnowledgeBaseManagement: React.FC = () => {
                   <option value="">Tất cả trạng thái</option>
                 </select>
 
+                {isTier2Organizer && (
+                  <select
+                    aria-label="Lọc theo đóng góp của tôi"
+                    value={orgScopeFilter}
+                    onChange={(e) => {
+                      const next = e.target.value as "all" | "created_by_me" | "reviewed_by_me";
+                      setOrgScopeFilter(next);
+                      if (next === "reviewed_by_me" && factStatusFilter === "pending") {
+                        setFactStatusFilter("");
+                      }
+                      setFactsPage(1);
+                    }}
+                    className="px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#12231C] text-xs font-semibold text-slate-700 dark:text-slate-200"
+                  >
+                    <option value="all">Tất cả người đóng góp</option>
+                    <option value="created_by_me">Do tôi tạo</option>
+                    <option value="reviewed_by_me">Do tôi duyệt</option>
+                  </select>
+                )}
+
+                {isAdmin && reviewers.length > 0 && (
+                  <>
+                    <select
+                      aria-label="Lọc theo Giảng viên / BTC Bậc 2"
+                      value={adminReviewerId}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        setAdminReviewerId(val);
+                        if (val && adminReviewerMode === "reviewed" && factStatusFilter === "pending") {
+                          setFactStatusFilter("");
+                        }
+                        setFactsPage(1);
+                      }}
+                      className="px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#12231C] text-xs font-semibold text-slate-700 dark:text-slate-200"
+                    >
+                      <option value="">Tất cả Giảng viên / BTC Bậc 2 ({reviewers.length})</option>
+                      {reviewers.map((r) => (
+                        <option key={r.userId} value={String(r.userId)}>
+                          {r.fullName} ({r.email})
+                        </option>
+                      ))}
+                    </select>
+                    {adminReviewerId && (
+                      <select
+                        aria-label="Loại lọc Giảng viên Bậc 2"
+                        value={adminReviewerMode}
+                        onChange={(e) => {
+                          const mode = e.target.value as "reviewed" | "created";
+                          setAdminReviewerMode(mode);
+                          if (mode === "reviewed" && factStatusFilter === "pending") {
+                            setFactStatusFilter("");
+                          }
+                          setFactsPage(1);
+                        }}
+                        className="px-3 py-1.5 rounded-xl border border-emerald-200 dark:border-emerald-800 bg-emerald-50/70 dark:bg-emerald-950/30 text-xs font-semibold text-emerald-800 dark:text-emerald-200"
+                      >
+                        <option value="reviewed">Đã duyệt bởi người này</option>
+                        <option value="created">Đã tạo bởi người này</option>
+                      </select>
+                    )}
+                  </>
+                )}
+
                 {factSourceFilter && (
                   <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800 text-xs font-semibold text-[#008A64] dark:text-emerald-300">
                     <span>Nguồn: {factSourceFilter.title}</span>
@@ -963,7 +1083,7 @@ const KnowledgeBaseManagement: React.FC = () => {
             ) : (
               <div className="space-y-2.5">
                 <div className="flex items-center justify-between px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-900/40 text-xs text-slate-600 dark:text-slate-400">
-                  {manageableFactsOnPage.length > 0 ? (
+                  {approvableFactsOnPage.length > 0 ? (
                     <label className="inline-flex items-center gap-2 font-semibold cursor-pointer">
                       <input
                         type="checkbox"
@@ -971,11 +1091,7 @@ const KnowledgeBaseManagement: React.FC = () => {
                         onChange={toggleSelectAllOnPage}
                         className="accent-[#008A64] w-4 h-4"
                       />
-                      <span>
-                        {isAdmin
-                          ? `Chọn tất cả trang này (${manageableFactsOnPage.length})`
-                          : `Chọn tất cả dẫn chứng của bạn (${manageableFactsOnPage.length})`}
-                      </span>
+                      <span>Chọn tất cả trang này ({approvableFactsOnPage.length})</span>
                     </label>
                   ) : (
                     <span className="font-semibold">Danh sách Fact Cards</span>
@@ -987,8 +1103,20 @@ const KnowledgeBaseManagement: React.FC = () => {
 
                 {facts.map((fact) => {
                   const badge = STATUS_BADGE[fact.status] ?? STATUS_BADGE.pending;
-                  const canManageThisFact = canManageFact(fact);
-                  const checked = canManageThisFact && selectedFactIds.includes(fact.id);
+                  const canEditThisFact = canEditFact(fact);
+                  const checked = canApproveFacts && selectedFactIds.includes(fact.id);
+                  const creatorLabel =
+                    fact.created_by_user_id != null
+                      ? currentUserId !== null && fact.created_by_user_id === currentUserId
+                        ? "Bạn"
+                        : reviewerNameById.get(fact.created_by_user_id) ?? null
+                      : null;
+                  const reviewerLabel =
+                    fact.reviewed_by_user_id != null
+                      ? currentUserId !== null && fact.reviewed_by_user_id === currentUserId
+                        ? "Bạn"
+                        : reviewerNameById.get(fact.reviewed_by_user_id) ?? null
+                      : null;
                   return (
                     <div
                       key={fact.id}
@@ -999,7 +1127,7 @@ const KnowledgeBaseManagement: React.FC = () => {
                       }`}
                     >
                       <div className="flex items-start gap-3">
-                        {canManageThisFact && (
+                        {canApproveFacts && (
                           <input
                             type="checkbox"
                             checked={checked}
@@ -1022,9 +1150,14 @@ const KnowledgeBaseManagement: React.FC = () => {
                                 Vector Ready
                               </span>
                             )}
-                            {isTier2Organizer && currentUserId !== null && fact.created_by_user_id === currentUserId && (
+                            {creatorLabel && (
                               <span className="px-2 py-0.5 rounded-full font-semibold bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300">
-                                Của bạn
+                                Tạo bởi: {creatorLabel}
+                              </span>
+                            )}
+                            {reviewerLabel && fact.status !== "pending" && (
+                              <span className="px-2 py-0.5 rounded-full font-semibold bg-blue-50 text-blue-700 dark:bg-blue-950/60 dark:text-blue-300">
+                                Duyệt bởi: {reviewerLabel}
                               </span>
                             )}
                             {fact.source_title && (
@@ -1047,17 +1180,19 @@ const KnowledgeBaseManagement: React.FC = () => {
                           )}
                         </div>
 
-                        {canManageThisFact && (
+                        {canApproveFacts && (
                           <div className="flex flex-col sm:flex-row items-end sm:items-center gap-1 shrink-0">
-                            <button
-                              type="button"
-                              onClick={() => setEditingFact(fact)}
-                              title="Sửa nhanh"
-                              aria-label="Sửa nhanh"
-                              className="p-1.5 rounded-lg text-slate-500 hover:text-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
-                            >
-                              <Pencil size={15} />
-                            </button>
+                            {canEditThisFact && (
+                              <button
+                                type="button"
+                                onClick={() => setEditingFact(fact)}
+                                title="Sửa nhanh"
+                                aria-label="Sửa nhanh"
+                                className="p-1.5 rounded-lg text-slate-500 hover:text-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+                              >
+                                <Pencil size={15} />
+                              </button>
+                            )}
                             {fact.status !== "approved" && (
                               <button
                                 type="button"
