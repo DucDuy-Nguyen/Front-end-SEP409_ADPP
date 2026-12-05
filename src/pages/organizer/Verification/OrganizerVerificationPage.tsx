@@ -45,9 +45,16 @@ const TIER2_JUDGING_SLOTS: DocSlot[] = [
   },
 ];
 
+const ORG_TYPE_LABELS: Record<string, string> = {
+  Individual: "Cá nhân",
+  Club: "Câu lạc bộ",
+  School: "Trường học",
+  Enterprise: "Doanh nghiệp",
+};
+
 const STATUS_META: Record<string, { label: string; desc: string; tone: string }> = {
   Verified: {
-    label: "Đã xác minh (Verified Organizer)",
+    label: "Đã xác minh (Ban tổ chức)",
     desc: "Tài khoản đã được Quản trị viên phê duyệt và có đầy đủ quyền tổ chức giải đấu.",
     tone: "bg-emerald-50 dark:bg-emerald-950/40 border-emerald-200 dark:border-emerald-900/40 text-emerald-800 dark:text-emerald-200",
   },
@@ -73,7 +80,7 @@ const STATUS_META: Record<string, { label: string; desc: string; tone: string }>
   },
   Unverified: {
     label: "Chưa xác minh hồ sơ",
-    desc: "Bạn cần nộp hồ sơ xác minh tư cách Organizer để được Quản trị viên phê duyệt trước khi tạo giải đấu.",
+    desc: "Bạn cần nộp hồ sơ xác minh tư cách Ban tổ chức để được Quản trị viên phê duyệt trước khi tạo giải đấu.",
     tone: "bg-amber-50 dark:bg-amber-950/40 border-amber-200 dark:border-amber-900/40 text-amber-800 dark:text-amber-200",
   },
 };
@@ -282,7 +289,7 @@ const OrganizerVerificationPage: React.FC = () => {
         <div>
           <h1 className="text-2xl font-black text-slate-900 dark:text-slate-100 flex items-center gap-2.5">
             <ShieldCheck className="text-[#0B5ED7]" size={26} />
-            <span>Xác minh hồ sơ Organizer & Thẩm quyền chấm điểm</span>
+            <span>Xác minh hồ sơ Ban tổ chức & Thẩm quyền chấm điểm</span>
           </h1>
           <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
             Hoàn tất xác minh tư cách tổ chức (Bậc 1) để mở quyền tạo giải đấu, và bổ sung hồ sơ Giám khảo (Bậc 2) nếu bạn trực tiếp chấm điểm/ghi đè điểm AI.
@@ -316,7 +323,7 @@ const OrganizerVerificationPage: React.FC = () => {
             <div className="flex items-center gap-2 flex-wrap">
               {statusKey === "Verified" && (
                 <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-600 text-white text-[11px] font-bold">
-                  <ShieldCheck size={12} /> Bậc 1: Organizer đã xác minh
+                  <ShieldCheck size={12} /> Bậc 1: Ban tổ chức đã xác minh
                 </span>
               )}
               {overview.canJudgeMatches ? (
@@ -361,7 +368,7 @@ const OrganizerVerificationPage: React.FC = () => {
           <h2 className="text-base font-black text-slate-900 dark:text-slate-100">
             {isTier1OnlyVerified
               ? "Nộp bổ sung hồ sơ Thẩm quyền Giám khảo (Bậc 2)"
-              : "Nộp hồ sơ xác minh Organizer"}
+              : "Nộp hồ sơ xác minh Ban tổ chức"}
           </h2>
 
           {/* Org info */}
@@ -697,11 +704,21 @@ const OrganizerVerificationPage: React.FC = () => {
               >
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="font-bold text-slate-800 dark:text-slate-200">
-                    Hồ sơ #{item.requestId} — {item.organizationType}
+                    Hồ sơ #{item.requestId} — {ORG_TYPE_LABELS[item.organizationType] ?? item.organizationType}
                     {item.organizationName ? ` (${item.organizationName})` : ""}
                   </div>
                   <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-200">
-                    {item.status}
+                    {item.status === "Pending"
+                      ? "Chờ duyệt"
+                      : item.status === "NeedRevision"
+                        ? "Cần bổ sung"
+                        : item.status === "Approved" || item.status === "Verified"
+                          ? "Đã duyệt"
+                          : item.status === "Rejected"
+                            ? "Từ chối"
+                            : item.status === "Revoked"
+                              ? "Đã thu hồi"
+                              : item.status}
                   </span>
                 </div>
                 <div className="text-slate-500">

@@ -19,6 +19,32 @@ import type {
   OrganizerVerificationRequestDto,
 } from "../../../types/organizerVerification.types";
 
+const ORG_TYPE_LABELS: Record<string, string> = {
+  Individual: "Cá nhân",
+  Club: "Câu lạc bộ",
+  School: "Trường học",
+  Enterprise: "Doanh nghiệp",
+};
+
+const REQUEST_STATUS_LABELS: Record<string, { label: string; tone: string }> = {
+  Pending: { label: "Chờ duyệt", tone: "bg-blue-50 text-[#0B5ED7] dark:bg-blue-950/60" },
+  NeedRevision: { label: "Cần bổ sung", tone: "bg-amber-50 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300" },
+  Approved: { label: "Đã duyệt", tone: "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300" },
+  Verified: { label: "Đã duyệt", tone: "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300" },
+  Rejected: { label: "Từ chối", tone: "bg-rose-50 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300" },
+  Revoked: { label: "Đã thu hồi", tone: "bg-rose-50 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300" },
+  Unverified: { label: "Chưa xác minh", tone: "bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300" },
+};
+
+const formatOrgType = (type?: string | null) =>
+  (type && ORG_TYPE_LABELS[type]) || type || "Cá nhân";
+
+const formatRequestStatus = (status?: string | null) =>
+  (status && REQUEST_STATUS_LABELS[status]) || {
+    label: status || "Không rõ",
+    tone: "bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-200",
+  };
+
 const AdminOrganizerVerifications: React.FC = () => {
   const [data, setData] = useState<AdminOrganizerVerificationListResponse | null>(null);
   const [statusTab, setStatusTab] = useState<string>("Pending");
@@ -199,10 +225,10 @@ const AdminOrganizerVerifications: React.FC = () => {
         <div>
           <h1 className="text-2xl font-black text-slate-900 dark:text-slate-100 flex items-center gap-2.5">
             <ShieldCheck className="text-[#0B5ED7]" size={26} />
-            <span>Duyệt hồ sơ Organizer & Giám khảo</span>
+            <span>Duyệt hồ sơ Ban tổ chức & Giám khảo</span>
           </h1>
           <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-            Thẩm định giấy tờ định danh, tư cách tổ chức (Bậc 1) và chứng chỉ năng lực chấm tranh biện (Bậc 2).
+            Thẩm định hồ sơ năng lực tổ chức (Bậc 1) và chứng chỉ năng lực chấm tranh biện (Bậc 2).
           </p>
         </div>
 
@@ -295,7 +321,7 @@ const AdminOrganizerVerifications: React.FC = () => {
                       <div className="text-[11px] text-slate-500">{item.userEmail}</div>
                     </td>
                     <td className="px-4 py-3">
-                      <div className="font-semibold text-slate-800 dark:text-slate-200">{item.organizationType}</div>
+                      <div className="font-semibold text-slate-800 dark:text-slate-200">{formatOrgType(item.organizationType)}</div>
                       <div className="text-[11px] text-slate-500">{item.organizationName || "Cá nhân"}</div>
                     </td>
                     <td className="px-4 py-3">
@@ -312,9 +338,14 @@ const AdminOrganizerVerifications: React.FC = () => {
                     </td>
                     <td className="px-4 py-3 font-semibold">{item.documents.length} tệp</td>
                     <td className="px-4 py-3">
-                      <span className="px-2.5 py-0.5 rounded-full font-bold text-[11px] bg-slate-100 dark:bg-slate-800">
-                        {item.status}
-                      </span>
+                      {(() => {
+                        const st = formatRequestStatus(item.status);
+                        return (
+                          <span className={`px-2.5 py-0.5 rounded-full font-bold text-[11px] ${st.tone}`}>
+                            {st.label}
+                          </span>
+                        );
+                      })()}
                     </td>
                     <td className="px-4 py-3 text-right">
                       <button
@@ -350,7 +381,7 @@ const AdminOrganizerVerifications: React.FC = () => {
             <div className="grid grid-cols-2 gap-3 p-3.5 rounded-2xl bg-slate-50 dark:bg-[#090E19]">
               <div><span className="text-slate-400">Email:</span> <strong>{selected.userEmail}</strong></div>
               <div><span className="text-slate-400">SĐT xác minh:</span> <strong>{selected.contactPhone}</strong></div>
-              <div><span className="text-slate-400">Đối tượng:</span> <strong>{selected.organizationType}</strong></div>
+              <div><span className="text-slate-400">Đối tượng:</span> <strong>{formatOrgType(selected.organizationType)}</strong></div>
               <div><span className="text-slate-400">Tổ chức:</span> <strong>{selected.organizationName || "—"}</strong></div>
               <div><span className="text-slate-400">Chức vụ:</span> <strong>{selected.representativeRole || "—"}</strong></div>
               <div><span className="text-slate-400">MST / Mã trường:</span> <strong>{selected.organizationTaxOrCode || "—"}</strong></div>
@@ -367,7 +398,7 @@ const AdminOrganizerVerifications: React.FC = () => {
             {selected.requestJudgingAuthority && (
               <div className="p-3.5 rounded-2xl bg-blue-50/70 dark:bg-blue-950/30 border border-blue-200/70 space-y-1">
                 <div className="font-bold text-[#0B5ED7] flex items-center gap-1.5">
-                  <Award size={14} /> Yêu cầu Bậc 2: Thẩm quyền Giám khảo chấm điểm Debate
+                  <Award size={14} /> Yêu cầu Bậc 2: Thẩm quyền Giám khảo chấm điểm tranh biện
                 </div>
                 <p className="text-slate-700 dark:text-slate-200">{selected.judgingExperienceSummary}</p>
               </div>
@@ -415,7 +446,7 @@ const AdminOrganizerVerifications: React.FC = () => {
                     rows={2}
                     value={reviewNote}
                     onChange={(e) => setReviewNote(e.target.value)}
-                    placeholder="Nhập ghi chú gửi tới Organizer..."
+                    placeholder="Nhập ghi chú gửi tới Ban tổ chức..."
                     className="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-[#090E19] border border-slate-200 dark:border-slate-800"
                   />
                 </div>
@@ -457,7 +488,7 @@ const AdminOrganizerVerifications: React.FC = () => {
                   onClick={() => void handleRevoke(selected.userId)}
                   className="px-3.5 py-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-600 font-bold cursor-pointer"
                 >
-                  Thu hồi xác minh của Organizer này
+                  Thu hồi xác minh của Ban tổ chức này
                 </button>
               </div>
             )}
