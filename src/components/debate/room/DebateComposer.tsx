@@ -1,12 +1,15 @@
 import React, { useRef, useEffect } from "react";
-import { Mic, Send, Lightbulb, BookOpen, Loader2, Video, Sparkles, Target } from "lucide-react";
+import { Mic, Send, Lightbulb, BookOpen, Loader2, Video, Sparkles, Target, Square, Lock, RotateCcw } from "lucide-react";
 import { DebateRoleInRoom, FrameAnalysisResult } from "../../../types";
+import type { VoiceRecordingState } from "./AiCameraPanel";
 
 export interface DebateComposerProps {
   argumentText: string;
   isAiGenerating?: boolean;
   isSubmitting?: boolean;
   isRecording?: boolean;
+  recordingState?: VoiceRecordingState;
+  isFinalizingTranscript?: boolean;
   isAnalyzingMultimodal?: boolean;
   liveInterimTranscript?: string;
   liveSttStatus?: "idle" | "connecting" | "connected" | "closed" | "error";
@@ -25,9 +28,11 @@ export interface DebateComposerProps {
   hasNewEvaluation?: boolean;
   latestScore?: number | null;
   hideRecordingBanner?: boolean;
+  canReRecord?: boolean;
   onArgumentChange: (text: string) => void;
   onSend: () => void;
   onToggleRecording: () => void;
+  onReRecord?: () => void;
   onRunSampleMultimodal?: () => void;
   onToggleAssistantTab: (tab: "coach" | "caseplan" | "evaluator" | "task") => void;
   onPassTurn?: () => void;
@@ -40,6 +45,8 @@ const DebateComposer: React.FC<DebateComposerProps> = ({
   isAiGenerating = false,
   isSubmitting = false,
   isRecording = false,
+  recordingState = "IDLE",
+  isFinalizingTranscript = false,
   isAnalyzingMultimodal = false,
   liveInterimTranscript = "",
   liveSttStatus = "idle",
@@ -57,9 +64,11 @@ const DebateComposer: React.FC<DebateComposerProps> = ({
   hasNewEvaluation: _hasNewEvaluation = false,
   latestScore: _latestScore = null,
   hideRecordingBanner = false,
+  canReRecord = false,
   onArgumentChange,
   onSend,
   onToggleRecording,
+  onReRecord,
   onRunSampleMultimodal,
   onToggleAssistantTab,
   showTaskTab = false,
@@ -78,12 +87,35 @@ const DebateComposer: React.FC<DebateComposerProps> = ({
   }, [argumentText]);
 
   const isLocked = !canSpeak || isTurnExpired || isDebateCompleted || isAiGenerating || isSubmitting;
+  const isFinalizing =
+    isFinalizingTranscript ||
+    recordingState === "STOPPING" ||
+    recordingState === "FINALIZING_TRANSCRIPT";
+  const isInputLockedForRecording = isRecording || isFinalizing || recordingState === "STARTING";
+  const isReviewing = recordingState === "REVIEWING" && !isLocked && !isInputLockedForRecording;
   const showCharCount = argumentText.length >= 1600;
 
+  // Focus textarea when transitioning into REVIEWING so user can immediately review/edit
+  const prevStateRef = useRef<VoiceRecordingState>(recordingState);
+  useEffect(() => {
+    if (prevStateRef.current !== "REVIEWING" && recordingState === "REVIEWING" && !isLocked) {
+      textareaRef.current?.focus();
+    }
+    prevStateRef.current = recordingState;
+  }, [recordingState, isLocked]);
+
   const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
+    if (isInputLockedForRecording) {
+      // Allow scroll/navigation keys only; block all editing, clipboard shortcuts, and Enter submit
+      const navKeys = new Set(["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "PageUp", "PageDown", "Home", "End", "Tab"]);
+      if (!navKeys.has(e.key)) {
+        e.preventDefault();
+      }
+      return;
+    }
     if (e.key === "Enter" && !e.shiftKey) {
       e.preventDefault();
-      if (!isLocked && !isAnalyzingMultimodal && (isRecording || argumentText.trim())) {
+      if (!isLocked && argumentText.trim()) {
         onSend();
       }
     }
@@ -93,13 +125,13 @@ const DebateComposer: React.FC<DebateComposerProps> = ({
     <div className="sticky bottom-0 z-20 px-3 sm:px-6 py-2.5 bg-white/95 dark:bg-[#0A1220]/95 backdrop-blur-md border-t border-slate-200/70 dark:border-slate-800 shrink-0">
       <div className="max-w-[880px] mx-auto w-full space-y-2">
         {/* Live Multimodal Webcam + Audio Recording Banner (hidden when AiCameraPanel renders the left split) */}
-        {!hideRecordingBanner && (isRecording || isAnalyzingMultimodal) && (
+        {!hideRecordingBanner && (isRecording || isFinalizing || isAnalyzingMultimodal) && (
           <div className="flex flex-col sm:flex-row items-center justify-between gap-3 p-2.5 rounded-xl bg-slate-900/95 text-white border border-blue-500/30 shadow-md">
             <div className="flex items-center gap-3">
               {/* Live Webcam Feed + Bounding Box Overlay */}
               <div
                 className={`relative w-28 h-20 rounded-lg overflow-hidden bg-slate-800 border border-slate-700 shrink-0 ${
-                  hasActiveCamera ? "block" : "hidden"
+                  isRecording && hasActiveCamera ? "block" : "hidden"
                 }`}
               >
                 <video
@@ -119,29 +151,34 @@ const DebateComposer: React.FC<DebateComposerProps> = ({
 
               <div className="space-y-1 text-xs">
                 <div className="flex items-center gap-2 font-bold text-blue-400">
-                  {isAnalyzingMultimodal ? (
+                  {isFinalizing ? (
                     <>
-                      <Loader2 size={14} className="animate-spin" />
-                      <span>Đang phân tích giọng nói & biểu cảm, xong sẽ tự gửi lượt nói...</span>
+                      <Loader2 size={14} className="animate-spin text-amber-400" />
+                      <span className="text-amber-300">Đang hoàn tất nhận diện giọng nói...</span>
+                    </>
+                  ) : isRecording ? (
+                    <>
+                      <span className="w-2 h-2 rounded-full bg-rose-500 animate-ping" />
+                      <span>Đang ghi âm – Bấm Dừng ghi âm khi bạn nói xong</span>
                     </>
                   ) : (
                     <>
-                      <span className="w-2 h-2 rounded-full bg-rose-500 animate-ping" />
-                      <span>Đang ghi âm & phân tích biểu cảm trực tiếp (DeepFace YuNet + Whisper)</span>
+                      <Loader2 size={14} className="animate-spin" />
+                      <span>Đang phân tích giọng nói và biểu cảm. Bạn có thể kiểm tra nội dung lập luận trước khi gửi.</span>
                     </>
                   )}
                 </div>
-                {liveFrameAnalysis && !liveFrameAnalysis.face_detected && hasActiveCamera ? (
+                {isRecording && liveFrameAnalysis && !liveFrameAnalysis.face_detected && hasActiveCamera ? (
                   <p className="text-[11px] font-medium text-amber-300">
                     Không nhận diện được khuôn mặt — vui lòng di chuyển vào giữa khung hình.
                   </p>
-                ) : (
+                ) : isRecording ? (
                   <p className="text-[11px] text-slate-400">
                     {hasActiveCamera
                       ? "Hãy nhìn thẳng vào camera và trình bày lập luận rõ ràng..."
-                      : "Đang thu âm giọng nói từ microphone. Nhấn nút Mic lần nữa để hoàn tất."}
+                      : "Đang thu âm giọng nói từ microphone. Bấm Dừng ghi âm khi nói xong."}
                   </p>
-                )}
+                ) : null}
                 {isRecording && (liveInterimTranscript || liveSttStatus === "connecting" || liveSttStatus === "connected") && (
                   <div className="text-[11px] text-slate-200 bg-slate-800/80 border border-slate-700/70 rounded-lg px-2.5 py-1 max-w-xl space-y-1">
                     <div className="flex items-center justify-between gap-2">
@@ -175,7 +212,7 @@ const DebateComposer: React.FC<DebateComposerProps> = ({
             </div>
 
             <div className="flex items-center gap-2 shrink-0">
-              {onRunSampleMultimodal && !isAnalyzingMultimodal && (
+              {onRunSampleMultimodal && !isAnalyzingMultimodal && !isFinalizing && (
                 <button
                   type="button"
                   onClick={onRunSampleMultimodal}
@@ -189,30 +226,75 @@ const DebateComposer: React.FC<DebateComposerProps> = ({
               {isRecording && (
                 <button
                   type="button"
+                  data-testid="banner-stop-recording-btn"
                   onClick={onToggleRecording}
-                  className="px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold transition-colors cursor-pointer"
+                  className="px-3.5 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer"
                 >
-                  Dừng & Gửi
+                  <Square size={12} className="fill-current" />
+                  <span>Dừng ghi âm</span>
                 </button>
               )}
             </div>
           </div>
         )}
 
+        {/* Recording Lock / Finalizing / Review Status Strip */}
+        {isInputLockedForRecording && (
+          <div
+            data-testid="composer-recording-lock-notice"
+            className="flex items-center gap-2 rounded-xl border border-amber-200 dark:border-amber-900/60 bg-amber-50/90 dark:bg-amber-950/40 px-3 py-1.5 text-[11px] font-medium text-amber-800 dark:text-amber-200"
+          >
+            {isFinalizing ? (
+              <>
+                <Loader2 size={13} className="animate-spin shrink-0 text-amber-600" />
+                <span>Đang hoàn tất nhận diện giọng nói...</span>
+              </>
+            ) : (
+              <>
+                <Lock size={13} className="shrink-0 text-amber-600" />
+                <span>Ô nhập đang bị khóa trong khi ghi âm. Bạn có thể sửa nội dung sau khi dừng ghi âm.</span>
+              </>
+            )}
+          </div>
+        )}
+
+        {isReviewing && (
+          <div
+            data-testid="composer-review-notice"
+            className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-blue-200 dark:border-blue-900/60 bg-blue-50/90 dark:bg-blue-950/40 px-3 py-1.5 text-[11px] font-medium text-blue-800 dark:text-blue-200"
+          >
+            <span>
+              {isAnalyzingMultimodal
+                ? "Đang phân tích giọng nói và biểu cảm. Bạn có thể kiểm tra nội dung lập luận trước khi gửi."
+                : "Đã dừng ghi âm. Bạn có thể kiểm tra và chỉnh sửa nội dung trước khi gửi."}
+            </span>
+            {canReRecord && onReRecord && (
+              <button
+                type="button"
+                onClick={onReRecord}
+                className="inline-flex items-center gap-1 font-bold text-[#0B5ED7] dark:text-blue-300 hover:underline cursor-pointer"
+              >
+                <RotateCcw size={12} />
+                <span>Ghi âm lại</span>
+              </button>
+            )}
+          </div>
+        )}
+
         <form
           onSubmit={(e) => {
             e.preventDefault();
-            if (!isLocked && !isAnalyzingMultimodal && (isRecording || argumentText.trim())) {
+            if (!isLocked && !isInputLockedForRecording && argumentText.trim()) {
               onSend();
             }
           }}
           className={`flex flex-col gap-1 rounded-2xl border px-3 py-2 transition-all ${
-            isLocked
-              ? "bg-slate-100/70 dark:bg-[#0C1321] border-slate-200/80 dark:border-slate-800"
+            isLocked || isInputLockedForRecording
+              ? "bg-slate-100/80 dark:bg-[#0C1321] border-slate-200/80 dark:border-slate-800"
               : "bg-slate-50/90 dark:bg-[#0F1726] border-slate-200/90 dark:border-slate-700/80 hover:border-slate-300 focus-within:bg-white dark:focus-within:bg-[#0F1726] focus-within:border-[#0B5ED7] focus-within:ring-2 focus-within:ring-[#0B5ED7]/15 shadow-2xs"
           }`}
         >
-          {/* Auto-expanding Multiline Input (full width so text never wraps vertically) */}
+          {/* Auto-expanding Multiline Input (readOnly when recording/finalizing so user can scroll & read live transcript) */}
           <label htmlFor="debate-argument-textarea" className="sr-only">
             Lập luận của bạn
           </label>
@@ -220,23 +302,43 @@ const DebateComposer: React.FC<DebateComposerProps> = ({
             id="debate-argument-textarea"
             ref={textareaRef}
             value={argumentText}
+            readOnly={isInputLockedForRecording}
+            aria-readonly={isInputLockedForRecording}
             onChange={(e) => {
-              if (!isLocked) {
+              if (!isLocked && !isInputLockedForRecording) {
                 onArgumentChange(e.target.value.slice(0, 2000));
               }
             }}
+            onBeforeInput={(e) => {
+              if (isInputLockedForRecording) e.preventDefault();
+            }}
+            onPaste={(e) => {
+              if (isInputLockedForRecording) e.preventDefault();
+            }}
+            onCut={(e) => {
+              if (isInputLockedForRecording) e.preventDefault();
+            }}
+            onDrop={(e) => {
+              if (isInputLockedForRecording) e.preventDefault();
+            }}
             onKeyDown={handleKeyDown}
             placeholder={
-              isLocked
-                ? cannotSpeakReason ||
-                  (isTurnExpired
-                    ? "Đã hết thời gian phát biểu (00:00)."
-                    : "Đang chờ lượt phát biểu...")
-                : "Nhập lập luận của bạn... (Enter để gửi, Shift+Enter xuống dòng)"
+              isInputLockedForRecording
+                ? isFinalizing
+                  ? "Đang hoàn tất nhận diện giọng nói..."
+                  : "Đang ghi âm... Transcript sẽ hiển thị tại đây."
+                : isLocked
+                  ? cannotSpeakReason ||
+                    (isTurnExpired
+                      ? "Đã hết thời gian phát biểu (00:00)."
+                      : "Đang chờ lượt phát biểu...")
+                  : isReviewing
+                    ? "Kiểm tra và chỉnh sửa nội dung lập luận, sau đó bấm Gửi lập luận..."
+                    : "Nhập lập luận của bạn... (Enter để gửi, Shift+Enter xuống dòng)"
             }
             disabled={isLocked}
             rows={1}
-            className="w-full min-w-0 text-sm sm:text-[15px] leading-[1.5] bg-transparent outline-none resize-none text-slate-900 dark:text-[#F8FAFC] placeholder:text-slate-400 dark:placeholder:text-slate-500 max-h-[140px] min-h-[36px] py-1 px-0.5 disabled:cursor-not-allowed"
+            className="w-full min-w-0 text-sm sm:text-[15px] leading-[1.5] bg-transparent outline-none resize-none text-slate-900 dark:text-[#F8FAFC] placeholder:text-slate-400 dark:placeholder:text-slate-500 max-h-[140px] min-h-[36px] py-1 px-0.5 disabled:cursor-not-allowed read-only:cursor-default"
           />
 
           {/* Bottom Toolbar: Assistant tabs on left, Mic / Pass / Send on right */}
@@ -289,78 +391,86 @@ const DebateComposer: React.FC<DebateComposerProps> = ({
               </button>
             </div>
 
-            {/* Right Controls: Character Count (only near limit) + Mic + Emphasized Send Button */}
+            {/* Right Controls: Character Count + Mic/Stop + Pass + Send Button */}
             <div className="flex items-center gap-1.5 shrink-0">
-            {showCharCount && (
-              <span
-                className={`text-[11px] font-mono px-1 ${
-                  argumentText.length >= 1900
-                    ? "text-rose-500 font-semibold"
-                    : "text-slate-400 dark:text-slate-500"
-                }`}
-              >
-                {argumentText.length}/2000
-              </span>
-            )}
-
-            {/* Microphone & Camera Multimodal Recording */}
-            <button
-              type="button"
-              onClick={onToggleRecording}
-              disabled={isLocked || isAnalyzingMultimodal}
-              aria-label={isRecording ? "Dừng ghi âm" : "Ghi âm giọng nói & phân tích biểu cảm"}
-              title={
-                isRecording
-                  ? "Dừng ghi âm & gửi lượt nói (phân tích giọng nói/biểu cảm rồi gửi)"
-                  : "Ghi âm giọng nói (Faster-Whisper) & phân tích biểu cảm (DeepFace)"
-              }
-              className={`p-2 rounded-xl transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed focus:outline-none focus:ring-2 focus:ring-[#0B5ED7]/30 flex items-center gap-1 ${
-                isRecording
-                  ? "bg-rose-50 text-rose-600 dark:bg-rose-950/50 dark:text-rose-400 animate-pulse"
-                  : isAnalyzingMultimodal
-                  ? "bg-blue-50 text-[#0B5ED7] dark:bg-blue-950/50 dark:text-[#60A5FA]"
-                  : "text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200 hover:bg-slate-200/60 dark:hover:bg-slate-800"
-              }`}
-            >
-              {isAnalyzingMultimodal ? (
-                <Loader2 size={17} className="animate-spin" />
-              ) : (
-                <>
-                  <Mic size={17} />
-                  <Video size={14} className="hidden sm:inline opacity-70" />
-                </>
+              {showCharCount && (
+                <span
+                  className={`text-[11px] font-mono px-1 ${
+                    argumentText.length >= 1900
+                      ? "text-rose-500 font-semibold"
+                      : "text-slate-400 dark:text-slate-500"
+                  }`}
+                >
+                  {argumentText.length}/2000
+                </span>
               )}
-            </button>
 
-            {/* Optional Pass Turn Button */}
-            {onPassTurn && (
+              {/* Microphone Start / Stop Recording */}
               <button
                 type="button"
-                onClick={onPassTurn}
-                disabled={isLocked}
-                aria-label="Bỏ lượt"
-                title="Bỏ qua lượt này và chuyển lượt cho đối thủ"
-                className="px-2.5 py-1.5 text-xs font-medium rounded-xl border border-slate-300 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-850 transition-all disabled:opacity-35 disabled:cursor-not-allowed cursor-pointer shrink-0"
+                onClick={onToggleRecording}
+                disabled={isLocked || isFinalizing || recordingState === "STARTING"}
+                aria-label={isRecording ? "Dừng ghi âm" : "Ghi âm giọng nói & phân tích biểu cảm"}
+                title={
+                  isRecording
+                    ? "Dừng ghi âm để kiểm tra và chỉnh sửa nội dung"
+                    : "Bắt đầu ghi âm giọng nói & phân tích biểu cảm"
+                }
+                className={`px-2.5 py-1.5 rounded-xl transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed focus:outline-none focus:ring-2 focus:ring-[#0B5ED7]/30 flex items-center gap-1.5 text-xs font-bold ${
+                  isRecording
+                    ? "bg-rose-600 hover:bg-rose-700 text-white shadow-xs"
+                    : isFinalizing
+                      ? "bg-amber-50 text-amber-700 dark:bg-amber-950/50 dark:text-amber-300"
+                      : "text-slate-600 hover:text-[#0B5ED7] dark:text-slate-300 dark:hover:text-[#60A5FA] hover:bg-slate-200/60 dark:hover:bg-slate-800"
+                }`}
               >
-                Bỏ lượt
+                {isFinalizing ? (
+                  <Loader2 size={16} className="animate-spin" />
+                ) : isRecording ? (
+                  <>
+                    <Square size={13} className="fill-current" />
+                    <span>Dừng ghi âm</span>
+                  </>
+                ) : (
+                  <>
+                    <Mic size={16} />
+                    <Video size={14} className="hidden sm:inline opacity-70" />
+                  </>
+                )}
               </button>
-            )}
 
-            {/* Visually Emphasized Send Button */}
-            <button
-              type="submit"
-              // While the recording is analysed it is sent by itself: a manual send now would carry the wrong analysis
-              disabled={isLocked || isAnalyzingMultimodal || (!isRecording && !argumentText.trim())}
-              aria-label="Gửi lập luận"
-              title="Gửi lập luận (Enter)"
-              className="w-9 h-9 rounded-xl bg-[#0B5ED7] hover:bg-[#0a4fb4] text-white inline-flex items-center justify-center transition-all shadow-xs disabled:opacity-35 disabled:cursor-not-allowed cursor-pointer focus:outline-none focus:ring-2 focus:ring-[#0B5ED7]/40"
-            >
-              {isAiGenerating || isSubmitting ? (
-                <Loader2 size={16} className="animate-spin" />
-              ) : (
-                <Send size={16} />
+              {/* Optional Pass Turn Button */}
+              {onPassTurn && (
+                <button
+                  type="button"
+                  onClick={onPassTurn}
+                  disabled={isLocked || isInputLockedForRecording}
+                  aria-label="Bỏ lượt"
+                  title="Bỏ qua lượt này và chuyển lượt cho đối thủ"
+                  className="px-2.5 py-1.5 text-xs font-medium rounded-xl border border-slate-300 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-850 transition-all disabled:opacity-35 disabled:cursor-not-allowed cursor-pointer shrink-0"
+                >
+                  Bỏ lượt
+                </button>
               )}
-            </button>
+
+              {/* Visually Emphasized Send Button — ALWAYS locked while recording or finalizing STT */}
+              <button
+                type="submit"
+                disabled={isLocked || isInputLockedForRecording || !argumentText.trim()}
+                aria-label="Gửi lập luận"
+                title={
+                  isInputLockedForRecording
+                    ? "Vui lòng dừng ghi âm trước khi gửi lập luận"
+                    : "Gửi lập luận (Enter)"
+                }
+                className="w-9 h-9 rounded-xl bg-[#0B5ED7] hover:bg-[#0a4fb4] text-white inline-flex items-center justify-center transition-all shadow-xs disabled:opacity-35 disabled:cursor-not-allowed cursor-pointer focus:outline-none focus:ring-2 focus:ring-[#0B5ED7]/40"
+              >
+                {isAiGenerating || isSubmitting ? (
+                  <Loader2 size={16} className="animate-spin" />
+                ) : (
+                  <Send size={16} />
+                )}
+              </button>
             </div>
           </div>
         </form>
