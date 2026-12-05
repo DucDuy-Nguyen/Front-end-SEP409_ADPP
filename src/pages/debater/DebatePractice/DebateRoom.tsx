@@ -80,6 +80,7 @@ import {
 import { debateHubService, type TeamCallEndedEvent, type TeamCallSignalEvent } from "../../../services/debateHub";
 import type { RoundStartedEvent } from "../../../types/debate.types";
 import PreparationPanel from "../../../components/debate/room/PreparationPanel";
+import Round3VotePopup from "../../../components/debate/room/Round3VotePopup";
 import RoomLoadingPanel from "../../../components/debate/room/RoomLoadingPanel";
 import { useSharedDeviceStream } from "./useSharedDeviceStream";
 import { isTeamDebateSession, roomSeatCount } from "../../../utils/debateRoomMode";
@@ -2700,7 +2701,7 @@ const DebateRoom: React.FC = () => {
   useEffect(() => {
     if (!is2v2 || !isBackendSession || userRoleInRoom !== "Debater" || isPreparing || !isMyP2pTurn) return;
     const isMyLiveMicOpen = roomVideo.micOn && !isP2pMicMutedByTurn && !isLockedToTeammateByTurn;
-    void debateHubService.sendMicStatus(isMyLiveMicOpen);
+    void debateHubService.sendMicStatus?.(isMyLiveMicOpen);
   }, [is2v2, isBackendSession, userRoleInRoom, isPreparing, isMyP2pTurn, roomVideo.micOn, isP2pMicMutedByTurn, isLockedToTeammateByTurn]);
   // The P2P camera panel speaks in the call states ("ended" for a closed connection)
   const p2pPeerStates = useMemo(
@@ -6482,7 +6483,7 @@ const DebateRoom: React.FC = () => {
 
             {taskSide && hasTaskGuides && !isAiDeviceSetup && !isAiSession && (
               <TaskGuidePanel
-                className="mx-4 mt-3 shrink-0"
+                floating
                 side={taskSide}
                 proGuide={sessionDetails?.proGuide}
                 conGuide={sessionDetails?.conGuide}
@@ -6506,101 +6507,37 @@ const DebateRoom: React.FC = () => {
               messages.filter((m) => m.roundNumber === 3 && !m.pending && Boolean(m.content?.trim())).length === 0 &&
               userRoleInRoom === "Debater" &&
               myTeamMembers.length >= 2 && (
-                <div
-                  data-testid="round3-speaker-vote-panel"
-                  className="mx-4 mt-3 rounded-2xl border border-amber-200 dark:border-amber-800/60 bg-amber-50/70 dark:bg-amber-950/30 p-4 space-y-3"
-                >
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div>
-                      <p className="text-xs font-bold uppercase tracking-wider text-amber-800 dark:text-amber-300">
-                        Bỏ phiếu chọn người phát biểu Vòng 3 (Kết luận)
-                      </p>
-                      <p className="text-xs text-slate-600 dark:text-slate-300 mt-0.5">
-                        Trao đổi với đồng đội và chọn cùng 1 người trong 1 phút chuẩn bị. Hết giờ chưa chọn, hệ thống sẽ tự động random 1 trong 2 người.
-                      </p>
-                    </div>
-                    {round3VotesBySide.selectedSpeakerName && (
-                      <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 dark:bg-emerald-950/70 px-3 py-1 text-xs font-bold text-emerald-700 dark:text-emerald-300">
-                        Đã chốt: {round3VotesBySide.selectedSpeakerName}
-                      </span>
-                    )}
-                  </div>
-
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                    {myTeamMembers.map((member) => {
-                      const candidateId = Number(member.userId);
-                      const myVote =
-                        myNumericUserId != null ? round3VotesBySide.votes[String(myNumericUserId)] : undefined;
-                      const isMyChoice = myVote === candidateId;
-                      const voteCount = Object.values(round3VotesBySide.votes).filter(
-                        (v) => Number(v) === candidateId
-                      ).length;
-                      const isLockedPick = round3VotesBySide.selectedSpeakerUserId === candidateId;
-
-                      return (
-                        <button
-                          key={candidateId}
-                          type="button"
-                          disabled={isVotingRound3}
-                          onClick={async () => {
-                            if (isVotingRound3) return;
-                            setIsVotingRound3(true);
-                            try {
-                              const res = await debateHubService.voteRound3Speaker(candidateId);
-                              if (!res.ok) {
-                                setRoomFeedback({
-                                  text: res.message || "Không thể bỏ phiếu lúc này.",
-                                  type: "error",
-                                });
-                              } else if (res.votes) {
-                                setRound3VotesBySide({
-                                  votes: res.votes,
-                                  selectedSpeakerUserId: res.selectedSpeakerUserId ?? null,
-                                  selectedSpeakerName: res.selectedSpeakerName ?? null,
-                                  wasRandom: Boolean(res.wasRandom),
-                                });
-                              }
-                            } finally {
-                              setIsVotingRound3(false);
-                            }
-                          }}
-                          className={`flex items-center justify-between gap-2 rounded-xl border p-3 text-left transition-all cursor-pointer disabled:opacity-60 ${
-                            isLockedPick
-                              ? "border-emerald-500 bg-emerald-50 dark:bg-emerald-950/40 ring-2 ring-emerald-400/40"
-                              : isMyChoice
-                                ? "border-[#0B5ED7] bg-blue-50/80 dark:bg-blue-950/40"
-                                : "border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0F1726] hover:border-amber-400"
-                          }`}
-                        >
-                          <div className="min-w-0">
-                            <p className="truncate text-xs font-bold text-slate-900 dark:text-slate-100">
-                              {member.speakerName || "Thí sinh"}{" "}
-                              {isSameUserId(member.userId, currentUserId) ? "(Bạn)" : ""}
-                            </p>
-                            <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                              {isLockedPick
-                                ? "Đồng thuận 2/2 — Người nói Vòng 3"
-                                : isMyChoice
-                                  ? "Bạn đã chọn người này"
-                                  : "Bấm để bỏ phiếu"}
-                            </p>
-                          </div>
-                          <span
-                            className={`shrink-0 rounded-full px-2.5 py-1 text-[11px] font-bold ${
-                              isLockedPick
-                                ? "bg-emerald-600 text-white"
-                                : voteCount > 0
-                                  ? "bg-[#0B5ED7] text-white"
-                                  : "bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300"
-                            }`}
-                          >
-                            {voteCount}/{myTeamMembers.length} phiếu
-                          </span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
+                <Round3VotePopup
+                  candidates={myTeamMembers}
+                  currentUserId={currentUserId}
+                  myNumericUserId={myNumericUserId}
+                  votes={round3VotesBySide.votes}
+                  selectedSpeakerUserId={round3VotesBySide.selectedSpeakerUserId}
+                  selectedSpeakerName={round3VotesBySide.selectedSpeakerName}
+                  isVoting={isVotingRound3}
+                  onVote={async (candidateId) => {
+                    if (isVotingRound3) return;
+                    setIsVotingRound3(true);
+                    try {
+                      const res = await debateHubService.voteRound3Speaker(candidateId);
+                      if (!res.ok) {
+                        setRoomFeedback({
+                          text: res.message || "Không thể bỏ phiếu lúc này.",
+                          type: "error",
+                        });
+                      } else if (res.votes) {
+                        setRound3VotesBySide({
+                          votes: res.votes,
+                          selectedSpeakerUserId: res.selectedSpeakerUserId ?? null,
+                          selectedSpeakerName: res.selectedSpeakerName ?? null,
+                          wasRandom: Boolean(res.wasRandom),
+                        });
+                      }
+                    } finally {
+                      setIsVotingRound3(false);
+                    }
+                  }}
+                />
               )}
 
             {isPreparing && teamCall.isActive && (

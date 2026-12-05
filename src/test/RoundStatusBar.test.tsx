@@ -46,7 +46,7 @@ describe("RoundStatusBar: one status line and one clock", () => {
     expect(onSkipPreparation).toHaveBeenCalledTimes(1);
   });
 
-  it("the learner's turn: shows secondsRemaining, green, then amber under 30 s, then red under 10 s", () => {
+  it("the learner's turn: shows secondsRemaining, blue, then amber under 30 s, then pulsing red at or under 15 s", () => {
     const { rerender } = renderBar({ secondsRemaining: 95 });
     expect(screen.getByTestId("round-status-text")).toHaveTextContent("Lượt của bạn");
     expect(screen.getByTestId("debate-countdown-timer")).toHaveTextContent("01:35");
@@ -57,18 +57,21 @@ describe("RoundStatusBar: one status line and one clock", () => {
     expect(screen.getByTestId("debate-countdown-timer")).toHaveAttribute("data-tone", "warn");
     expect(screen.getByTestId("debate-countdown-timer").className).toContain("text-amber-600");
 
-    rerender(<RoundStatusBar {...baseProps} secondsRemaining={9} />);
+    rerender(<RoundStatusBar {...baseProps} secondsRemaining={15} />);
     expect(screen.getByTestId("debate-countdown-timer")).toHaveAttribute("data-tone", "danger");
     expect(screen.getByTestId("debate-countdown-timer").className).toContain("text-rose-600");
-    expect(screen.getByTestId("debate-countdown-timer")).toHaveTextContent("00:09");
+    expect(screen.getByTestId("debate-countdown-timer").className).toContain("animate-pulse");
+    expect(screen.getByTestId("debate-countdown-timer")).toHaveTextContent("00:15");
   });
 
-  it("the thresholds are exactly 30 s and 10 s", () => {
+  it("the thresholds are exactly 30 s and 15 s (including prep countdown)", () => {
     expect(roundClockTone("turn", 30, false)).toBe("ok");
     expect(roundClockTone("turn", 29, false)).toBe("warn");
-    expect(roundClockTone("turn", 10, false)).toBe("warn");
-    expect(roundClockTone("turn", 9, false)).toBe("danger");
+    expect(roundClockTone("turn", 16, false)).toBe("warn");
+    expect(roundClockTone("turn", 15, false)).toBe("danger");
     expect(roundClockTone("turn", 50, true)).toBe("danger");
+    expect(roundClockTone("prep", 16, false)).toBe("prep");
+    expect(roundClockTone("prep", 15, false)).toBe("danger");
   });
 
   it("the AI writes: no counting, a dash, and the status says it is composing", () => {
