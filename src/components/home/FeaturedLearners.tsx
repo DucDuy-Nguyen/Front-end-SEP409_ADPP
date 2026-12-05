@@ -2,6 +2,7 @@ import React, { useEffect, useState } from "react";
 import { UserCodeTag } from "../common/UserCode";
 import learnerApi from "../../api/learnerApi";
 import { FeaturedLearner } from "../../types";
+import { resolveAvatarUrl } from "../../utils/avatarImage";
 
 const RANGES = [
   { id: "30", label: "30 ngày", days: 30 },
@@ -104,8 +105,8 @@ const FeaturedLearners: React.FC = () => {
               <li key={`${l.userId}-${l.rank}`} className="flex items-center gap-(--s-4) p-(--s-4) sm:px-(--s-6)">
                 <div className="relative shrink-0">
                   <div className="flex h-12 w-12 items-center justify-center overflow-hidden rounded-full bg-accent-soft text-(length:--text-headline) font-semibold text-accent">
-                    {l.avatarUrl ? (
-                      <img src={l.avatarUrl} alt="" className="h-full w-full object-cover" />
+                    {resolveAvatarUrl(l.avatarUrl) ? (
+                      <img src={resolveAvatarUrl(l.avatarUrl)!} alt="" className="h-full w-full object-cover" />
                     ) : (
                       <span aria-hidden="true">{(l.fullName || "?").trim().charAt(0).toUpperCase()}</span>
                     )}

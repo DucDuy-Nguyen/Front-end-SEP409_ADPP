@@ -35,6 +35,25 @@ const userApi = {
   updateProfile: (data: UpdateProfileRequest): Promise<ApiResponse<UserProfileResponse>> =>
     axiosClient.put("/users/me", data),
 
+  /**
+   * PUT /api/users/me/avatar [Authorized]
+   * Uploads an optimized avatar image (multipart/form-data, field name "file").
+   */
+  uploadMyAvatar: (file: File): Promise<ApiResponse<UserProfileResponse>> => {
+    const form = new FormData();
+    form.append("file", file, file.name);
+    return axiosClient.put("/users/me/avatar", form, {
+      headers: { "Content-Type": undefined },
+    });
+  },
+
+  /**
+   * DELETE /api/users/me/avatar [Authorized]
+   * Removes the current user's avatar.
+   */
+  deleteMyAvatar: (): Promise<ApiResponse<UserProfileResponse>> =>
+    axiosClient.delete("/users/me/avatar"),
+
   // -------------------------------------------------------------
   // Admin Management Endpoints
   // -------------------------------------------------------------

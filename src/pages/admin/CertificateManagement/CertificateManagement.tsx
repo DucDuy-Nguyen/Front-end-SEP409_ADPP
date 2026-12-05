@@ -118,11 +118,11 @@ const CertificateManagement: React.FC = () => {
           </p>
         </div>
         <div className="rounded-2xl border border-emerald-200 bg-emerald-50/50 p-4 shadow-xs dark:border-emerald-900/40 dark:bg-emerald-950/20">
-          <p className="text-xs font-medium text-emerald-700 dark:text-emerald-400">Đang hợp lệ (Valid)</p>
+          <p className="text-xs font-medium text-emerald-700 dark:text-emerald-400">Đang hợp lệ</p>
           <p className="mt-1 text-2xl font-bold text-emerald-700 dark:text-emerald-300">{data?.validCount ?? 0}</p>
         </div>
         <div className="rounded-2xl border border-red-200 bg-red-50/50 p-4 shadow-xs dark:border-red-900/40 dark:bg-red-950/20">
-          <p className="text-xs font-medium text-red-700 dark:text-red-400">Đã thu hồi (Revoked)</p>
+          <p className="text-xs font-medium text-red-700 dark:text-red-400">Đã thu hồi</p>
           <p className="mt-1 text-2xl font-bold text-red-700 dark:text-red-300">{data?.revokedCount ?? 0}</p>
         </div>
       </div>

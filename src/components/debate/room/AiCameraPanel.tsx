@@ -27,10 +27,12 @@ export interface AiCameraPanelProps {
   liveFrameAnalysis: FrameAnalysisResult | null;
   liveInterimTranscript: string;
   liveSttStatus: "idle" | "connecting" | "connected" | "closed" | "error";
+  recordingWarning?: string | null;
   micLevel: number;
   micLabel: string;
   videoPreviewRef: React.RefObject<HTMLVideoElement | null>;
   overlayCanvasRef: React.RefObject<HTMLCanvasElement | null>;
+  hasTranscript?: boolean;
   canReRecord?: boolean;
   onToggleRecording: () => void;
   onReRecord?: () => void;
@@ -61,10 +63,12 @@ const AiCameraPanel: React.FC<AiCameraPanelProps> = ({
   liveFrameAnalysis,
   liveInterimTranscript,
   liveSttStatus,
+  recordingWarning = null,
   micLevel,
   micLabel,
   videoPreviewRef,
   overlayCanvasRef,
+  hasTranscript = false,
   canReRecord = false,
   onToggleRecording,
   onReRecord,
@@ -261,20 +265,33 @@ const AiCameraPanel: React.FC<AiCameraPanelProps> = ({
                 className="mt-1 inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#0B5ED7] hover:bg-[#0a4fb4] text-white text-xs font-bold shadow-md shadow-blue-950/40 transition-colors cursor-pointer"
               >
                 <Mic size={15} />
-                <span>Bắt đầu ghi âm</span>
+                <span>{hasTranscript ? "Tiếp tục ghi âm" : "Bắt đầu ghi âm"}</span>
               </button>
             )}
 
-            {isReviewing && canReRecord && onReRecord && (
-              <button
-                type="button"
-                data-testid="rerecord-btn"
-                onClick={onReRecord}
-                className="mt-1 inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-700 bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold transition-colors cursor-pointer"
-              >
-                <RotateCcw size={13} />
-                <span>Ghi âm lại</span>
-              </button>
+            {isReviewing && canStartRecording && (
+              <div className="mt-1 flex flex-wrap items-center justify-center gap-2">
+                <button
+                  type="button"
+                  data-testid="continue-recording-btn"
+                  onClick={onToggleRecording}
+                  className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#0B5ED7] hover:bg-[#0a4fb4] text-white text-xs font-bold shadow-md shadow-blue-950/40 transition-colors cursor-pointer"
+                >
+                  <Mic size={14} />
+                  <span>Tiếp tục ghi âm</span>
+                </button>
+                {canReRecord && onReRecord && (
+                  <button
+                    type="button"
+                    data-testid="rerecord-btn"
+                    onClick={onReRecord}
+                    className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-700 bg-slate-800/80 hover:bg-slate-700 text-slate-300 text-[11px] font-semibold transition-colors cursor-pointer"
+                  >
+                    <RotateCcw size={12} />
+                    <span>Ghi âm lại từ đầu</span>
+                  </button>
+                )}
+              </div>
             )}
           </div>
         )}
@@ -302,6 +319,16 @@ const AiCameraPanel: React.FC<AiCameraPanelProps> = ({
           <p className="text-[11px] text-amber-200/90 font-medium">
             Đang ghi âm – Bấm Dừng ghi âm khi bạn nói xong
           </p>
+
+          {recordingWarning && (
+            <div
+              role="alert"
+              data-testid="camera-recording-warning"
+              className="rounded-lg border border-amber-400/50 bg-amber-950/70 px-2.5 py-1.5 text-[11px] font-medium text-amber-200"
+            >
+              {recordingWarning}
+            </div>
+          )}
 
           <p className="text-xs leading-relaxed min-h-[20px] max-h-20 overflow-y-auto">
             {liveInterimTranscript ? (

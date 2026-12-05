@@ -3,16 +3,20 @@ import { Check } from "lucide-react";
 import type { BracketEntrant, BracketMatch, BracketSlot } from "../../../types";
 import { initials, slotKey } from "./bracketUtils";
 import { MATCH_TONE_CLASS, matchStatusInfo, type MatchStatusContext, type MatchStatusInfo } from "../matchStatus";
+import { resolveAvatarUrl } from "../../../utils/avatarImage";
 
-export const Avatar: React.FC<{ name: string; url?: string | null; size?: number; className?: string }> = ({ name, url, size = 28, className = "" }) => (
-  <span
-    className={`flex shrink-0 items-center justify-center overflow-hidden rounded-full bg-accent-soft text-(length:--text-caption) font-semibold text-accent ring-2 ring-elevated ${className}`}
-    style={{ width: size, height: size }}
-    aria-hidden="true"
-  >
-    {url ? <img src={url} alt="" className="h-full w-full object-cover" /> : initials(name)}
-  </span>
-);
+export const Avatar: React.FC<{ name: string; url?: string | null; size?: number; className?: string }> = ({ name, url, size = 28, className = "" }) => {
+  const resolvedUrl = resolveAvatarUrl(url);
+  return (
+    <span
+      className={`flex shrink-0 items-center justify-center overflow-hidden rounded-full bg-accent-soft text-(length:--text-caption) font-semibold text-accent ring-2 ring-elevated ${className}`}
+      style={{ width: size, height: size }}
+      aria-hidden="true"
+    >
+      {resolvedUrl ? <img src={resolvedUrl} alt="" className="h-full w-full object-cover" /> : initials(name)}
+    </span>
+  );
+};
 
 /** One avatar, or two overlapping for a team (captain first). */
 export const EntrantAvatar: React.FC<{ entrant: BracketEntrant; isTeam: boolean; size?: number }> = ({ entrant, isTeam, size = 28 }) => {

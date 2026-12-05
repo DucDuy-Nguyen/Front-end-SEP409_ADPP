@@ -445,7 +445,7 @@ const PaymentManagement: React.FC = () => {
                         }`}
                       >
                         {isOrganizer ? <Trophy size={11} /> : <Sparkles size={11} />}
-                        {isOrganizer ? "ORGANIZER" : "DEBATER"}
+                        {isOrganizer ? "BAN TỔ CHỨC" : "THÍ SINH"}
                       </span>
                       <span className="font-mono text-[11px] font-black px-2 py-0.5 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
                         #{pkg.packageCode}
@@ -482,7 +482,7 @@ const PaymentManagement: React.FC = () => {
                   <div className="p-3.5 rounded-2xl bg-slate-50 dark:bg-[#090E19] space-y-2 border border-slate-100 dark:border-slate-800/80 text-xs">
                     <div className="flex items-center justify-between">
                       <span className="text-slate-500">
-                        {isOrganizer ? "Quyền tạo giải đấu:" : "Số lượt AI Debate:"}
+                        {isOrganizer ? "Quyền tạo giải đấu:" : "Số lượt tranh biện AI:"}
                       </span>
                       <span className="font-bold text-slate-800 dark:text-slate-200">
                         {pkg.grantedUses.toLocaleString("vi-VN")}{" "}

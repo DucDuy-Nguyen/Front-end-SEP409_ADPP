@@ -15,6 +15,14 @@ import userApi from "../../../api/userApi";
 import { debateApi } from "../../../api";
 import { countCompletedDebates } from "../../../utils/debateStats";
 import { ROLES } from "../../../utils/constants";
+import AvatarCropModal from "../../../components/profile/AvatarCropModal";
+import {
+  AVATAR_ACCEPT,
+  AVATAR_MESSAGES,
+  OptimizedAvatarResult,
+  resolveAvatarUrl,
+  validateAvatarFile,
+} from "../../../utils/avatarImage";
 import {
   CheckCircle2,
   AlertCircle,
@@ -81,9 +89,12 @@ const DebaterProfile: React.FC = () => {
       (r) => r.toLowerCase() === "admin" || r.toLowerCase() === "administrator"
     );
 
+  const [pendingAvatarFile, setPendingAvatarFile] = useState<File | null>(null);
+  const [uploadingAvatar, setUploadingAvatar] = useState(false);
+
   const effectiveAvatar =
-    (user?.avatarUrl && user.avatarUrl !== "string" ? user.avatarUrl : null) ||
-    (user?.email ? localStorage.getItem(`adpp_user_avatar_${user.email}`) : null);
+    resolveAvatarUrl(user?.avatarUrl) ||
+    resolveAvatarUrl(user?.email ? localStorage.getItem(`adpp_user_avatar_${user.email}`) : null);
 
   useEffect(() => {
     fetchProfile();
@@ -206,29 +217,48 @@ const DebaterProfile: React.FC = () => {
     }
   };
 
-  const handleAvatarUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleAvatarUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
+    e.target.value = "";
     if (!file) return;
 
-    if (file.size > 5 * 1024 * 1024) {
-      setError("Dung lượng ảnh không được vượt quá 5MB.");
+    setError("");
+    setSuccess("");
+
+    const validation = await validateAvatarFile(file);
+    if (!validation.ok) {
+      setError(validation.error);
       return;
     }
 
-    const reader = new FileReader();
-    reader.onload = (event) => {
-      const dataUrl = event.target?.result as string;
-      if (dataUrl) {
+    setPendingAvatarFile(file);
+  };
+
+  const handleConfirmAvatarCrop = async (optimized: OptimizedAvatarResult) => {
+    setError("");
+    setSuccess("");
+    setUploadingAvatar(true);
+    try {
+      const res = await userApi.uploadMyAvatar(optimized.file);
+      if (res && res.success && res.data) {
+        const newAvatarUrl = res.data.avatarUrl || "";
         if (user?.email) {
-          localStorage.setItem(`adpp_user_avatar_${user.email}`, dataUrl);
+          localStorage.removeItem(`adpp_user_avatar_${user.email}`);
         }
         if (user) {
-          setUser({ ...user, avatarUrl: dataUrl });
+          setUser({ ...user, avatarUrl: newAvatarUrl });
         }
-        setSuccess("Cập nhật ảnh đại diện thành công!");
+        setPendingAvatarFile(null);
+        setSuccess(AVATAR_MESSAGES.uploadSuccess);
+      } else {
+        setError(res?.message || AVATAR_MESSAGES.uploadFailed);
       }
-    };
-    reader.readAsDataURL(file);
+    } catch (err: unknown) {
+      const errorObj = err as { message?: string };
+      setError(errorObj?.message || AVATAR_MESSAGES.uploadFailed);
+    } finally {
+      setUploadingAvatar(false);
+    }
   };
 
   const handleSaveProfile = async (e: React.FormEvent) => {
@@ -243,14 +273,8 @@ const DebaterProfile: React.FC = () => {
 
     setLoading(true);
     try {
-      const safeAvatarUrl =
-        effectiveAvatar && effectiveAvatar.startsWith("http")
-          ? effectiveAvatar
-          : undefined;
-
       const payload = {
         fullName: fullName.trim(),
-        avatarUrl: safeAvatarUrl,
         phoneNumber: phoneNumber.trim() || undefined,
         gender: gender || undefined,
         dateOfBirth: dateOfBirth ? new Date(dateOfBirth).toISOString() : undefined,
@@ -294,13 +318,14 @@ const DebaterProfile: React.FC = () => {
           <span>{fullName ? fullName.charAt(0).toUpperCase() : isAdmin ? "A" : "L"}</span>
         )}
       </div>
-      <input type="file" ref={fileInputRef} accept="image/*" className="hidden" onChange={handleAvatarUpload} />
+      <input type="file" ref={fileInputRef} accept={AVATAR_ACCEPT} className="hidden" onChange={handleAvatarUpload} />
       <button
         type="button"
+        disabled={uploadingAvatar}
         onClick={() => fileInputRef.current?.click()}
-        title="Đổi ảnh đại diện"
+        title={AVATAR_MESSAGES.selectPrompt}
         aria-label="Đổi ảnh đại diện"
-        className="absolute -bottom-1 -right-1 flex h-9 w-9 cursor-pointer items-center justify-center rounded-full bg-elevated text-label-secondary shadow-ap-md transition-colors hover:text-accent focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-accent/30"
+        className="absolute -bottom-1 -right-1 flex h-9 w-9 cursor-pointer items-center justify-center rounded-full bg-elevated text-label-secondary shadow-ap-md transition-colors hover:text-accent focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-accent/30 disabled:opacity-50"
       >
         <Camera size={15} aria-hidden="true" />
       </button>
@@ -570,6 +595,12 @@ const DebaterProfile: React.FC = () => {
         </div>
       )}
       {toast && <AppToast message={toast} onClose={() => setToast(null)} />}
+      <AvatarCropModal
+        file={pendingAvatarFile}
+        isUploading={uploadingAvatar}
+        onCancel={() => setPendingAvatarFile(null)}
+        onConfirm={handleConfirmAvatarCrop}
+      />
     </div>
   );
 };

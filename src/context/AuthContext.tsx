@@ -126,7 +126,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   }, []);
 
   const applyLoginResponse = useCallback(
-    (data: { accessToken: string; refreshToken?: string; user: { userId: number; userCode?: string | null; email: string; fullName: string; phoneNumber?: string | null; organizationName?: string | null; organizationType?: string | null; organizerVerificationStatus?: string; canJudgeMatches?: boolean; roles?: string[] } }): User => {
+    (data: { accessToken: string; refreshToken?: string; user: { userId: number; userCode?: string | null; email: string; fullName: string; avatarUrl?: string | null; phoneNumber?: string | null; organizationName?: string | null; organizationType?: string | null; organizerVerificationStatus?: string; canJudgeMatches?: boolean; roles?: string[] } }): User => {
       const roles = data.user?.roles || [];
       const mappedRole = mapRoleFromRoles(roles);
 
@@ -136,6 +136,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
         userCode: data.user.userCode ?? null,
         email: data.user.email,
         fullName: data.user.fullName,
+        avatarUrl: data.user.avatarUrl ?? undefined,
         phoneNumber: data.user.phoneNumber ?? undefined,
         organizationName: data.user.organizationName ?? null,
         organizationType: data.user.organizationType ?? null,

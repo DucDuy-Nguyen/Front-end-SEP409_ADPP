@@ -7,14 +7,42 @@ import DashboardHeader from "./DashboardHeader";
 import CompetitionStartedToast from "../competition/common/CompetitionStartedToast";
 import NotificationToaster from "../notifications/NotificationToaster";
 import { NotificationProvider } from "../../context/NotificationContext";
+import { useNotificationCreated } from "../../hooks/useNotificationCreated";
+import organizerVerificationApi from "../../api/organizerVerificationApi";
 
 // v2: everyone starts with the labelled sidebar again (the old icon-only choice is not carried over)
 const COLLAPSED_KEY = "adpp_sidebar_collapsed_v2";
 
 const DashboardLayout: React.FC = () => {
   const location = useLocation();
-  const { user, role } = useAuth();
+  const { user, role, setUser } = useAuth();
   const isDebateRoom = /^\/debater\/debate\/[^/]+$/.test(location.pathname);
+
+  // Realtime sync of Organizer Tier 1 / Tier 2 verification status across every Organizer page
+  useNotificationCreated((n) => {
+    if (!user || !n.type.toUpperCase().includes("VERIFICATION")) return;
+    const isOrganizerAccount =
+      role === "Organizer" ||
+      user.role === "Organizer" ||
+      user.roles?.some((r) => r.toLowerCase() === "organizer");
+    if (!isOrganizerAccount) return;
+    organizerVerificationApi
+      .getMine()
+      .then((res) => {
+        if (!res?.success || !res.data) return;
+        const nextStatus = String(res.data.verificationStatus ?? "");
+        const nextCanJudge = Boolean(res.data.canJudgeMatches);
+        if (user.organizerVerificationStatus !== nextStatus || Boolean(user.canJudgeMatches) !== nextCanJudge) {
+          setUser({
+            ...user,
+            organizerVerificationStatus: nextStatus,
+            organizerVerifiedAt: res.data.verifiedAt ?? user.organizerVerifiedAt,
+            canJudgeMatches: nextCanJudge,
+          });
+        }
+      })
+      .catch(() => {});
+  });
 
   React.useEffect(() => {
     const active = resolveActiveWorkspace(location.pathname, user, role);

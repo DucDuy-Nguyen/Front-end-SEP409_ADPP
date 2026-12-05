@@ -9,6 +9,14 @@ import authApi from "../../api/authApi";
 import { useAuth } from "../../hooks/useAuth";
 import { CopyUserCodeButton, UserCodeTag } from "../common/UserCode";
 import AppToast from "../common/AppToast";
+import AvatarCropModal from "./AvatarCropModal";
+import {
+  AVATAR_ACCEPT,
+  AVATAR_MESSAGES,
+  OptimizedAvatarResult,
+  resolveAvatarUrl,
+  validateAvatarFile,
+} from "../../utils/avatarImage";
 import {
   Camera,
   CheckCircle2,
@@ -38,6 +46,7 @@ const ProfileSettings: React.FC<ProfileSettingsProps> = ({ portalTitle: _portalT
   const [saving, setSaving] = useState<boolean>(false);
   const [changingPassword, setChangingPassword] = useState<boolean>(false);
   const [uploadingAvatar, setUploadingAvatar] = useState<boolean>(false);
+  const [pendingAvatarFile, setPendingAvatarFile] = useState<File | null>(null);
   const fileInputRef = React.useRef<HTMLInputElement | null>(null);
 
   // Profile Form State
@@ -98,7 +107,10 @@ const ProfileSettings: React.FC<ProfileSettingsProps> = ({ portalTitle: _portalT
         const d = res.data;
         if (d.userCode) setUserCode(d.userCode);
         const localSavedAvatar = localStorage.getItem(`adpp_user_avatar_${d.email}`);
-        const effectiveAvatar = localSavedAvatar || (d.avatarUrl && d.avatarUrl !== "string" ? d.avatarUrl : "");
+        const effectiveAvatar =
+          resolveAvatarUrl(d.avatarUrl) ||
+          resolveAvatarUrl(localSavedAvatar) ||
+          "";
 
         setProfileData({
           fullName: d.fullName || "",
@@ -120,48 +132,79 @@ const ProfileSettings: React.FC<ProfileSettingsProps> = ({ portalTitle: _portalT
     }
   };
 
-  const handleFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleFileSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
+    e.target.value = "";
     if (!file) return;
 
-    if (!file.type.startsWith("image/")) {
-      setInfoError("Vui lòng chỉ chọn tệp hình ảnh (JPG, PNG, WEBP, GIF).");
-      return;
-    }
-
-    if (file.size > 5 * 1024 * 1024) {
-      setInfoError("Dung lượng ảnh không được vượt quá 5MB.");
-      return;
-    }
-
     setInfoError("");
+    setInfoSuccess("");
+
+    const validation = await validateAvatarFile(file);
+    if (!validation.ok) {
+      setInfoError(validation.error);
+      return;
+    }
+
+    setPendingAvatarFile(file);
+  };
+
+  const handleConfirmAvatarCrop = async (optimized: OptimizedAvatarResult) => {
+    setInfoError("");
+    setInfoSuccess("");
     setUploadingAvatar(true);
 
     try {
-      const reader = new FileReader();
-      reader.onload = (event) => {
-        const result = event.target?.result as string;
-        if (result) {
-          setProfileData((prev) => ({ ...prev, avatarUrl: result }));
-          setInfoSuccess("Đã tải ảnh lên! Hãy bấm 'Lưu thay đổi' để hoàn tất.");
+      const res = await userApi.uploadMyAvatar(optimized.file);
+      if (res && res.success && res.data) {
+        const newAvatarUrl = res.data.avatarUrl || "";
+        const resolved = resolveAvatarUrl(newAvatarUrl) || "";
+        setProfileData((prev) => ({ ...prev, avatarUrl: resolved }));
+        if (profileData.email) {
+          localStorage.removeItem(`adpp_user_avatar_${profileData.email}`);
         }
-        setUploadingAvatar(false);
-      };
-      reader.onerror = () => {
-        setInfoError("Không thể đọc tệp ảnh từ thiết bị.");
-        setUploadingAvatar(false);
-      };
-      reader.readAsDataURL(file);
-    } catch {
-      setInfoError("Không thể tải ảnh lên. Vui lòng thử lại.");
+        if (authUser) {
+          setUser({ ...authUser, avatarUrl: newAvatarUrl });
+        }
+        setPendingAvatarFile(null);
+        setInfoSuccess(AVATAR_MESSAGES.uploadSuccess);
+      } else {
+        setInfoError(res?.message || AVATAR_MESSAGES.uploadFailed);
+      }
+    } catch (err: unknown) {
+      const errorObj = err as { message?: string };
+      setInfoError(errorObj?.message || AVATAR_MESSAGES.uploadFailed);
+    } finally {
       setUploadingAvatar(false);
     }
   };
 
-  const handleRemoveAvatar = () => {
-    setProfileData((prev) => ({ ...prev, avatarUrl: "" }));
-    if (fileInputRef.current) {
-      fileInputRef.current.value = "";
+  const handleRemoveAvatar = async () => {
+    setInfoError("");
+    setInfoSuccess("");
+    setUploadingAvatar(true);
+    try {
+      const res = await userApi.deleteMyAvatar();
+      if (res && res.success) {
+        setProfileData((prev) => ({ ...prev, avatarUrl: "" }));
+        if (profileData.email) {
+          localStorage.removeItem(`adpp_user_avatar_${profileData.email}`);
+        }
+        if (authUser) {
+          setUser({ ...authUser, avatarUrl: "" });
+        }
+        if (fileInputRef.current) {
+          fileInputRef.current.value = "";
+        }
+        setInfoSuccess(AVATAR_MESSAGES.removeSuccess);
+      } else {
+        setInfoError(res?.message || AVATAR_MESSAGES.uploadFailed);
+      }
+    } catch (err: unknown) {
+      const errorObj = err as { message?: string };
+      setInfoError(errorObj?.message || AVATAR_MESSAGES.uploadFailed);
+    } finally {
+      setUploadingAvatar(false);
     }
   };
 
@@ -178,24 +221,13 @@ const ProfileSettings: React.FC<ProfileSettingsProps> = ({ portalTitle: _portalT
     setSaving(true);
 
     try {
-      let backendAvatarUrl: string | undefined = undefined;
-      if (profileData.avatarUrl && profileData.avatarUrl !== "string") {
-        if (profileData.avatarUrl.startsWith("http") && profileData.avatarUrl.length <= 500) {
-          backendAvatarUrl = profileData.avatarUrl;
-        } else {
-          backendAvatarUrl = `https://ui-avatars.com/api/?name=${encodeURIComponent(profileData.fullName.trim())}&background=2563eb&color=fff`;
-        }
-      }
-
       const payload: {
         fullName: string;
-        avatarUrl?: string;
         phoneNumber?: string;
         gender?: string;
         dateOfBirth?: string;
       } = {
         fullName: profileData.fullName.trim(),
-        avatarUrl: backendAvatarUrl,
         phoneNumber: profileData.phoneNumber.trim() ? profileData.phoneNumber.trim() : undefined,
         gender: profileData.gender || "Male",
         dateOfBirth: profileData.dateOfBirth
@@ -208,18 +240,11 @@ const ProfileSettings: React.FC<ProfileSettingsProps> = ({ portalTitle: _portalT
       if (res && res.success) {
         setInfoSuccess(res.message || "Cập nhật hồ sơ thành công!");
 
-        if (profileData.avatarUrl && profileData.avatarUrl !== "string") {
-          localStorage.setItem(`adpp_user_avatar_${profileData.email}`, profileData.avatarUrl);
-        } else {
-          localStorage.removeItem(`adpp_user_avatar_${profileData.email}`);
-        }
-
         if (authUser) {
           setUser({
             ...authUser,
             fullName: payload.fullName,
             phoneNumber: payload.phoneNumber,
-            avatarUrl: profileData.avatarUrl,
           });
         }
       } else {
@@ -479,7 +504,7 @@ const ProfileSettings: React.FC<ProfileSettingsProps> = ({ portalTitle: _portalT
                     <input
                       ref={fileInputRef}
                       type="file"
-                      accept="image/*"
+                      accept={AVATAR_ACCEPT}
                       onChange={handleFileSelect}
                       className="hidden"
                       id="avatar-upload-input"
@@ -492,14 +517,15 @@ const ProfileSettings: React.FC<ProfileSettingsProps> = ({ portalTitle: _portalT
                       className="px-4 py-2.5 bg-[#EAF2FF] hover:bg-blue-100 text-[#0B5ED7] border border-[#0B5ED7]/30 rounded-xl text-xs sm:text-sm font-semibold transition-all inline-flex items-center gap-2 hover:scale-102 cursor-pointer disabled:opacity-50"
                     >
                       {uploadingAvatar ? <Loader2 size={16} className="animate-spin" /> : <UploadCloud size={16} />}
-                      <span>{uploadingAvatar ? "Đang xử lý ảnh..." : "Chọn ảnh từ thiết bị"}</span>
+                      <span>{uploadingAvatar ? AVATAR_MESSAGES.uploading : "Chọn ảnh từ thiết bị"}</span>
                     </button>
 
                     {profileData.avatarUrl && profileData.avatarUrl !== "string" && (
                       <button
                         type="button"
+                        disabled={uploadingAvatar}
                         onClick={handleRemoveAvatar}
-                        className="px-3.5 py-2.5 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 rounded-xl text-xs sm:text-sm font-semibold transition-all inline-flex items-center gap-1.5 cursor-pointer"
+                        className="px-3.5 py-2.5 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 rounded-xl text-xs sm:text-sm font-semibold transition-all inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
                         title="Xóa ảnh đại diện"
                       >
                         <Trash2 size={15} />
@@ -508,8 +534,8 @@ const ProfileSettings: React.FC<ProfileSettingsProps> = ({ portalTitle: _portalT
                     )}
                   </div>
 
-                  <p className="text-xs text-slate-500">
-                    Hỗ trợ định dạng JPG, PNG, WEBP, GIF (Tối đa 5MB). Tương thích mọi trình duyệt và camera điện thoại.
+                  <p className="text-xs text-slate-500 dark:text-slate-400">
+                    {AVATAR_MESSAGES.selectPrompt} Hỗ trợ JPG, PNG, WebP. Tự động cắt 1:1 và tối ưu WebP.
                   </p>
                 </div>
               </div>
@@ -603,6 +629,12 @@ const ProfileSettings: React.FC<ProfileSettingsProps> = ({ portalTitle: _portalT
         </div>
       )}
       {toast && <AppToast message={toast} onClose={() => setToast(null)} />}
+      <AvatarCropModal
+        file={pendingAvatarFile}
+        isUploading={uploadingAvatar}
+        onCancel={() => setPendingAvatarFile(null)}
+        onConfirm={handleConfirmAvatarCrop}
+      />
     </div>
   );
 };

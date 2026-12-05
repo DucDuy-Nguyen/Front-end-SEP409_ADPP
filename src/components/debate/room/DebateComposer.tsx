@@ -13,6 +13,7 @@ export interface DebateComposerProps {
   isAnalyzingMultimodal?: boolean;
   liveInterimTranscript?: string;
   liveSttStatus?: "idle" | "connecting" | "connected" | "closed" | "error";
+  recordingWarning?: string | null;
   micLevel?: number;
   micLabel?: string;
   liveFrameAnalysis?: FrameAnalysisResult | null;
@@ -50,6 +51,7 @@ const DebateComposer: React.FC<DebateComposerProps> = ({
   isAnalyzingMultimodal = false,
   liveInterimTranscript = "",
   liveSttStatus = "idle",
+  recordingWarning = null,
   micLevel = 0,
   micLabel = "",
   liveFrameAnalysis = null,
@@ -258,6 +260,16 @@ const DebateComposer: React.FC<DebateComposerProps> = ({
           </div>
         )}
 
+        {recordingWarning && (
+          <div
+            role="alert"
+            data-testid="composer-recording-warning"
+            className="flex items-center justify-between gap-2 rounded-xl border border-amber-300 dark:border-amber-800/70 bg-amber-50 dark:bg-amber-950/50 px-3 py-1.5 text-[11px] font-medium text-amber-800 dark:text-amber-200"
+          >
+            <span>{recordingWarning}</span>
+          </div>
+        )}
+
         {isReviewing && (
           <div
             data-testid="composer-review-notice"
@@ -266,18 +278,29 @@ const DebateComposer: React.FC<DebateComposerProps> = ({
             <span>
               {isAnalyzingMultimodal
                 ? "Đang phân tích giọng nói và biểu cảm. Bạn có thể kiểm tra nội dung lập luận trước khi gửi."
-                : "Đã dừng ghi âm. Bạn có thể kiểm tra và chỉnh sửa nội dung trước khi gửi."}
+                : "Microphone đã tắt. Bạn có thể sửa lỗi chính tả, bấm Tiếp tục ghi âm hoặc Gửi lập luận."}
             </span>
-            {canReRecord && onReRecord && (
+            <div className="flex items-center gap-3">
               <button
                 type="button"
-                onClick={onReRecord}
+                data-testid="composer-continue-recording-btn"
+                onClick={onToggleRecording}
                 className="inline-flex items-center gap-1 font-bold text-[#0B5ED7] dark:text-blue-300 hover:underline cursor-pointer"
               >
-                <RotateCcw size={12} />
-                <span>Ghi âm lại</span>
+                <Mic size={12} />
+                <span>Tiếp tục ghi âm</span>
               </button>
-            )}
+              {canReRecord && onReRecord && (
+                <button
+                  type="button"
+                  onClick={onReRecord}
+                  className="inline-flex items-center gap-1 font-semibold text-slate-500 dark:text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 hover:underline cursor-pointer"
+                >
+                  <RotateCcw size={12} />
+                  <span>Ghi âm lại từ đầu</span>
+                </button>
+              )}
+            </div>
           </div>
         )}
 
@@ -405,16 +428,24 @@ const DebateComposer: React.FC<DebateComposerProps> = ({
                 </span>
               )}
 
-              {/* Microphone Start / Stop Recording */}
+              {/* Microphone Start / Continue / Stop Recording */}
               <button
                 type="button"
                 onClick={onToggleRecording}
                 disabled={isLocked || isFinalizing || recordingState === "STARTING"}
-                aria-label={isRecording ? "Dừng ghi âm" : "Ghi âm giọng nói & phân tích biểu cảm"}
+                aria-label={
+                  isRecording
+                    ? "Dừng ghi âm"
+                    : isReviewing || argumentText.trim()
+                      ? "Tiếp tục ghi âm"
+                      : "Ghi âm giọng nói & phân tích biểu cảm"
+                }
                 title={
                   isRecording
                     ? "Dừng ghi âm để kiểm tra và chỉnh sửa nội dung"
-                    : "Bắt đầu ghi âm giọng nói & phân tích biểu cảm"
+                    : isReviewing || argumentText.trim()
+                      ? "Tiếp tục ghi âm và nối vào nội dung hiện tại"
+                      : "Bắt đầu ghi âm giọng nói & phân tích biểu cảm"
                 }
                 className={`px-2.5 py-1.5 rounded-xl transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed focus:outline-none focus:ring-2 focus:ring-[#0B5ED7]/30 flex items-center gap-1.5 text-xs font-bold ${
                   isRecording

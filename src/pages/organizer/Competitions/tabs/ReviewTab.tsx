@@ -542,9 +542,14 @@ const ReviewTab: React.FC<Props> = ({ competition, onChanged, initialNotice }) =
           onCancel={() => setConfirm(null)}
         >
           {confirm === "submit" && (
-            <label className="flex cursor-pointer items-start gap-(--s-3) rounded-ap-md bg-canvas-secondary p-(--s-3) text-(length:--text-callout)">
-              <input type="checkbox" checked={termsAgreed} onChange={(e) => setTermsAgreed(e.target.checked)} className="mt-1 h-5 w-5 shrink-0 cursor-pointer" />
-              <span className="min-w-0">
+            <label className="flex cursor-pointer items-start gap-(--s-3) rounded-ap-md border border-separator bg-canvas-secondary/80 px-(--s-4) py-(--s-3) text-(length:--text-callout) transition-colors hover:border-accent/40">
+              <input
+                type="checkbox"
+                checked={termsAgreed}
+                onChange={(e) => setTermsAgreed(e.target.checked)}
+                className="mt-0.5 h-4 w-4 shrink-0 cursor-pointer accent-accent"
+              />
+              <span className="min-w-0 leading-relaxed text-label">
                 Tôi đã đọc và đồng ý{" "}
                 <button
                   type="button"
@@ -553,7 +558,7 @@ const ReviewTab: React.FC<Props> = ({ competition, onChanged, initialNotice }) =
                     setTermsNotice("");
                     setTermsOpen(true);
                   }}
-                  className="cursor-pointer text-accent hover:underline"
+                  className="inline cursor-pointer text-left font-medium text-accent underline decoration-accent/40 underline-offset-2 transition-colors hover:decoration-accent"
                 >
                   Quy định dành cho ban tổ chức
                 </button>

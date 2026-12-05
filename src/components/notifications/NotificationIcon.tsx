@@ -59,6 +59,13 @@ const SPECS: Record<string, IconSpec> = {
   COMPETITION_REVIEW_SUBMITTED: { Icon: FileClock, tone: "warning" },
   COMPETITION_APPROVED: { Icon: FileCheck2, tone: "success" },
   COMPETITION_REVIEW_REJECTED: { Icon: FileX2, tone: "danger" },
+  // Organizer verification
+  ORGANIZER_VERIFICATION_SUBMITTED: { Icon: FileClock, tone: "warning" },
+  ORGANIZER_VERIFICATION_APPROVED: { Icon: FileCheck2, tone: "success" },
+  ORGANIZER_VERIFICATION_REJECTED: { Icon: FileX2, tone: "danger" },
+  ORGANIZER_VERIFICATION_REVISION_REQUESTED: { Icon: FileClock, tone: "warning" },
+  ORGANIZER_VERIFICATION_NEED_REVISION: { Icon: FileClock, tone: "warning" },
+  ORGANIZER_VERIFICATION_REVOKED: { Icon: Lock, tone: "danger" },
   // An admin hid or blocked a competition (or undid it)
   COMPETITION_BLOCKED: { Icon: Lock, tone: "danger" },
   COMPETITION_UNBLOCKED: { Icon: LockOpen, tone: "success" },

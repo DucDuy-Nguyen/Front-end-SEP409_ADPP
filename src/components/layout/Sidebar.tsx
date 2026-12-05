@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { Link, NavLink, useLocation } from "react-router-dom";
+import { resolveAvatarUrl } from "../../utils/avatarImage";
 import { useAuth } from "../../hooks/useAuth";
 import { ROLES } from "../../utils/constants";
 import {
@@ -559,8 +560,8 @@ const Sidebar: React.FC<SidebarProps> = ({
         <div className={`shrink-0 border-t border-separator ${isCollapsed ? "p-2" : "p-(--s-3)"}`}>
           {(() => {
             const effectiveAvatar =
-              (user?.avatarUrl && user.avatarUrl !== "string" ? user.avatarUrl : null) ||
-              (user?.email ? localStorage.getItem(`adpp_user_avatar_${user.email}`) : null);
+              resolveAvatarUrl(user?.avatarUrl) ||
+              resolveAvatarUrl(user?.email ? localStorage.getItem(`adpp_user_avatar_${user.email}`) : null);
             const displayName = user?.fullName || user?.email?.split("@")[0] || "Người dùng";
 
             return (

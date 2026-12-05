@@ -18,14 +18,14 @@ const COPY: Record<Decision, { title: string; label: string; hint: string; confi
   approve: {
     title: "Duyệt giải này?",
     label: "Ghi chú (không bắt buộc)",
-    hint: "Organizer sẽ được mở đăng ký và giải hiện trên danh sách công khai.",
+    hint: "Ban tổ chức sẽ được mở đăng ký và giải hiện trên danh sách công khai.",
     confirm: "Duyệt",
     done: "Đã duyệt giải",
   },
   reject: {
     title: "Từ chối giải này?",
     label: "Lý do từ chối",
-    hint: "Organizer sẽ thấy lý do này, sửa giấy tờ rồi gửi lại.",
+    hint: "Ban tổ chức sẽ thấy lý do này, sửa giấy tờ rồi gửi lại.",
     confirm: "Từ chối",
     done: "Đã từ chối giải",
   },
