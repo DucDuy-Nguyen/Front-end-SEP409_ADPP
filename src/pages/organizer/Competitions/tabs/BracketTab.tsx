@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { formatUserCode } from "../../../../utils/userCode";
-import { AlertCircle, CheckCircle2, DoorClosed, DoorOpen, Info, Loader2, Play, PlayCircle, RotateCcw, X } from "lucide-react";
+import { AlertCircle, AlertTriangle, CheckCircle2, DoorClosed, DoorOpen, Info, Loader2, Play, PlayCircle, RotateCcw, X } from "lucide-react";
+import { useAuth } from "../../../../hooks/useAuth";
 import competitionApi from "../../../../api/competitionApi";
 import organizerApi from "../../../../api/organizerApi";
 import CompetitionTopicPicker from "../../../../components/competition/match/CompetitionTopicPicker";
@@ -42,6 +43,13 @@ interface Props {
 const NO_JUDGE_ASSIGN = ["Bye", "Completed", "Cancelled"];
 
 const BracketTab: React.FC<Props> = ({ competition, judges, isOwner, isJudge = false, onChanged }) => {
+  const { user: currentUser } = useAuth();
+  const isAdmin = Boolean(
+    currentUser &&
+      (["admin", "administrator"].includes((currentUser.role || "").toLowerCase()) ||
+        currentUser.roles?.some((r) => ["admin", "administrator"].includes(r.toLowerCase())))
+  );
+  const isTier1Only = Boolean(currentUser && !currentUser.canJudgeMatches && !isAdmin);
   const id = competition.competitionId;
   const fromHere = useFromHere();
   const [reloadKey, setReloadKey] = useState(0);
@@ -415,6 +423,28 @@ const BracketTab: React.FC<Props> = ({ competition, judges, isOwner, isJudge = f
         </div>
       )}
 
+      {isOwner && isTier1Only && judges.length === 0 && (
+        <div
+          role="note"
+          className="flex flex-wrap items-center justify-between gap-(--s-3) rounded-ap-md bg-ap-warning/15 p-(--s-3) text-(length:--text-callout) text-label"
+        >
+          <div className="flex min-w-0 flex-1 items-start gap-(--s-2)">
+            <AlertTriangle size={16} className="mt-0.5 shrink-0 text-ap-warning" aria-hidden="true" />
+            <p className="leading-(--leading-body)">
+              Tài khoản <strong>Bậc 1</strong> chỉ chốt được theo điểm AI. Khuyến nghị mời thêm <strong>Giám khảo Bậc 2</strong> trước khi mở phiên để xử lý khi AI chấm hòa (≤ 0,5 điểm).
+            </p>
+          </div>
+          <div className="flex shrink-0 flex-wrap items-center gap-(--s-3) text-(length:--text-caption)">
+            <Link to={`/organizer/competitions/${id}?tab=judges`} className="font-semibold text-accent hover:underline">
+              Mời Giám khảo Bậc 2
+            </Link>
+            <Link to="/organizer/verification" className="font-medium text-label-secondary hover:text-accent hover:underline">
+              Đăng ký Bậc 2
+            </Link>
+          </div>
+        </div>
+      )}
+
       {!bracketLoaded ? (
         <p role="status" className="py-(--s-6) text-center text-(length:--text-callout) text-label-secondary">
           Đang tải sơ đồ...
@@ -574,6 +604,38 @@ const BracketTab: React.FC<Props> = ({ competition, judges, isOwner, isJudge = f
                 <X size={16} aria-hidden="true" />
               </button>
             </div>
+            {isOwner &&
+              isTier1Only &&
+              !(preparing.assignedJudgeUserId != null && Number(preparing.assignedJudgeUserId) !== Number(currentUser?.userId)) && (
+                <div
+                  role="note"
+                  className="flex items-start gap-(--s-3) rounded-ap-md bg-ap-warning/15 p-(--s-3) text-(length:--text-caption) leading-(--leading-body) text-label"
+                >
+                  <AlertTriangle size={16} className="mt-0.5 shrink-0 text-ap-warning" aria-hidden="true" />
+                  <div className="space-y-1">
+                    <p>
+                      Tài khoản của bạn đang ở <strong>Bậc 1</strong> (chỉ được chốt theo điểm AI). Khuyến nghị mời thêm{" "}
+                      <strong>Giám khảo Bậc 2</strong> trước khi bắt đầu để phòng trường hợp AI chấm hòa (≤ 0,5 điểm) hoặc cần chấm lại thủ công.
+                    </p>
+                    <div className="flex flex-wrap gap-x-(--s-3) gap-y-1 pt-0.5">
+                      <Link
+                        to={`/organizer/competitions/${id}?tab=judges`}
+                        onClick={() => setPreparing(null)}
+                        className="font-semibold text-accent hover:underline"
+                      >
+                        Mời Giám khảo Bậc 2 →
+                      </Link>
+                      <Link
+                        to="/organizer/verification"
+                        onClick={() => setPreparing(null)}
+                        className="font-medium text-label-secondary hover:text-accent hover:underline"
+                      >
+                        Đăng ký xác minh Bậc 2
+                      </Link>
+                    </div>
+                  </div>
+                </div>
+              )}
             <CompetitionTopicPicker
               id="prepare-topic"
               competitionId={id}
