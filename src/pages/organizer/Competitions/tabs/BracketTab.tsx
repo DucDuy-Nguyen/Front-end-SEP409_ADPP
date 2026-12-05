@@ -192,12 +192,14 @@ const BracketTab: React.FC<Props> = ({ competition, judges, isOwner, isJudge = f
     return judge?.fullName || (judge?.userCode ? `Giám khảo ${formatUserCode(judge.userCode)}` : "Giám khảo");
   };
 
-  const assign = (m: BracketMatch, value: string) =>
+  const assign = (m: BracketMatch, value: string) => {
+    const ownerUserId = currentUser?.userId != null ? Number(currentUser.userId) : null;
     void run(
       `judge-${m.matchId}`,
-      () => organizerApi.assignMatchJudge(id, m.matchId, value === "" ? null : Number(value)),
+      () => organizerApi.assignMatchJudge(id, m.matchId, value === "" ? ownerUserId : Number(value)),
       `Đã giao trận ${m.bracketPosition} cho ${value === "" ? "chủ giải" : judgeName(Number(value))}.`
     );
+  };
 
   const openPrepare = (m: BracketMatch) => {
     setPreparing(m);
