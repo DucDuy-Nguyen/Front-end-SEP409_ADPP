@@ -51,6 +51,8 @@ const BracketTab: React.FC<Props> = ({ competition, judges, isOwner, isJudge = f
   );
   const isTier1Only = Boolean(currentUser && !currentUser.canJudgeMatches && !isAdmin);
   const id = competition.competitionId;
+  const ownerId = competition.createdBy ?? (isOwner ? currentUser?.userId : null);
+  const invitedJudges = judges.filter((j) => ownerId == null || Number(j.userId) !== Number(ownerId));
   const fromHere = useFromHere();
   const [reloadKey, setReloadKey] = useState(0);
   const [busy, setBusy] = useState<string | null>(null);
@@ -377,7 +379,7 @@ const BracketTab: React.FC<Props> = ({ competition, judges, isOwner, isJudge = f
               className="h-8 w-full cursor-pointer rounded-ap-md bg-canvas-secondary px-(--s-2) text-(length:--text-caption) text-label outline-none focus-visible:ring-4 focus-visible:ring-accent/30"
             >
               <option value="">Giám khảo: Chủ giải</option>
-              {judges.map((j) => (
+              {invitedJudges.map((j) => (
                 <option key={j.userId} value={j.userId}>
                   Giám khảo: {j.fullName}
                 </option>
@@ -425,7 +427,7 @@ const BracketTab: React.FC<Props> = ({ competition, judges, isOwner, isJudge = f
         </div>
       )}
 
-      {isOwner && isTier1Only && judges.length === 0 && (
+      {isOwner && isTier1Only && invitedJudges.length === 0 && (
         <div
           role="note"
           className="flex flex-wrap items-center justify-between gap-(--s-3) rounded-ap-md bg-ap-warning/15 p-(--s-3) text-(length:--text-callout) text-label"
@@ -608,17 +610,49 @@ const BracketTab: React.FC<Props> = ({ competition, judges, isOwner, isJudge = f
             </div>
             {isOwner &&
               isTier1Only &&
-              !(preparing.assignedJudgeUserId != null && Number(preparing.assignedJudgeUserId) !== Number(currentUser?.userId)) && (
+              !(preparing.assignedJudgeUserId != null && Number(preparing.assignedJudgeUserId) !== Number(ownerId ?? currentUser?.userId)) && (
                 <div
                   role="note"
                   className="flex items-start gap-(--s-3) rounded-ap-md bg-ap-warning/15 p-(--s-3) text-(length:--text-caption) leading-(--leading-body) text-label"
                 >
                   <AlertTriangle size={16} className="mt-0.5 shrink-0 text-ap-warning" aria-hidden="true" />
-                  <div className="space-y-1">
+                  <div className="min-w-0 flex-1 space-y-2">
                     <p>
-                      Tài khoản của bạn đang ở <strong>Bậc 1</strong> (chỉ được chốt theo điểm AI). Khuyến nghị mời thêm{" "}
+                      Tài khoản của bạn đang ở <strong>Bậc 1</strong> (chỉ được chốt theo điểm AI). Khuyến nghị chọn hoặc mời thêm{" "}
                       <strong>Giám khảo Bậc 2</strong> trước khi bắt đầu để phòng trường hợp AI chấm hòa (≤ 0,5 điểm) hoặc cần chấm lại thủ công.
                     </p>
+                    {invitedJudges.length > 0 && (
+                      <div className="flex flex-wrap items-center gap-(--s-2)">
+                        <label htmlFor="prepare-quick-judge" className="font-medium text-label">
+                          Chọn nhanh giám khảo:
+                        </label>
+                        <select
+                          id="prepare-quick-judge"
+                          defaultValue=""
+                          disabled={busy !== null}
+                          onChange={(e) => {
+                            const val = e.target.value;
+                            if (!val) return;
+                            const pickedId = Number(val);
+                            void run(
+                              `judge-${preparing.matchId}`,
+                              () => organizerApi.assignMatchJudge(id, preparing.matchId, pickedId),
+                              `Đã giao trận ${preparing.bracketPosition} cho ${judgeName(pickedId)}.`
+                            ).then((ok) => {
+                              if (ok) setPreparing((prev) => (prev ? { ...prev, assignedJudgeUserId: pickedId } : prev));
+                            });
+                          }}
+                          className="h-9 min-w-[200px] flex-1 cursor-pointer rounded-ap-md bg-elevated px-(--s-3) text-(length:--text-caption) text-label shadow-ap-sm outline-none focus-visible:ring-4 focus-visible:ring-accent/30"
+                        >
+                          <option value="">— Chọn Giám khảo Bậc 2 đã mời —</option>
+                          {invitedJudges.map((j) => (
+                            <option key={j.userId} value={j.userId}>
+                              {j.fullName}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    )}
                     <div className="flex flex-wrap gap-x-(--s-3) gap-y-1 pt-0.5">
                       <Link
                         to={`/organizer/competitions/${id}?tab=judges`}

@@ -2,9 +2,10 @@ import React, { useCallback, useContext, useEffect, useMemo, useRef, useState } 
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { AlertCircle, AlertTriangle, CheckCircle2, ChevronDown, ChevronLeft, Loader2, RefreshCw, Sparkles, Trophy } from "lucide-react";
 import organizerApi from "../../../api/organizerApi";
+import competitionApi from "../../../api/competitionApi";
 import debateApi from "../../../api/debateApi";
 import { AuthContext } from "../../../context/AuthContext";
-import type { DebateTranscriptResponse, FinalizeDecisionRequest, MatchReviewDossier, RoundRubricRow } from "../../../types";
+import type { CompetitionJudge, DebateTranscriptResponse, FinalizeDecisionRequest, MatchReviewDossier, RoundRubricRow } from "../../../types";
 import { useMyMatchEvents } from "../../../hooks/useCompetitionStarted";
 import { MatchStatusBadge } from "../../../components/competition/bracket/BracketMatchCard";
 import { errorMessage, primaryBtn, surface } from "../shared/organizerUi";
@@ -88,6 +89,42 @@ const MatchReview: React.FC = () => {
   const [error, setError] = useState("");
   const [submitError, setSubmitError] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  const [invitedJudges, setInvitedJudges] = useState<CompetitionJudge[]>([]);
+  const [assigningJudge, setAssigningJudge] = useState(false);
+  const [judgeAssignNotice, setJudgeAssignNotice] = useState("");
+
+  useEffect(() => {
+    if (canManualJudge || !id) return;
+    let cancelled = false;
+    competitionApi
+      .getJudges(id)
+      .then((res) => {
+        if (cancelled) return;
+        const list = res?.success && Array.isArray(res.data) ? res.data : [];
+        setInvitedJudges(list.filter((j) => Number(j.userId) !== Number(currentUser?.userId)));
+      })
+      .catch(() => {
+        if (!cancelled) setInvitedJudges([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [canManualJudge, id, currentUser?.userId]);
+
+  const assignTier2Judge = async (judgeId: number) => {
+    setAssigningJudge(true);
+    setSubmitError("");
+    setJudgeAssignNotice("");
+    try {
+      await organizerApi.assignMatchJudge(id, mid, judgeId);
+      const picked = invitedJudges.find((j) => Number(j.userId) === judgeId);
+      setJudgeAssignNotice(`Đã phân công Giám khảo Bậc 2 (${picked?.fullName || "Giám khảo"}) chấm phân định trận này.`);
+    } catch (err) {
+      setSubmitError(errorMessage(err, "Không thể phân công giám khảo cho trận này."));
+    } finally {
+      setAssigningJudge(false);
+    }
+  };
   const [mode, setMode] = useState<Mode>("ACCEPT");
   const [reason, setReason] = useState("");
   const [scores, setScores] = useState<Record<string, ScoreCell>>({});
@@ -499,19 +536,44 @@ const MatchReview: React.FC = () => {
                         Chấm lại
                       </button>
                     ) : (
-                      <div className="flex shrink-0 flex-wrap items-center gap-(--s-2)">
-                        <Link
-                          to={`/organizer/competitions/${id}?tab=judges`}
-                          className="inline-flex min-h-11 shrink-0 items-center justify-center rounded-ap-pill bg-elevated px-(--s-4) text-(length:--text-callout) font-medium text-accent shadow-ap-sm hover:bg-canvas-secondary"
-                        >
-                          Mời Giám khảo Bậc 2
-                        </Link>
-                        <Link
-                          to="/organizer/verification"
-                          className="inline-flex min-h-11 shrink-0 items-center justify-center rounded-ap-pill bg-canvas-secondary px-(--s-4) text-(length:--text-callout) font-medium text-label hover:text-accent"
-                        >
-                          Đăng ký Bậc 2
-                        </Link>
+                      <div className="flex w-full flex-col gap-(--s-2) sm:w-auto sm:items-end">
+                        {invitedJudges.length > 0 && (
+                          <select
+                            aria-label="Chọn Giám khảo Bậc 2 đã mời"
+                            defaultValue=""
+                            disabled={assigningJudge}
+                            onChange={(e) => {
+                              if (e.target.value) void assignTier2Judge(Number(e.target.value));
+                            }}
+                            className="h-10 min-w-[220px] cursor-pointer rounded-ap-pill bg-elevated px-(--s-4) text-(length:--text-caption) font-medium text-label shadow-ap-sm outline-none focus-visible:ring-4 focus-visible:ring-accent/30"
+                          >
+                            <option value="">— Phân công Giám khảo Bậc 2 —</option>
+                            {invitedJudges.map((j) => (
+                              <option key={j.userId} value={j.userId}>
+                                {j.fullName}
+                              </option>
+                            ))}
+                          </select>
+                        )}
+                        {judgeAssignNotice && (
+                          <p role="status" className="text-(length:--text-caption) font-medium text-accent">
+                            {judgeAssignNotice}
+                          </p>
+                        )}
+                        <div className="flex shrink-0 flex-wrap items-center gap-(--s-2)">
+                          <Link
+                            to={`/organizer/competitions/${id}?tab=judges`}
+                            className="inline-flex min-h-11 shrink-0 items-center justify-center rounded-ap-pill bg-elevated px-(--s-4) text-(length:--text-callout) font-medium text-accent shadow-ap-sm hover:bg-canvas-secondary"
+                          >
+                            Mời Giám khảo Bậc 2
+                          </Link>
+                          <Link
+                            to="/organizer/verification"
+                            className="inline-flex min-h-11 shrink-0 items-center justify-center rounded-ap-pill bg-canvas-secondary px-(--s-4) text-(length:--text-callout) font-medium text-label hover:text-accent"
+                          >
+                            Đăng ký Bậc 2
+                          </Link>
+                        </div>
                       </div>
                     )}
                   </div>

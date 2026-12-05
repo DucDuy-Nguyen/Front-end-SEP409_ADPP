@@ -2,6 +2,8 @@ import React, { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { AlertTriangle, Loader2, X } from "lucide-react";
 import competitionApi from "../../../api/competitionApi";
+import organizerApi from "../../../api/organizerApi";
+import type { CompetitionJudge } from "../../../types";
 import { useAuth } from "../../../hooks/useAuth";
 import CompetitionTopicPicker from "../../../components/competition/match/CompetitionTopicPicker";
 import MatchTimingSection from "../../../components/competition/match/MatchTimingSection";
@@ -33,7 +35,41 @@ const PrepareSessionSheet: React.FC<Props> = ({ competitionId, roundNumber, matc
       (["admin", "administrator"].includes((user.role || "").toLowerCase()) ||
         user.roles?.some((r) => ["admin", "administrator"].includes(r.toLowerCase())))
   );
-  const showTier1Warning = Boolean(user && !user.canJudgeMatches && !isAdmin && !hasExternalJudge);
+  const [assignedJudgeId, setAssignedJudgeId] = useState<number | null>(null);
+  const [invitedJudges, setInvitedJudges] = useState<CompetitionJudge[]>([]);
+  const [assigningJudge, setAssigningJudge] = useState(false);
+  const showTier1Warning = Boolean(user && !user.canJudgeMatches && !isAdmin && !hasExternalJudge && assignedJudgeId == null);
+
+  useEffect(() => {
+    if (!showTier1Warning) return;
+    let cancelled = false;
+    competitionApi
+      .getJudges(competitionId)
+      .then((res) => {
+        if (cancelled) return;
+        const list = res?.success && Array.isArray(res.data) ? res.data : [];
+        setInvitedJudges(list.filter((j) => Number(j.userId) !== Number(user?.userId)));
+      })
+      .catch(() => {
+        if (!cancelled) setInvitedJudges([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [competitionId, showTier1Warning, user?.userId]);
+
+  const assignQuickJudge = async (judgeId: number) => {
+    setAssigningJudge(true);
+    setError("");
+    try {
+      await organizerApi.assignMatchJudge(competitionId, matchId, judgeId);
+      setAssignedJudgeId(judgeId);
+    } catch (err) {
+      setError(errorMessage(err, "Không thể phân công giám khảo."));
+    } finally {
+      setAssigningJudge(false);
+    }
+  };
   const [choice, setChoice] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -97,11 +133,34 @@ const PrepareSessionSheet: React.FC<Props> = ({ competitionId, roundNumber, matc
             className="flex items-start gap-(--s-3) rounded-ap-md bg-ap-warning/15 p-(--s-3) text-(length:--text-caption) leading-(--leading-body) text-label"
           >
             <AlertTriangle size={16} className="mt-0.5 shrink-0 text-ap-warning" aria-hidden="true" />
-            <div className="space-y-1">
+            <div className="min-w-0 flex-1 space-y-2">
               <p>
-                Tài khoản của bạn đang ở <strong>Bậc 1</strong> (chỉ được chốt theo điểm AI). Khuyến nghị mời thêm{" "}
+                Tài khoản của bạn đang ở <strong>Bậc 1</strong> (chỉ được chốt theo điểm AI). Khuyến nghị chọn hoặc mời thêm{" "}
                 <strong>Giám khảo Bậc 2</strong> trước khi bắt đầu để phòng trường hợp AI chấm hòa (≤ 0,5 điểm) hoặc cần chấm lại thủ công.
               </p>
+              {invitedJudges.length > 0 && (
+                <div className="flex flex-wrap items-center gap-(--s-2)">
+                  <label htmlFor="prepare-sheet-quick-judge" className="font-medium text-label">
+                    Chọn nhanh giám khảo:
+                  </label>
+                  <select
+                    id="prepare-sheet-quick-judge"
+                    defaultValue=""
+                    disabled={busy || assigningJudge}
+                    onChange={(e) => {
+                      if (e.target.value) void assignQuickJudge(Number(e.target.value));
+                    }}
+                    className="h-9 min-w-[200px] flex-1 cursor-pointer rounded-ap-md bg-elevated px-(--s-3) text-(length:--text-caption) text-label shadow-ap-sm outline-none focus-visible:ring-4 focus-visible:ring-accent/30"
+                  >
+                    <option value="">— Chọn Giám khảo Bậc 2 đã mời —</option>
+                    {invitedJudges.map((j) => (
+                      <option key={j.userId} value={j.userId}>
+                        {j.fullName}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
               <div className="flex flex-wrap gap-x-(--s-3) gap-y-1 pt-0.5">
                 <Link
                   to={`/organizer/competitions/${competitionId}?tab=judges`}
