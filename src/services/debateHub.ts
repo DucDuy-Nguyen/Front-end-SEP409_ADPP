@@ -180,6 +180,24 @@ export interface PassMicResult {
   toName?: string;
 }
 
+export interface TeamRound3VoteUpdatedEvent {
+  sessionId: number;
+  side: string;
+  votes: Record<string, number>;
+  selectedSpeakerUserId?: number | null;
+  selectedSpeakerName?: string | null;
+  wasRandom?: boolean;
+}
+
+export interface VoteRound3SpeakerResult {
+  ok: boolean;
+  message?: string;
+  votes?: Record<string, number>;
+  selectedSpeakerUserId?: number | null;
+  selectedSpeakerName?: string | null;
+  wasRandom?: boolean;
+}
+
 export interface DebateHubCallbacks {
   onUserJoined?: (data: UserJoinedEvent) => void;
   onUserLeft?: (data: UserLeftEvent) => void;
@@ -187,6 +205,7 @@ export interface DebateHubCallbacks {
   onSpeakingStatusChanged?: (data: SpeakingStatusEvent) => void;
   onMicStatusChanged?: (data: MicStatusEvent) => void;
   onTeamMicHandedOff?: (data: TeamMicHandedOffEvent) => void;
+  onTeamRound3VoteUpdated?: (data: TeamRound3VoteUpdatedEvent) => void;
   onTypingStatusChanged?: (data: TypingStatusEvent) => void;
   onLiveTranscriptUpdated?: (data: LiveTranscriptEvent) => void;
   onArgumentSubmitted?: (data: ArgumentSubmittedEvent) => void;
@@ -353,6 +372,21 @@ export class DebateHubService {
     if (this.connection && this.connection.state === signalR.HubConnectionState.Connected && this.currentSessionId) {
       try {
         return await this.connection.invoke<PassMicResult>("PassMicToTeammate", this.currentSessionId);
+      } catch (err) {
+        return { ok: false, message: hubErrorText(err) };
+      }
+    }
+    return { ok: false, message: "Chưa kết nối tới phòng tranh biện." };
+  }
+
+  public async voteRound3Speaker(candidateUserId: number): Promise<VoteRound3SpeakerResult> {
+    if (this.connection && this.connection.state === signalR.HubConnectionState.Connected && this.currentSessionId) {
+      try {
+        return await this.connection.invoke<VoteRound3SpeakerResult>(
+          "VoteRound3Speaker",
+          this.currentSessionId,
+          candidateUserId
+        );
       } catch (err) {
         return { ok: false, message: hubErrorText(err) };
       }
@@ -529,6 +563,10 @@ export class DebateHubService {
 
     conn.on("TeamMicHandedOff", (data: TeamMicHandedOffEvent) => {
       this.callbacks.onTeamMicHandedOff?.(data);
+    });
+
+    conn.on("TeamRound3VoteUpdated", (data: TeamRound3VoteUpdatedEvent) => {
+      this.callbacks.onTeamRound3VoteUpdated?.(data);
     });
 
     conn.on("UserTypingStatusChanged", (data: TypingStatusEvent) => {

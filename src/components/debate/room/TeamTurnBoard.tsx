@@ -80,11 +80,8 @@ const TeamTurnBoard: React.FC<TeamTurnBoardProps> = ({
       r1UserId: string | number | undefined,
       roundNum: number
     ): TeamTurnParticipant | null => {
-      if (pool.length === 0 || r1UserId == null || roundNum === 1) return null;
-      if (roundNum === 2) {
-        return pool.find((p) => !isSameUserId(p.userId, r1UserId)) ?? pool[0];
-      }
-      return pool.find((p) => isSameUserId(p.userId, r1UserId)) ?? pool[0];
+      if (pool.length === 0 || r1UserId == null || roundNum !== 2) return null;
+      return pool.find((p) => !isSameUserId(p.userId, r1UserId)) ?? pool[0];
     };
 
     const formatForRound = (
@@ -344,7 +341,7 @@ const TeamTurnBoard: React.FC<TeamTurnBoardProps> = ({
                   Thứ tự trình bày 2 vs 2 — Vòng {currentRound} ({turnInfo.roundLabel})
                 </h3>
                 <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                  Mỗi vòng 2 lượt (PRO → CON) · Tổng 6 lượt / 3 vòng · Người nói Vòng 1 nói Vòng 3, đồng đội nói Vòng 2
+                  Mỗi vòng 2 lượt (PRO → CON) · Tổng 6 lượt / 3 vòng · Vòng 2 đổi đồng đội, Vòng 3 bỏ phiếu chọn (hết 1p sẽ random)
                 </p>
               </div>
               <button

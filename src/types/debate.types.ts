@@ -265,10 +265,13 @@ export interface TurnDto {
   startedAt?: string;
   /** "Mở đầu" | "Phản biện" | "Kết luận" */
   roundLabel?: string;
-  /** In 2v2: designated mandatory speaker for this turn (Round 2 = teammate of R1 speaker; Round 3 = R1 speaker; or handed-off teammate). */
+  /** In 2v2: designated mandatory speaker for this turn (Round 2 = teammate of R1 speaker; Round 3 = voted/random speaker; or handed-off teammate). */
   expectedSpeakerUserId?: number | null;
   expectedSpeakerName?: string | null;
   isMicHandedOff?: boolean;
+  /** In 2v2 Round 3 preparation: votes by voterUserId -> candidateUserId for current user's side. */
+  round3Votes?: Record<string, number> | null;
+  round3SpeakerWasRandom?: boolean;
 }
 
 export interface DebateSessionResponse {
