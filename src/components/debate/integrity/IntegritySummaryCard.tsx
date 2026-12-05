@@ -8,6 +8,8 @@ interface IntegritySummaryCardProps {
   loading?: boolean;
   /** Optional fallback when no DB summary exists (e.g. legacy local session) */
   fallbackInsufficient?: boolean;
+  /** Hide PENDING/CONFIRMED/DISMISSED review status badges (used in solo AI practice) */
+  hideReviewStatus?: boolean;
 }
 
 const EVENT_TYPE_LABELS: Record<string, string> = {
@@ -51,6 +53,7 @@ function formatTime(iso?: string | null): string {
 export const IntegritySummaryCard: React.FC<IntegritySummaryCardProps> = ({
   summary,
   loading = false,
+  hideReviewStatus = false,
 }) => {
   const hasMonitoredData =
     summary !== null &&
@@ -278,9 +281,11 @@ export const IntegritySummaryCard: React.FC<IntegritySummaryCardProps> = ({
                           {ev.endedAt ? ` – ${formatTime(ev.endedAt)}` : ""} · {formatDuration(ev.durationSeconds)}
                         </span>
                       </div>
-                      <span className={`px-2 py-0.5 rounded-full text-[11px] font-semibold ${badge.className}`}>
-                        {badge.label}
-                      </span>
+                      {!hideReviewStatus && (
+                        <span className={`px-2 py-0.5 rounded-full text-[11px] font-semibold ${badge.className}`}>
+                          {badge.label}
+                        </span>
+                      )}
                     </div>
                   );
                 })}

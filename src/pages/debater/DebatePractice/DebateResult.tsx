@@ -758,10 +758,14 @@ const DebateResult: React.FC = () => {
       <EvidenceCheckPanel rounds={result.evidenceRounds} />
 
       {/* 5. Single-Person Camera Integrity Summary (never affects AI Evaluator score) */}
-      <IntegritySummaryCard summary={integritySummary} loading={integrityLoading} />
+      <IntegritySummaryCard
+        summary={integritySummary}
+        loading={integrityLoading}
+        hideReviewStatus={!result.matchOutcome}
+      />
 
-      {/* 6. Judge / Organizer Review Panel (only visible when authorized) */}
-      {integritySummary?.canReview && numSessionId > 0 && (
+      {/* 6. Judge / Organizer Review Panel (only visible for non-AI-practice matches when authorized) */}
+      {Boolean(result.matchOutcome) && integritySummary?.canReview && numSessionId > 0 && (
         <IntegrityReviewPanel
           sessionId={numSessionId}
           events={integritySummary.events}
