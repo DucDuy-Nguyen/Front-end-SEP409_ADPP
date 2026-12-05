@@ -6487,7 +6487,7 @@ const DebateRoom: React.FC = () => {
                 side={taskSide}
                 proGuide={sessionDetails?.proGuide}
                 conGuide={sessionDetails?.conGuide}
-                defaultOpen={isPreparing && !messages.some((m) => !m.pending && Boolean(m.content?.trim()))}
+                defaultOpen
               />
             )}
 

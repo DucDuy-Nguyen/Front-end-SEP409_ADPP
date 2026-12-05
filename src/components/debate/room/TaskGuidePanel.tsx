@@ -41,7 +41,7 @@ const TaskGuidePanel: React.FC<TaskGuidePanelProps> = ({
   const otherSide: GuideSide = side === "pro" ? "con" : "pro";
   // null: follow `defaultOpen`; the user's own choice wins once made
   const [openChoice, setOpenChoice] = useState<boolean | null>(null);
-  const [expanded, setExpanded] = useState(false);
+  const [expanded, setExpanded] = useState(floating);
   const open = openChoice ?? defaultOpen;
 
   const popupRef = useRef<HTMLElement | null>(null);
@@ -52,10 +52,14 @@ const TaskGuidePanel: React.FC<TaskGuidePanelProps> = ({
   });
   const [isDragging, setIsDragging] = useState(false);
   const [position, setPosition] = useState<{ x: number; y: number }>(() => {
-    if (typeof window === "undefined") return { x: 20, y: 520 };
+    if (typeof window === "undefined") return { x: 260, y: 16 };
+    const width = Math.min(FLOATING_WIDTH, window.innerWidth - EDGE_MARGIN * 2);
     return {
-      x: 20,
-      y: Math.max(84, window.innerHeight - 210),
+      x: Math.min(
+        Math.max(EDGE_MARGIN, Math.round(window.innerWidth * 0.21)),
+        Math.max(EDGE_MARGIN, window.innerWidth - width - EDGE_MARGIN)
+      ),
+      y: 16,
     };
   });
 
