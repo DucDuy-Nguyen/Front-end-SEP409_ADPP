@@ -6482,21 +6482,23 @@ const DebateRoom: React.FC = () => {
 
             {taskSide && hasTaskGuides && !isAiDeviceSetup && !isAiSession && (
               <TaskGuidePanel
-                className="mx-4 mt-3"
+                className="mx-4 mt-3 shrink-0"
                 side={taskSide}
                 proGuide={sessionDetails?.proGuide}
                 conGuide={sessionDetails?.conGuide}
-                defaultOpen={isPreparing}
+                defaultOpen={isPreparing && !messages.some((m) => !m.pending && Boolean(m.content?.trim()))}
               />
             )}
 
-            {isPreparing && !isAiSession && (
-              <PreparationPanel
-                motion={motionText}
-                side={userRoleInRoom === "Debater" && isParticipant ? debaterSide : null}
-                roundNumber={currentRound}
-              />
-            )}
+            {isPreparing &&
+              !isAiSession &&
+              !messages.some((m) => !m.pending && Boolean(m.content?.trim())) && (
+                <PreparationPanel
+                  motion={motionText}
+                  side={userRoleInRoom === "Debater" && isParticipant ? debaterSide : null}
+                  roundNumber={currentRound}
+                />
+              )}
 
             {is2v2 &&
               isPreparing &&
