@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useState } from "react";
+import { Link } from "react-router-dom";
 import { AxiosError } from "axios";
 import {
   AlertTriangle,
@@ -15,6 +16,7 @@ import {
   Plus,
   RefreshCw,
   Search,
+  ShieldCheck,
   Trash2,
   X,
   XCircle,
@@ -125,6 +127,14 @@ const KnowledgeBaseManagement: React.FC = () => {
   const isAdmin =
     role === ROLES.ADMIN ||
     (user?.roles ?? []).some((r) => r.toLowerCase() === "admin");
+  const isTier2Organizer =
+    !isAdmin &&
+    String(user?.organizerVerificationStatus ?? "").toUpperCase() === "VERIFIED" &&
+    Boolean(user?.canJudgeMatches);
+  const canCreateSource = isAdmin || isTier2Organizer;
+  const currentUserId = user?.userId != null && Number.isFinite(Number(user.userId)) ? Number(user.userId) : null;
+  const canManageFact = (fact: FactCardItem) =>
+    isAdmin || (isTier2Organizer && currentUserId !== null && fact.created_by_user_id === currentUserId);
 
   const [activeTab, setActiveTab] = useState<"sources" | "facts">("sources");
 
@@ -270,9 +280,11 @@ const KnowledgeBaseManagement: React.FC = () => {
       if (!res.success) {
         throw new Error(res.message || "Không thể nạp nguồn tài liệu.");
       }
+      const createdFacts = res.data?.created_facts ?? 0;
+      const skippedDups = res.data?.skipped_duplicates ?? 0;
       showToast(
         "success",
-        `Đã nạp nguồn thành công (${res.data?.created_facts ?? 0} dữ kiện được tạo).`
+        `Đã nạp nguồn thành công (${createdFacts} dữ kiện được tạo${skippedDups > 0 ? `, bỏ qua ${skippedDups} dữ kiện trùng lặp` : ""}).`
       );
       setSourcesPage(1);
       await refreshAll();
@@ -292,9 +304,16 @@ const KnowledgeBaseManagement: React.FC = () => {
       const createdSources = res.data?.created_sources ?? 0;
       const createdFacts = res.data?.created_facts ?? 0;
       const skipped = res.data?.skipped_rows ?? 0;
+      const skippedDups = res.data?.skipped_duplicates ?? 0;
+      const skippedNotes = [
+        skippedDups > 0 ? `bỏ qua ${skippedDups} dữ kiện trùng lặp` : "",
+        skipped > 0 ? `bỏ qua ${skipped} dòng lỗi` : "",
+      ]
+        .filter(Boolean)
+        .join(", ");
       showToast(
         "success",
-        `Đã nhập "${payload.file.name}": ${createdSources} nguồn, ${createdFacts} dữ kiện${skipped > 0 ? ` (bỏ qua ${skipped} dòng lỗi)` : ""}.`
+        `Đã nhập "${payload.file.name}": ${createdSources} nguồn, ${createdFacts} dữ kiện${skippedNotes ? ` (${skippedNotes})` : ""}.`
       );
       setSourcesPage(1);
       await refreshAll();
@@ -416,12 +435,15 @@ const KnowledgeBaseManagement: React.FC = () => {
     );
   };
 
-  const allSelectedOnPage = facts.length > 0 && facts.every((f) => selectedFactIds.includes(f.id));
+  const manageableFactsOnPage = facts.filter(canManageFact);
+  const allSelectedOnPage =
+    manageableFactsOnPage.length > 0 &&
+    manageableFactsOnPage.every((f) => selectedFactIds.includes(f.id));
   const toggleSelectAllOnPage = () => {
     if (allSelectedOnPage) {
       setSelectedFactIds([]);
     } else {
-      setSelectedFactIds(facts.map((f) => f.id));
+      setSelectedFactIds(manageableFactsOnPage.map((f) => f.id));
     }
   };
 
@@ -454,16 +476,42 @@ const KnowledgeBaseManagement: React.FC = () => {
             <RefreshCw size={14} className={loadingStats || loadingSources || loadingFacts ? "animate-spin" : ""} />
             <span>Làm mới</span>
           </button>
-          <button
-            type="button"
-            onClick={() => setIsCreateModalOpen(true)}
-            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#008A64] hover:bg-[#007457] text-white text-xs font-bold shadow-sm cursor-pointer"
-          >
-            <Plus size={15} />
-            <span>Nạp tài liệu mới</span>
-          </button>
+          {canCreateSource && (
+            <button
+              type="button"
+              onClick={() => setIsCreateModalOpen(true)}
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#008A64] hover:bg-[#007457] text-white text-xs font-bold shadow-sm cursor-pointer"
+            >
+              <Plus size={15} />
+              <span>Nạp tài liệu mới</span>
+            </button>
+          )}
         </div>
       </div>
+
+      {/* Tier-1 Organizer Read-Only Notice */}
+      {!canCreateSource && (
+        <div
+          data-testid="kb-tier1-readonly-banner"
+          className="p-4 rounded-2xl border border-amber-200 dark:border-amber-800/70 bg-amber-50/80 dark:bg-amber-950/30 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-amber-900 dark:text-amber-200"
+        >
+          <div className="flex items-start gap-3">
+            <ShieldCheck size={18} className="shrink-0 mt-0.5 text-amber-600 dark:text-amber-400" />
+            <div className="text-xs sm:text-sm space-y-0.5">
+              <p className="font-bold">Chế độ chỉ xem (Ban tổ chức Bậc 1)</p>
+              <p className="opacity-90">
+                Chỉ Quản trị viên hoặc Ban tổ chức Bậc 2 (đã xác minh năng lực chuyên môn) mới có quyền thêm, chỉnh sửa và duyệt dẫn chứng do chính mình đóng góp vào Kho tri thức RAG.
+              </p>
+            </div>
+          </div>
+          <Link
+            to="/organizer/verification"
+            className="inline-flex shrink-0 items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold transition-colors"
+          >
+            <span>Xác minh Bậc 2</span>
+          </Link>
+        </div>
+      )}
 
       {/* 401 / 403 / 503 / Service Error Banner */}
       {serviceBanner && (
@@ -868,8 +916,8 @@ const KnowledgeBaseManagement: React.FC = () => {
               </form>
             </div>
 
-            {/* Batch actions (Admin only) */}
-            {isAdmin && selectedFactIds.length > 0 && (
+            {/* Batch actions (Admin & Tier-2 Organizer for their own facts) */}
+            {canCreateSource && selectedFactIds.length > 0 && (
               <div className="p-3 rounded-xl bg-emerald-50/80 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800 flex flex-wrap items-center justify-between gap-2">
                 <span className="text-xs font-bold text-slate-800 dark:text-slate-200">
                   Đã chọn {selectedFactIds.length} Fact Cards
@@ -915,7 +963,7 @@ const KnowledgeBaseManagement: React.FC = () => {
             ) : (
               <div className="space-y-2.5">
                 <div className="flex items-center justify-between px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-900/40 text-xs text-slate-600 dark:text-slate-400">
-                  {isAdmin ? (
+                  {manageableFactsOnPage.length > 0 ? (
                     <label className="inline-flex items-center gap-2 font-semibold cursor-pointer">
                       <input
                         type="checkbox"
@@ -923,7 +971,11 @@ const KnowledgeBaseManagement: React.FC = () => {
                         onChange={toggleSelectAllOnPage}
                         className="accent-[#008A64] w-4 h-4"
                       />
-                      <span>Chọn tất cả trang này ({facts.length})</span>
+                      <span>
+                        {isAdmin
+                          ? `Chọn tất cả trang này (${manageableFactsOnPage.length})`
+                          : `Chọn tất cả dẫn chứng của bạn (${manageableFactsOnPage.length})`}
+                      </span>
                     </label>
                   ) : (
                     <span className="font-semibold">Danh sách Fact Cards</span>
@@ -935,7 +987,8 @@ const KnowledgeBaseManagement: React.FC = () => {
 
                 {facts.map((fact) => {
                   const badge = STATUS_BADGE[fact.status] ?? STATUS_BADGE.pending;
-                  const checked = isAdmin && selectedFactIds.includes(fact.id);
+                  const canManageThisFact = canManageFact(fact);
+                  const checked = canManageThisFact && selectedFactIds.includes(fact.id);
                   return (
                     <div
                       key={fact.id}
@@ -946,7 +999,7 @@ const KnowledgeBaseManagement: React.FC = () => {
                       }`}
                     >
                       <div className="flex items-start gap-3">
-                        {isAdmin && (
+                        {canManageThisFact && (
                           <input
                             type="checkbox"
                             checked={checked}
@@ -969,6 +1022,11 @@ const KnowledgeBaseManagement: React.FC = () => {
                                 Vector Ready
                               </span>
                             )}
+                            {isTier2Organizer && currentUserId !== null && fact.created_by_user_id === currentUserId && (
+                              <span className="px-2 py-0.5 rounded-full font-semibold bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300">
+                                Của bạn
+                              </span>
+                            )}
                             {fact.source_title && (
                               <span className="text-slate-500 dark:text-slate-400 truncate max-w-[260px]">
                                 Nguồn: <strong>{fact.source_title}</strong>
@@ -989,7 +1047,7 @@ const KnowledgeBaseManagement: React.FC = () => {
                           )}
                         </div>
 
-                        {isAdmin && (
+                        {canManageThisFact && (
                           <div className="flex flex-col sm:flex-row items-end sm:items-center gap-1 shrink-0">
                             <button
                               type="button"
@@ -1024,16 +1082,18 @@ const KnowledgeBaseManagement: React.FC = () => {
                                 <X size={16} />
                               </button>
                             )}
-                            <button
-                              type="button"
-                              disabled={busyAction}
-                              onClick={() => void handleDeleteFact(fact)}
-                              title="Xoá"
-                              aria-label="Xoá"
-                              className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 cursor-pointer"
-                            >
-                              <Trash2 size={15} />
-                            </button>
+                            {isAdmin && (
+                              <button
+                                type="button"
+                                disabled={busyAction}
+                                onClick={() => void handleDeleteFact(fact)}
+                                title="Xoá"
+                                aria-label="Xoá"
+                                className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 cursor-pointer"
+                              >
+                                <Trash2 size={15} />
+                              </button>
+                            )}
                           </div>
                         )}
                       </div>
@@ -1069,7 +1129,7 @@ const KnowledgeBaseManagement: React.FC = () => {
 
       <CreateSourceModal
         isOpen={isCreateModalOpen}
-        isAdmin={isAdmin}
+        isAdmin={canCreateSource}
         onClose={() => setIsCreateModalOpen(false)}
         onSubmit={handleCreateSource}
         onUploadFile={handleUploadSourceFile}

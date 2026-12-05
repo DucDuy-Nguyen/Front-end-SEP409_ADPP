@@ -29,6 +29,7 @@ export interface KnowledgeSourceItem {
   approved_facts: number;
   pending_facts: number;
   rejected_facts: number;
+  created_by_user_id?: number | null;
 }
 
 export interface KnowledgeSourceListResponse {
@@ -63,6 +64,7 @@ export interface CreateKnowledgeSourceResponse {
   topic: string;
   status: FactCardStatus | string;
   created_facts: number;
+  skipped_duplicates?: number;
 }
 
 export interface UploadKnowledgeSourceRequest {
@@ -82,6 +84,7 @@ export interface UploadKnowledgeSourceResponse {
   file_type: string;
   created_sources: number;
   created_facts: number;
+  skipped_duplicates?: number;
   skipped_rows: number;
   warnings: string[];
   embedding_generated: boolean;
@@ -109,6 +112,7 @@ export interface FactCardItem {
   has_embedding: boolean;
   created_at: string;
   source_title: string | null;
+  created_by_user_id?: number | null;
 }
 
 export interface FactCardListResponse {
