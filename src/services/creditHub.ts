@@ -2,6 +2,7 @@ import * as signalR from "@microsoft/signalr";
 import { getToken } from "../utils/token";
 import { resolveHubUrl } from "../utils/apiOrigin";
 import type { NotificationDto } from "../types/notification.types";
+import type { ChallengeUpdatedEvent } from "../types/debate.types";
 
 export interface CreditBalanceUpdatedEvent {
   userId: number;
@@ -162,6 +163,7 @@ class CreditHubService {
   private topicRevealedListeners = new Set<(event: MatchTopicRevealedEvent) => void>();
   private timingChangedListeners = new Set<(event: CompetitionMatchTimingChangedEvent) => void>();
   private notificationListeners = new Set<(event: NotificationDto) => void>();
+  private challengeUpdatedListeners = new Set<(event: ChallengeUpdatedEvent) => void>();
   private startPromise: Promise<void> | null = null;
   private opQueue: Promise<void> = Promise.resolve();
 
@@ -245,6 +247,7 @@ class CreditHubService {
     conn.on("CompetitionMatchTimingChanged", (data: CompetitionMatchTimingChangedEvent) => this.emitMatchTimingChanged(data));
 
     conn.on("NotificationCreated", (data: NotificationDto) => this.emitNotificationCreated(data));
+    conn.on("ChallengeUpdated", (data: ChallengeUpdatedEvent) => this.emitChallengeUpdated(data));
 
     conn.onreconnected(() => {
       this.reconnectListeners.forEach((listener) => {
@@ -451,6 +454,17 @@ class CreditHubService {
     this.entitlementListeners.add(listener);
     return () => {
       this.entitlementListeners.delete(listener);
+    };
+  }
+
+  public emitChallengeUpdated(event: ChallengeUpdatedEvent) {
+    this.emit(this.challengeUpdatedListeners, event, "ChallengeUpdated");
+  }
+
+  public onChallengeUpdated(listener: (event: ChallengeUpdatedEvent) => void): () => void {
+    this.challengeUpdatedListeners.add(listener);
+    return () => {
+      this.challengeUpdatedListeners.delete(listener);
     };
   }
 

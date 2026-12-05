@@ -1,16 +1,17 @@
-import React, { useState, useEffect, useMemo, useRef } from "react";
+import React, { useState, useEffect, useMemo, useCallback } from "react";
 import { UserCodeTag } from "../../../components/common/UserCode";
 import { isUserCode, normalizeUserCode, USER_CODE_NOT_FOUND } from "../../../utils/userCode";
-import { isTeamDebateSession } from "../../../utils/debateRoomMode";
-import { useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
+import { creditHub } from "../../../services/creditHub";
+import { clearActiveDebateSession, readActiveDebateSession } from "../../../hooks/useDebateNavigationGuard";
 import Button from "../../../components/common/Button";
 import Modal from "../../../components/common/Modal";
 import Input from "../../../components/common/Input";
-import Badge from "../../../components/common/Badge";
+import P2pMatchHistoryTable from "../../../components/debate/history/P2pMatchHistoryTable";
+import { filterP2pHistoryByMode } from "../../../utils/p2pHistoryFilter";
 import TopicSelectCombobox, {
   SelectedTopicOption,
 } from "../../../components/topic/TopicSelectCombobox";
-import { readActiveDebateSession } from "../../../hooks/useDebateNavigationGuard";
 import { IllustratedPageBanner, AdppMascot } from "../../../components/common";
 import debate1v1Bg from "../../../assets/images/banners/debate-1v1-bg.webp";
 import {
@@ -28,24 +29,97 @@ import {
 import { debateApi } from "../../../api";
 import {
   ChallengeResponse,
-  BackendChallengeStatus,
   SystemDebateSide,
-  BackendDebateType,
   CreateChallengeRequest,
   CreateP2pSessionRequest,
   DebateHistoryItemDto,
 } from "../../../types";
-import { isCompletedDebate } from "../../../utils/debateStats";
-import { buildMatchOutcome, MatchOutcome } from "../../../utils/debateScoring";
 
 const USER_CODE_FORMAT_ERROR = "ID phải gồm đúng 5 ký tự chữ hoặc số.";
 /** The Backend's "Không tìm thấy người dùng có ID này." (shown under the ID input, not as a banner). */
 const isUserNotFound = (message?: string | null) => Boolean(message && message.includes(USER_CODE_NOT_FOUND.replace(/\.$/, "")));
 
+interface RematchPrefillState {
+  opponentUserCode?: string | null;
+  topicId?: number | null;
+  topicTitle?: string | null;
+  preferredSide?: number | null;
+  turnTimeLimitSeconds?: number | null;
+}
+
+/**
+ * Resolves the authoritative display lifecycle of a P2P challenge from Backend fields
+ * (effectiveStatus + sessionStatus + legacy status fallback).
+ * Never treats an Accepted challenge with a Cancelled/Completed DebateSession as enterable.
+ */
+export function resolveChallengeLifecycle(challenge: ChallengeResponse): {
+  effectiveStatus: string;
+  canEnterRoom: boolean;
+  canViewResult: boolean;
+  canRematch: boolean;
+  isActive: boolean;
+} {
+  const rawSessionStatus = challenge.sessionStatus;
+  const sessionNorm =
+    rawSessionStatus === 4 || String(rawSessionStatus).toLowerCase() === "cancelled"
+      ? "Cancelled"
+      : rawSessionStatus === 3 || String(rawSessionStatus).toLowerCase() === "completed"
+        ? "Completed"
+        : rawSessionStatus === 2 || String(rawSessionStatus).toLowerCase() === "inprogress"
+          ? "InProgress"
+          : rawSessionStatus === 1 || String(rawSessionStatus).toLowerCase() === "waiting"
+            ? "Waiting"
+            : null;
+
+  let effectiveStatus = challenge.effectiveStatus || "";
+  if (!effectiveStatus) {
+    if (challenge.status === 2) {
+      if (sessionNorm === "Cancelled") effectiveStatus = "Cancelled";
+      else if (sessionNorm === "Completed") effectiveStatus = "Completed";
+      else if (sessionNorm === "Waiting") effectiveStatus = "Waiting";
+      else if (sessionNorm === "InProgress") effectiveStatus = "InProgress";
+      else effectiveStatus = challenge.debateSessionId ? "Accepted" : "Cancelled";
+    } else if (challenge.status === 3) {
+      effectiveStatus = "Rejected";
+    } else if (challenge.status === 4) {
+      effectiveStatus = "Cancelled";
+    } else if (challenge.status === 5) {
+      effectiveStatus = "Expired";
+    } else {
+      effectiveStatus = "Pending";
+    }
+  }
+
+  const canEnterRoom =
+    typeof challenge.canEnterRoom === "boolean"
+      ? challenge.canEnterRoom
+      : Boolean(
+          challenge.debateSessionId &&
+            (effectiveStatus === "Accepted" ||
+              effectiveStatus === "Waiting" ||
+              effectiveStatus === "InProgress")
+        );
+  const canViewResult = Boolean(challenge.debateSessionId && effectiveStatus === "Completed");
+  const canRematch =
+    typeof challenge.canRematch === "boolean"
+      ? challenge.canRematch
+      : effectiveStatus === "Cancelled" ||
+        effectiveStatus === "Expired" ||
+        effectiveStatus === "Rejected";
+  const isActive =
+    effectiveStatus === "Pending" ||
+    effectiveStatus === "Accepted" ||
+    effectiveStatus === "Waiting" ||
+    effectiveStatus === "InProgress";
+
+  return { effectiveStatus, canEnterRoom, canViewResult, canRematch, isActive };
+}
+
 const Debate1v1: React.FC = () => {
   const navigate = useNavigate();
+  const location = useLocation();
   const [activeTab, setActiveTab] = useState<"received" | "sent" | "find" | "history">("received");
-  const activeDebateSession = useMemo(() => readActiveDebateSession(), []);
+  const [activeDebateSession, setActiveDebateSession] = useState(() => readActiveDebateSession());
 
   // State for Challenges
   const [receivedChallenges, setReceivedChallenges] = useState<ChallengeResponse[]>([]);
@@ -66,7 +140,8 @@ const Debate1v1: React.FC = () => {
   };
   const [selectedChallengeTopic, setSelectedChallengeTopic] = useState<SelectedTopicOption | null>(null);
   const [challengerSide, setChallengerSide] = useState<number>(SystemDebateSide.PRO);
-  const timeLimit = 180;
+  const [timeLimit, setTimeLimit] = useState<number>(180);
+  const [isRematchMode, setIsRematchMode] = useState<boolean>(false);
   const [isSubmittingChallenge, setIsSubmittingChallenge] = useState(false);
 
   // P2P Direct Room State (POST /api/Debate/p2p)
@@ -83,8 +158,8 @@ const Debate1v1: React.FC = () => {
   const [joinSessionId, setJoinSessionId] = useState<string>("");
   const [isSubmittingJoin, setIsSubmittingJoin] = useState(false);
 
-  const fetchAllData = async () => {
-    setLoading(true);
+  const fetchAllData = useCallback(async (opts?: { silent?: boolean }) => {
+    if (!opts?.silent) setLoading(true);
     try {
       const [recRes, sentRes, histRes] = await Promise.allSettled([
         debateApi.getReceivedChallenges(),
@@ -100,94 +175,114 @@ const Debate1v1: React.FC = () => {
       }
       if (histRes.status === "fulfilled" && histRes.value?.success && Array.isArray(histRes.value.data)) {
         setHistoryList(histRes.value.data);
+        // Clear stale active-session recovery banner if that session is now Cancelled or Completed
+        const stored = readActiveDebateSession();
+        if (stored) {
+          const match = histRes.value.data.find((h) => String(h.sessionId) === String(stored.sessionId));
+          if (
+            match &&
+            (match.status === 4 ||
+              String(match.status) === "Cancelled" ||
+              match.status === 3 ||
+              String(match.status) === "Completed")
+          ) {
+            clearActiveDebateSession(stored.sessionId);
+            setActiveDebateSession(null);
+          }
+        }
       }
     } catch (err) {
       console.warn("Failed fetching challenge data:", err);
     } finally {
-      setLoading(false);
+      if (!opts?.silent) setLoading(false);
     }
-  };
-
-  useEffect(() => {
-    fetchAllData();
-  }, []);
-
-  // History tab: player-vs-player sessions only (AI practice has its own history page)
-  const pvpHistory = useMemo(
-    () =>
-      historyList.filter(
-        (item) => !(item.debateType === BackendDebateType.AiPractice || String(item.debateType) === "AiPractice")
-      ),
-    [historyList]
-  );
-
-  // Win / lose / draw of each finished session, from its official evaluation; "none" = no result to show
-  const [outcomes, setOutcomes] = useState<Record<number, MatchOutcome["result"] | "none" | "loading">>({});
-  // Unmount only (not every outcomes change), so evaluations still in flight never set state on a gone page
-  const mountedRef = useRef(true);
-  useEffect(() => {
-    mountedRef.current = true;
-    return () => {
-      mountedRef.current = false;
-    };
   }, []);
 
   useEffect(() => {
-    if (activeTab !== "history") return;
-    const pending = pvpHistory.filter((item) => isCompletedDebate(item) && outcomes[item.sessionId] === undefined);
-    if (pending.length === 0) return;
-    setOutcomes((prev) => {
-      const next = { ...prev };
-      pending.forEach((item) => (next[item.sessionId] = "loading"));
-      return next;
-    });
-    pending.forEach(async (item) => {
-      let result: MatchOutcome["result"] | "none" = "none";
-      const rawSide = String(item.userSide).trim().toUpperCase();
-      const side = ["1", "PRO", "AFFIRMATIVE"].includes(rawSide)
-        ? "pro"
-        : ["2", "CON", "NEGATIVE"].includes(rawSide)
-          ? "con"
-          : null;
-      if (side) {
-        try {
-          const res = await debateApi.getEvaluation(item.sessionId);
-          if (res?.success && res.data) result = buildMatchOutcome(res.data, side, [])?.result ?? "none";
-        } catch {
-          result = "none";
+    void fetchAllData();
+  }, [fetchAllData]);
+
+  // Real-time SignalR sync for ChallengeUpdated (no F5 needed) + re-sync on reconnect
+  useEffect(() => {
+    void creditHub.connect();
+    const unsubChallenge = creditHub.onChallengeUpdated((evt) => {
+      const updated = evt?.challenge;
+      if (!updated) return;
+
+      const patchList = (list: ChallengeResponse[]) => {
+        const idx = list.findIndex((c) => c.challengeId === updated.challengeId);
+        if (idx >= 0) {
+          const next = [...list];
+          next[idx] = updated;
+          return next;
         }
-      }
-      if (mountedRef.current) setOutcomes((prev) => ({ ...prev, [item.sessionId]: result }));
-    });
-  }, [activeTab, pvpHistory, outcomes]);
+        return list;
+      };
 
-  const renderHistoryOutcome = (item: DebateHistoryItemDto) => {
-    const base = "inline-flex items-center rounded-ap-pill px-(--s-3) py-0.5 text-(length:--text-caption) font-semibold";
-    if (item.status === 4 || String(item.status) === "Cancelled") {
-      return <span className={`${base} bg-canvas-secondary text-label-secondary`}>Bỏ trận</span>;
-    }
-    if (!isCompletedDebate(item)) {
-      return <span className={`${base} bg-canvas-secondary text-label-secondary`}>Dừng giữa chừng</span>;
-    }
-    switch (outcomes[item.sessionId]) {
-      case "win":
-        return <span className={`${base} bg-ap-success text-white`}>Thắng</span>;
-      case "lose":
-        return <span className={`${base} bg-ap-danger text-white`}>Thua</span>;
-      case "draw":
-        return <span className={`${base} bg-canvas-secondary text-label`}>Hoà</span>;
-      case "none":
-        return <span className={`${base} bg-canvas-secondary text-label-tertiary`}>Chưa có kết quả</span>;
-      default:
-        return (
-          <span className={`${base} gap-1 bg-canvas-secondary text-label-tertiary`}>
-            <Loader2 size={12} className="animate-spin" aria-hidden="true" /> Đang tải
-          </span>
+      setReceivedChallenges(patchList);
+      setSentChallenges(patchList);
+
+      if (
+        updated.debateSessionId &&
+        (updated.effectiveStatus === "Cancelled" ||
+          updated.effectiveStatus === "Expired" ||
+          updated.effectiveStatus === "Completed")
+      ) {
+        clearActiveDebateSession(String(updated.debateSessionId));
+        setActiveDebateSession((prev) =>
+          prev && String(prev.sessionId) === String(updated.debateSessionId) ? null : prev
         );
+      }
+
+      // Silently refresh full lists + history so newly created challenges and cancelled sessions move to history immediately
+      void fetchAllData({ silent: true });
+    });
+
+    const unsubReconnect = creditHub.onReconnect(() => {
+      void fetchAllData({ silent: true });
+    });
+
+    return () => {
+      unsubChallenge();
+      unsubReconnect();
+    };
+  }, [fetchAllData]);
+
+  const openRematchModal = useCallback((prefill: RematchPrefillState) => {
+    setTargetUserCode(prefill.opponentUserCode ? normalizeUserCode(prefill.opponentUserCode) : "");
+    setTargetError(null);
+    if (prefill.topicId && prefill.topicTitle) {
+      setSelectedChallengeTopic({
+        topicId: prefill.topicId,
+        title: prefill.topicTitle,
+        topicText: prefill.topicTitle,
+      });
+    } else {
+      setSelectedChallengeTopic(null);
     }
-  };
+    setChallengerSide(
+      prefill.preferredSide === SystemDebateSide.CON ? SystemDebateSide.CON : SystemDebateSide.PRO
+    );
+    const secs = prefill.turnTimeLimitSeconds;
+    setTimeLimit(secs && secs >= 60 && secs <= 360 ? secs : 180);
+    setIsRematchMode(true);
+    setShowCreateModal(true);
+  }, []);
+
+  // Support navigating here from a Cancelled DebateRoom with rematch prefill state
+  useEffect(() => {
+    const state = location.state as { rematch?: RematchPrefillState } | null;
+    if (state?.rematch) {
+      openRematchModal(state.rematch);
+      navigate(location.pathname + location.search, { replace: true, state: null });
+    }
+  }, [location.pathname, location.search, location.state, navigate, openRematchModal]);
+
+  // History tab: strictly non-Competition Human-vs-Human 1v1 matches (excludes 2v2, AI Practice, Competition)
+  const history1v1 = useMemo(() => filterP2pHistoryByMode(historyList, "1v1"), [historyList]);
 
   const handleCreateChallenge = async () => {
+    if (isSubmittingChallenge) return;
     // The public ID: exactly 5 letters or digits (never the numeric userId)
     if (!isUserCode(targetUserCode)) {
       setTargetError(USER_CODE_FORMAT_ERROR);
@@ -360,31 +455,39 @@ const Debate1v1: React.FC = () => {
     }
   };
 
-  const getChallengeStatusBadge = (status: BackendChallengeStatus | number) => {
+  const getChallengeStatusBadge = (challenge: ChallengeResponse) => {
     const base = "rounded-full px-2.5 py-0.5 text-(length:--text-caption) font-medium";
-    switch (status) {
-      case 1:
-        return <span className={`${base} bg-ap-warning/15 text-label`}>Đang chờ phản hồi</span>;
-      case 2:
+    const { effectiveStatus } = resolveChallengeLifecycle(challenge);
+    switch (effectiveStatus) {
+      case "Pending":
+        return <span className={`${base} bg-ap-warning/15 text-label`}>Chờ chấp nhận</span>;
+      case "Waiting":
+        return <span className={`${base} bg-accent-soft text-accent`}>Chờ người chơi</span>;
+      case "InProgress":
+        return <span className={`${base} bg-accent-soft text-accent`}>Đang tranh biện</span>;
+      case "Accepted":
         return <span className={`${base} bg-accent-soft text-accent`}>Đã chấp nhận</span>;
-      case 3:
+      case "Completed":
+        return <span className={`${base} bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300`}>Đã kết thúc</span>;
+      case "Rejected":
         return <span className={`${base} bg-ap-danger/10 text-label`}>Đã từ chối</span>;
-      case 4:
+      case "Cancelled":
         return <span className={`${base} bg-canvas-secondary text-label-secondary`}>Đã hủy</span>;
-      case 5:
+      case "Expired":
         return <span className={`${base} bg-canvas-secondary text-label-tertiary`}>Hết hạn</span>;
       default:
         return <span className={`${base} bg-canvas-secondary text-label-secondary`}>Khác</span>;
     }
   };
 
-  const pendingReceivedCount = receivedChallenges.filter((c) => c.status === 1).length;
+  const activeReceivedCount = receivedChallenges.filter((c) => resolveChallengeLifecycle(c).isActive).length;
+  const activeSentCount = sentChallenges.filter((c) => resolveChallengeLifecycle(c).isActive).length;
 
   const TABS = [
-    { id: "received" as const, label: "Lời mời nhận được", count: pendingReceivedCount, highlight: pendingReceivedCount > 0 },
-    { id: "sent" as const, label: "Thách đấu đã gửi", count: sentChallenges.length, highlight: false },
+    { id: "received" as const, label: "Lời mời nhận được", count: activeReceivedCount, highlight: activeReceivedCount > 0 },
+    { id: "sent" as const, label: "Thách đấu đã gửi", count: activeSentCount, highlight: false },
     { id: "find" as const, label: "Tạo thách đấu mới", count: null, highlight: false },
-    { id: "history" as const, label: "Lịch sử đối kháng", count: pvpHistory.length, highlight: false },
+    { id: "history" as const, label: "Lịch sử đối kháng 1v1", count: history1v1.length, highlight: false },
   ];
 
   const onTabKeyDown = (event: React.KeyboardEvent<HTMLButtonElement>, index: number) => {
@@ -414,7 +517,8 @@ const Debate1v1: React.FC = () => {
 
   const renderChallengeCard = (challenge: ChallengeResponse, mode: "received" | "sent") => {
     const isActionLoading = actionLoadingId === challenge.challengeId;
-    const isPending = challenge.status === 1;
+    const lifecycle = resolveChallengeLifecycle(challenge);
+    const isPending = lifecycle.effectiveStatus === "Pending";
     const person = mode === "received" ? challenge.challenger : challenge.challenged;
     const name =
       mode === "received"
@@ -422,9 +526,17 @@ const Debate1v1: React.FC = () => {
         : `Gửi tới: ${challenge.challenged?.fullName || "người được thách đấu"}`;
     const initial = (person?.fullName || "?").trim().charAt(0).toUpperCase() || "?";
 
+    const preferredSideForRematch =
+      mode === "sent"
+        ? challenge.challengerPreferredSide
+        : challenge.challengerPreferredSide === SystemDebateSide.PRO
+          ? SystemDebateSide.CON
+          : SystemDebateSide.PRO;
+
     return (
       <article
         key={challenge.challengeId}
+        data-testid={`challenge-card-${challenge.challengeId}`}
         className={`${card} flex flex-col gap-(--s-4) p-(--s-6) transition-shadow duration-(--t-base) hover:shadow-ap-md sm:flex-row sm:items-center sm:justify-between`}
       >
         <div className="flex min-w-0 flex-1 gap-(--s-4)">
@@ -436,12 +548,21 @@ const Debate1v1: React.FC = () => {
           </div>
           <div className="min-w-0 flex-1 space-y-(--s-2)">
             <div className="flex flex-wrap items-center gap-(--s-2)">
-              <span className="text-(length:--text-callout) font-semibold">{name}</span>
-              <UserCodeTag code={person?.userCode} copyable className="text-(length:--text-caption) text-label-secondary" />
-              <span className="text-(length:--text-caption) text-label-tertiary">({person?.email})</span>
-              {getChallengeStatusBadge(challenge.status)}
+              <span className="min-w-0 max-w-full truncate text-(length:--text-callout) font-semibold" title={name}>
+                {name}
+              </span>
+              <UserCodeTag code={person?.userCode} copyable className="shrink-0 text-(length:--text-caption) text-label-secondary" />
+              {person?.email && (
+                <span
+                  title={person.email}
+                  className="min-w-0 max-w-[220px] truncate text-(length:--text-caption) text-label-tertiary"
+                >
+                  ({person.email})
+                </span>
+              )}
+              {getChallengeStatusBadge(challenge)}
             </div>
-            <p className="text-(length:--text-callout) leading-(--leading-body)">&ldquo;{challenge.topic}&rdquo;</p>
+            <p className="min-w-0 break-words text-(length:--text-callout) leading-(--leading-body)">&ldquo;{challenge.topic}&rdquo;</p>
             <div className="flex flex-wrap items-center gap-x-(--s-4) gap-y-1 text-(length:--text-caption) text-label-secondary">
               <span>
                 {mode === "received" ? "Phe đối thủ:" : "Phe của bạn:"}{" "}
@@ -478,9 +599,44 @@ const Debate1v1: React.FC = () => {
             >
               {isActionLoading ? "Đang hủy..." : "Hủy lời mời"}
             </button>
-          ) : challenge.debateSessionId ? (
-            <Button variant="primary" size="sm" onClick={() => navigate(`/debater/debate/${challenge.debateSessionId}?mode=1v1`)} className="text-xs">
-              Vào phòng đấu <ArrowRight size={13} />
+          ) : lifecycle.canEnterRoom && challenge.debateSessionId ? (
+            <Button
+              variant="primary"
+              size="sm"
+              data-testid={`challenge-enter-room-${challenge.challengeId}`}
+              onClick={() => navigate(`/debater/debate/${challenge.debateSessionId}?mode=1v1`)}
+              className="text-xs"
+            >
+              {lifecycle.effectiveStatus === "InProgress" ? "Vào lại phòng" : "Vào phòng đấu"} <ArrowRight size={13} />
+            </Button>
+          ) : lifecycle.canViewResult && challenge.debateSessionId ? (
+            <Button
+              variant="secondary"
+              size="sm"
+              data-testid={`challenge-view-result-${challenge.challengeId}`}
+              onClick={() => navigate(`/debater/debate/${challenge.debateSessionId}/result`)}
+              className="text-xs"
+            >
+              Xem kết quả
+            </Button>
+          ) : lifecycle.canRematch ? (
+            <Button
+              variant="secondary"
+              size="sm"
+              data-testid={`challenge-rematch-${challenge.challengeId}`}
+              onClick={() =>
+                openRematchModal({
+                  opponentUserCode: person?.userCode,
+                  topicId: challenge.topicId,
+                  topicTitle: challenge.topic,
+                  preferredSide: preferredSideForRematch,
+                  turnTimeLimitSeconds: challenge.turnTimeLimitSeconds,
+                })
+              }
+              className="text-xs"
+            >
+              <Swords size={13} />
+              Thách đấu lại
             </Button>
           ) : null}
         </div>
@@ -525,7 +681,10 @@ const Debate1v1: React.FC = () => {
             </button>
             <button
               type="button"
-              onClick={() => setShowCreateModal(true)}
+              onClick={() => {
+                setIsRematchMode(false);
+                setShowCreateModal(true);
+              }}
               className="inline-flex h-11 cursor-pointer items-center gap-1.5 rounded-full border border-white/30 bg-white/10 px-4 text-xs sm:text-sm font-semibold text-white backdrop-blur transition hover:bg-white/20"
             >
               <Plus size={15} aria-hidden="true" />
@@ -540,7 +699,7 @@ const Debate1v1: React.FC = () => {
         <div className="flex flex-wrap items-center justify-end gap-x-(--s-5) gap-y-(--s-2)">
           <button
             type="button"
-            onClick={fetchAllData}
+            onClick={() => void fetchAllData()}
             disabled={loading}
             aria-label="Làm mới"
             title="Làm mới"
@@ -754,91 +913,53 @@ const Debate1v1: React.FC = () => {
         </div>
       )}
 
-      {/* ── Tab 4: Lịch sử đối kháng ── */}
+      {/* ── Tab 4: Lịch sử đối kháng 1v1 ── */}
       {activeTab === "history" && (
         <div id="d1v1-panel-history" role="tabpanel" aria-labelledby="d1v1-tab-history" className="space-y-(--s-4)">
-          {pvpHistory.length === 0 ? (
-            <div className={emptyCard}>
-              <div className={emptyIcon}>
-                <Swords size={26} aria-hidden="true" />
-              </div>
-              <p className="text-(length:--text-callout) font-semibold">Chưa có trận đấu đối kháng P2P/1v1 nào hoàn thành.</p>
-              <p className="text-(length:--text-callout) text-label-secondary">Hãy gửi thách đấu hoặc chấp nhận lời mời để bắt đầu thi đấu.</p>
-            </div>
-          ) : (
-            <div className={`${card} overflow-x-auto`}>
-              <table className="w-full text-left text-(length:--text-callout)">
-                <thead>
-                  <tr className="border-b border-separator text-(length:--text-caption) font-medium uppercase tracking-wider text-label-secondary">
-                    <th className="px-(--s-5) py-(--s-3) font-medium">Mã / Chủ đề</th>
-                    <th className="px-(--s-5) py-(--s-3) font-medium">Hình thức</th>
-                    <th className="px-(--s-5) py-(--s-3) font-medium">Phe</th>
-                    <th className="px-(--s-5) py-(--s-3) font-medium">Ngày đấu</th>
-                    <th className="px-(--s-5) py-(--s-3) font-medium">Kết quả</th>
-                    <th className="px-(--s-5) py-(--s-3) text-right font-medium">Chi tiết</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-separator">
-                  {pvpHistory.map((item) => (
-                    <tr key={item.sessionId} className="transition-colors hover:bg-canvas-secondary">
-                      <td className="max-w-sm px-(--s-5) py-(--s-4)">
-                        <div className="font-semibold">{item.title || item.topic}</div>
-                        <div className="text-(length:--text-caption) text-label-tertiary">#{item.sessionId}</div>
-                      </td>
-                      <td className="whitespace-nowrap px-(--s-5) py-(--s-4) text-label-secondary">
-                        {isTeamDebateSession({
-                          isTeamDebate: item.isTeamDebate,
-                          maxParticipants: item.maxParticipants,
-                          title: item.title,
-                        })
-                          ? "Đồng đội 2v2"
-                          : item.debateType === 3
-                            ? "Thách đấu 1v1"
-                            : "P2P Trực tiếp"}
-                      </td>
-                      <td className="whitespace-nowrap px-(--s-5) py-(--s-4)">
-                        <Badge variant={item.userSide === 1 ? "primary" : "secondary"}>{sideLabel(item.userSide)}</Badge>
-                      </td>
-                      <td className="whitespace-nowrap px-(--s-5) py-(--s-4) text-label-secondary">
-                        {new Date(item.createdAt).toLocaleDateString("vi-VN")}
-                      </td>
-                      <td className="whitespace-nowrap px-(--s-5) py-(--s-4)">{renderHistoryOutcome(item)}</td>
-                      <td className="px-(--s-5) py-(--s-4) text-right">
-                        {isCompletedDebate(item) ? (
-                          <Button
-                            variant="secondary"
-                            size="sm"
-                            onClick={() => navigate(`/debater/debate/${item.sessionId}/result`)}
-                            className="text-xs"
-                          >
-                            Xem kết quả chấm
-                          </Button>
-                        ) : (
-                          <span className="text-label-tertiary">—</span>
-                        )}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
+          <P2pMatchHistoryTable
+            mode="1v1"
+            items={history1v1}
+            loading={loading}
+            onRematch1v1={(item) =>
+              openRematchModal({
+                opponentUserCode: item.opponentUserCode ?? null,
+                topicId: item.topicId ?? null,
+                topicTitle: item.title || item.topic,
+                preferredSide:
+                  item.userSide === 2 || String(item.userSide).toUpperCase() === "CON"
+                    ? SystemDebateSide.CON
+                    : SystemDebateSide.PRO,
+                turnTimeLimitSeconds: item.roundDurationSeconds ?? 180,
+              })
+            }
+          />
         </div>
       )}
 
-      {/* Modal Quick Create Challenge */}
+      {/* Modal Quick Create Challenge / Rematch */}
       <Modal
         isOpen={showCreateModal}
-        onClose={() => setShowCreateModal(false)}
-        title="Gửi thách đấu 1 vs 1"
+        onClose={() => {
+          setShowCreateModal(false);
+          setIsRematchMode(false);
+        }}
+        title={isRematchMode ? "Thách đấu lại 1 vs 1" : "Gửi thách đấu 1 vs 1"}
         footer={
           <>
-            <Button variant="secondary" size="sm" onClick={() => setShowCreateModal(false)}>
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => {
+                setShowCreateModal(false);
+                setIsRematchMode(false);
+              }}
+            >
               Hủy
             </Button>
             <Button
               variant="primary"
               size="sm"
+              data-testid="submit-challenge-btn"
               disabled={isSubmittingChallenge || !targetUserCode || !selectedChallengeTopic}
               onClick={handleCreateChallenge}
             >
@@ -881,9 +1002,16 @@ const Debate1v1: React.FC = () => {
             </div>
             <div>
               <label className={labelClass}>Thời gian mỗi lượt</label>
-              <div className={`${fieldClass} flex items-center bg-slate-100 dark:bg-slate-800/70 text-slate-600 dark:text-slate-300 cursor-not-allowed`}>
-                180 giây (3 phút — Tiêu chuẩn)
-              </div>
+              <select
+                value={timeLimit}
+                onChange={(e) => setTimeLimit(Number(e.target.value))}
+                className={fieldClass}
+              >
+                <option value={120}>120 giây (2 phút)</option>
+                <option value={180}>180 giây (3 phút — Tiêu chuẩn)</option>
+                <option value={240}>240 giây (4 phút)</option>
+                <option value={300}>300 giây (5 phút)</option>
+              </select>
             </div>
           </div>
         </div>

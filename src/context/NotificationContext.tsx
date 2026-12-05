@@ -105,12 +105,46 @@ export const NotificationProvider: React.FC<{ children: ReactNode }> = ({ childr
     }
   }, [refreshCount]);
 
+  const tabIdRef = useRef(`tab_${Math.random().toString(36).slice(2)}`);
+
   useEffect(() => {
+    void creditHub.connect();
     void refreshCount();
-    return creditHub.onReconnect(() => {
+    const unsubReconnect = creditHub.onReconnect(() => {
       void refreshCount();
       if (statusRef.current === "ready") void loadRecent(true);
     });
+
+    // Cross-tab read-state synchronization for the same account (ignores messages from self)
+    let bc: BroadcastChannel | null = null;
+    if (typeof BroadcastChannel !== "undefined") {
+      try {
+        bc = new BroadcastChannel("adpp_notifications_sync");
+        bc.onmessage = (ev) => {
+          const msg = ev.data as { sender?: string; type?: string; notificationId?: number } | null;
+          if (!msg || !mounted.current || msg.sender === tabIdRef.current) return;
+          if (msg.type === "mark_read" && typeof msg.notificationId === "number") {
+            setRecent((list) => {
+              const target = list.find((x) => x.notificationId === msg.notificationId);
+              if (target && !target.isRead) {
+                setUnreadCountState((c) => Math.max(0, c - 1));
+              }
+              return list.map((x) => (x.notificationId === msg.notificationId ? { ...x, isRead: true } : x));
+            });
+          } else if (msg.type === "mark_all_read") {
+            setRecent((list) => list.map((x) => ({ ...x, isRead: true })));
+            setUnreadCountState(0);
+          }
+        };
+      } catch {
+        bc = null;
+      }
+    }
+
+    return () => {
+      unsubReconnect();
+      bc?.close();
+    };
   }, [refreshCount, loadRecent]);
 
   useNotificationCreated((n) => {
@@ -138,6 +172,13 @@ export const NotificationProvider: React.FC<{ children: ReactNode }> = ({ childr
     setUnreadCountState((c) => Math.max(0, c - 1));
     try {
       await notificationApi.markRead(n.notificationId);
+      if (typeof BroadcastChannel !== "undefined") {
+        try {
+          const bc = new BroadcastChannel("adpp_notifications_sync");
+          bc.postMessage({ sender: tabIdRef.current, type: "mark_read", notificationId: n.notificationId });
+          bc.close();
+        } catch {}
+      }
     } catch {
       if (!mounted.current) return;
       flip(false);
@@ -151,6 +192,13 @@ export const NotificationProvider: React.FC<{ children: ReactNode }> = ({ childr
       if (!mounted.current) return false;
       setRecent((list) => list.map((x) => ({ ...x, isRead: true })));
       setUnreadCountState(res?.success && res.data ? asCount(res.data.unreadCount) : 0);
+      if (typeof BroadcastChannel !== "undefined") {
+        try {
+          const bc = new BroadcastChannel("adpp_notifications_sync");
+          bc.postMessage({ sender: tabIdRef.current, type: "mark_all_read" });
+          bc.close();
+        } catch {}
+      }
       return true;
     } catch {
       return false;

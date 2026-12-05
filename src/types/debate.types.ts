@@ -361,14 +361,26 @@ export interface DebateTranscriptResponse {
   arguments: ArgumentDetailDto[];
 }
 
+export interface DebateHistoryParticipantDto {
+  userId: number;
+  displayName: string;
+  avatarUrl?: string | null;
+  userCode?: string | null;
+  teamSide: "PRO" | "CON" | string;
+  isCurrentUser?: boolean;
+}
+
 export interface DebateHistoryItemDto {
   sessionId: number;
   roomCode?: string | null;
+  topicId?: number;
   title: string;
   topic: string;
-  debateType: BackendDebateType | number;
-  status: BackendSessionStatus | number;
-  userSide: SystemDebateSide | number;
+  formatId?: number;
+  formatName?: string | null;
+  debateType: BackendDebateType | number | string;
+  status: BackendSessionStatus | number | string;
+  userSide: SystemDebateSide | number | string;
   createdAt: string;
   startedAt?: string;
   endedAt?: string;
@@ -379,6 +391,20 @@ export interface DebateHistoryItemDto {
   maxParticipants?: number;
   participantCount?: number;
   isTeamDebate?: boolean;
+  isCompetition?: boolean;
+  roundDurationSeconds?: number | null;
+  teammateNames?: string[];
+  opponentNames?: string[];
+  opponentUserCode?: string | null;
+  teammates?: DebateHistoryParticipantDto[];
+  opponents?: DebateHistoryParticipantDto[];
+  proTeam?: DebateHistoryParticipantDto[];
+  conTeam?: DebateHistoryParticipantDto[];
+  winnerSide?: string | null;
+  proScore?: number | null;
+  conScore?: number | null;
+  aiSummary?: string | null;
+  cancelReason?: string | null;
 }
 
 // ── Debate Challenge DTOs ──────────────────────────────────
@@ -402,18 +428,39 @@ export interface ChallengeUserSummaryDto {
   email: string;
 }
 
+export type ChallengeEffectiveStatus =
+  | "Pending"
+  | "Accepted"
+  | "Waiting"
+  | "InProgress"
+  | "Completed"
+  | "Cancelled"
+  | "Rejected"
+  | "Expired";
+
 export interface ChallengeResponse {
   challengeId: number;
   challenger: ChallengeUserSummaryDto;
   challenged: ChallengeUserSummaryDto;
+  topicId?: number;
   topic: string;
   challengerPreferredSide: SystemDebateSide | number;
   turnTimeLimitSeconds: number;
   status: BackendChallengeStatus | number;
   debateSessionId?: number;
+  sessionStatus?: number | string | null;
+  effectiveStatus?: ChallengeEffectiveStatus | string;
+  canEnterRoom?: boolean;
+  canRematch?: boolean;
   createdAt: string;
   respondedAt?: string;
   expiresAt?: string;
+}
+
+export interface ChallengeUpdatedEvent {
+  action: string;
+  challenge: ChallengeResponse;
+  timestamp?: string;
 }
 
 // ── AI Evaluation DTOs ─────────────────────────────────────

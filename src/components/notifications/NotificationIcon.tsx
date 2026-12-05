@@ -89,6 +89,18 @@ const SPECS: Record<string, IconSpec> = {
   PACKAGE_PURCHASED: { Icon: Package, tone: "success" },
   DEBATE_PASSES_GRANTED: { Icon: Ticket, tone: "success" },
   DEBATE_PASS_REFUNDED: { Icon: Undo2, tone: "accent" },
+  // 1v1 challenges & P2P 1v1 / 2v2 rooms
+  CHALLENGE_RECEIVED: { Icon: Swords, tone: "accent" },
+  CHALLENGE_ACCEPTED: { Icon: UserCheck, tone: "success" },
+  CHALLENGE_DECLINED: { Icon: UserX, tone: "danger" },
+  CHALLENGE_CANCELLED: { Icon: MailX, tone: "warning" },
+  P2P_ROOM_JOINED: { Icon: UserPlus, tone: "accent" },
+  P2P_ROOM_READY: { Icon: Users, tone: "success" },
+  P2P_ROOM_CANCELLED: { Icon: CircleX, tone: "danger" },
+  P2P_PLAYER_LEFT: { Icon: LogOut, tone: "warning" },
+  P2P_TEAMMATE_LEFT: { Icon: UserMinus, tone: "warning" },
+  P2P_OPPONENT_LEFT: { Icon: UserMinus, tone: "warning" },
+  P2P_PLAYER_FORFEITED: { Icon: CircleX, tone: "danger" },
   // AI
   AI_REPORT_READY: { Icon: Sparkles, tone: "accent" },
 };
