@@ -152,7 +152,7 @@ describe("Package & Debate Pass System Frontend Integration", () => {
       fireEvent.change(input, { target: { value: "26000" } });
 
       expect(screen.getByRole("alert")).toHaveTextContent(/chia hết cho 2\.500đ/i);
-      const submitBtn = screen.getByRole("button", { name: /Thanh toán PayOS/i });
+      const submitBtn = screen.getByRole("button", { name: /^Thanh toán$/i });
       expect(submitBtn).toBeDisabled();
 
       fireEvent.change(input, { target: { value: "25000" } });

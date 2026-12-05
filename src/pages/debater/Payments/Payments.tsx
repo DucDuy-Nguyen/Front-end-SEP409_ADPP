@@ -1044,11 +1044,11 @@ const Payments: React.FC<PaymentsProps> = ({ workspace = "debater" }) => {
                       {buyingCode === pkg.packageCode ? (
                         <>
                           <RefreshCw className="h-4 w-4 animate-spin" />
-                          <span>Đang chuyển PayOS...</span>
+                          <span>Đang xử lý...</span>
                         </>
                       ) : (
                         <>
-                          <span>Thanh toán PayOS</span>
+                          <span>Thanh toán</span>
                           <ExternalLink className="h-4 w-4" />
                         </>
                       )}
@@ -1121,11 +1121,11 @@ const Payments: React.FC<PaymentsProps> = ({ workspace = "debater" }) => {
               {customSubmitting ? (
                 <>
                   <RefreshCw className="h-4 w-4 animate-spin" />
-                  <span>Đang tạo đơn PayOS...</span>
+                  <span>Đang tạo đơn...</span>
                 </>
               ) : (
                 <>
-                  <span>Thanh toán PayOS</span>
+                  <span>Thanh toán</span>
                   <ExternalLink className="h-4 w-4" />
                 </>
               )}
@@ -1251,7 +1251,7 @@ const Payments: React.FC<PaymentsProps> = ({ workspace = "debater" }) => {
                     {buyingCode === pkg.packageCode ? (
                       <>
                         <RefreshCw className="h-4 w-4 animate-spin" />
-                        <span>Đang chuyển PayOS...</span>
+                        <span>Đang xử lý...</span>
                       </>
                     ) : (
                       <>
@@ -1273,7 +1273,7 @@ const Payments: React.FC<PaymentsProps> = ({ workspace = "debater" }) => {
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
               <h3 className="text-base sm:text-lg font-semibold text-slate-900 dark:text-white">
-                Lịch sử thanh toán PayOS
+                Lịch sử thanh toán
               </h3>
               <p className="text-xs text-slate-500 dark:text-slate-400">
                 Theo dõi các đơn hàng mua gói Người tranh biện, lượt tự do và gói Ban tổ chức bằng VNĐ.
