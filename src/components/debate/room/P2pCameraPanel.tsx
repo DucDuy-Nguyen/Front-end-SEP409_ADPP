@@ -97,7 +97,7 @@ const RemoteVideoTile: React.FC<{
   return (
     <div
       data-testid={`p2p-remote-camera-${peer.userId}`}
-      className={`relative w-full aspect-[4/3] min-h-0 rounded-2xl overflow-hidden bg-slate-950 border transition-all flex items-center justify-center ${
+      className={`relative w-full aspect-[4/3] lg:aspect-auto lg:h-full min-h-[140px] rounded-2xl overflow-hidden bg-slate-950 border transition-all flex items-center justify-center ${
         isSpeaking
           ? "border-emerald-400 ring-2 ring-emerald-400/70 shadow-lg shadow-emerald-500/20"
           : "border-slate-800"
@@ -120,13 +120,13 @@ const RemoteVideoTile: React.FC<{
         muted
         onLoadedData={() => setHasVideoFrame(true)}
         onPlaying={() => setHasVideoFrame(true)}
-        className={`w-full h-full object-cover object-top ${showRemoteVideo ? "block" : "hidden"}`}
+        className={`w-full h-full object-cover object-center ${showRemoteVideo ? "block" : "hidden"}`}
       />
 
       {!showRemoteVideo && (
-        <div className="flex flex-col items-center justify-center gap-2 p-4 text-center">
-          <div className="w-12 h-12 rounded-full bg-slate-800 border border-slate-700 text-slate-300 flex items-center justify-center">
-            <User size={22} />
+        <div className="flex flex-col items-center justify-center gap-2 p-4 pt-9 text-center">
+          <div className="w-11 h-11 rounded-full bg-slate-800 border border-slate-700 text-slate-300 flex items-center justify-center">
+            <User size={20} />
           </div>
           <p className="text-xs font-bold text-slate-200 truncate max-w-[200px]">{peer.name}</p>
           {state === "failed" ? (
@@ -318,15 +318,15 @@ const P2pCameraPanel: React.FC<P2pCameraPanelProps> = ({
       </div>
 
       {/* EQUAL 50/50 SPLIT: Top = Opponents (1 in 1v1, 2 side-by-side in 2v2), Bottom = Your Team (You + Teammate in 2v2) */}
-      <div className="flex flex-col gap-2.5">
+      <div className="flex-1 min-h-0 flex flex-col gap-2.5">
         {/* TOP HALF: Opponents */}
         <div
-          className={`min-h-0 ${
-            opponents.length > 1 ? "grid grid-cols-2 gap-2" : "flex"
+          className={`flex-1 min-h-0 ${
+            opponents.length > 1 ? "grid grid-cols-2 gap-2.5" : "flex"
           }`}
         >
           {opponents.length === 0 ? (
-            <div className="w-full aspect-[4/3] min-h-0 rounded-2xl bg-slate-950 border border-slate-800 flex flex-col items-center justify-center gap-2 p-4 text-center">
+            <div className="w-full aspect-[4/3] lg:aspect-auto lg:h-full min-h-[140px] rounded-2xl bg-slate-950 border border-slate-800 flex flex-col items-center justify-center gap-2 p-4 text-center">
               <User size={24} className="text-slate-500" />
               <p className="text-xs font-semibold text-slate-300">Đang chờ đối thủ vào phòng...</p>
             </div>
@@ -346,13 +346,13 @@ const P2pCameraPanel: React.FC<P2pCameraPanelProps> = ({
 
         {/* BOTTOM HALF: My Camera (+ Teammate side-by-side in 2v2) */}
         <div
-          className={`min-h-0 ${
-            teammates.length > 0 ? "grid grid-cols-2 gap-2" : "flex"
+          className={`flex-1 min-h-0 ${
+            teammates.length > 0 ? "grid grid-cols-2 gap-2.5" : "flex"
           }`}
         >
         <div
           data-testid="p2p-local-camera"
-          className={`relative w-full aspect-[4/3] min-h-0 rounded-2xl overflow-hidden bg-slate-950 border transition-all flex items-center justify-center ${
+          className={`relative w-full aspect-[4/3] lg:aspect-auto lg:h-full min-h-[140px] rounded-2xl overflow-hidden bg-slate-950 border transition-all flex items-center justify-center ${
             isRecording
               ? "border-emerald-400 ring-2 ring-emerald-400/70 shadow-lg shadow-emerald-500/20"
               : "border-slate-800"
@@ -370,7 +370,7 @@ const P2pCameraPanel: React.FC<P2pCameraPanelProps> = ({
           autoPlay
           playsInline
           muted
-          className={`w-full h-full object-cover object-top ${showRecordingVideo ? "block" : "hidden"}`}
+          className={`w-full h-full object-cover object-center ${showRecordingVideo ? "block" : "hidden"}`}
         />
         <canvas
           ref={overlayCanvasRef}
@@ -385,13 +385,13 @@ const P2pCameraPanel: React.FC<P2pCameraPanelProps> = ({
           autoPlay
           playsInline
           muted
-          className={`w-full h-full object-cover object-top ${showLocalMirror ? "block" : "hidden"}`}
+          className={`w-full h-full object-cover object-center ${showLocalMirror ? "block" : "hidden"}`}
         />
 
         {/* Placeholder when camera is off or unavailable */}
         {!showRecordingVideo && !showLocalMirror && !isAnalyzingMultimodal && (
-          <div className="flex flex-col items-center justify-center gap-2 p-4 text-center">
-            <div className="w-12 h-12 rounded-full bg-slate-800 border border-slate-700 text-slate-400 flex items-center justify-center">
+          <div className="flex flex-col items-center justify-center gap-2 p-4 pt-9 text-center">
+            <div className="w-11 h-11 rounded-full bg-slate-800 border border-slate-700 text-slate-400 flex items-center justify-center">
               {cameraEnabled ? <Video size={20} /> : <VideoOff size={20} />}
             </div>
             <p className="text-xs font-semibold text-slate-200">
