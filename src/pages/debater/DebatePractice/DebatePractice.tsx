@@ -232,20 +232,50 @@ const DebatePractice: React.FC = () => {
 
   const topicPath = (topic: Topic) => `/debater/topics/${topicIdOf(topic)}`;
 
+  /** Layer-1 fast client validation before calling BE + Groq semantic scope check. */
+  const validateCustomMotionLocal = (text: string): string | null => {
+    if (!text) return "Vui lòng nhập chủ đề / kiến nghị tranh biện.";
+    if (text.length < 15) {
+      return "Kiến nghị tranh biện phải có tối thiểu 15 ký tự (ví dụ: \"Nên cấm sử dụng điện thoại thông minh trong trường học\").";
+    }
+    if (text.length > 300) return "Chủ đề tranh biện không được vượt quá 300 ký tự.";
+    if (/(.)\1{3,}/.test(text)) {
+      return "Kiến nghị chứa ký tự lặp vô nghĩa. Vui lòng nhập một vấn đề tranh luận hợp lệ.";
+    }
+    const words = text.match(/[\p{L}]{2,}/gu)?.map((w) => w.toLowerCase()) ?? [];
+    if (words.length < 4) {
+      return "Kiến nghị tranh biện cần ít nhất 4 từ có nghĩa.";
+    }
+    if (new Set(words).size < 3) {
+      return "Kiến nghị bị lặp từ quá nhiều và chưa rõ ý. Vui lòng diễn đạt một vấn đề hoàn chỉnh.";
+    }
+    const letters = (text.match(/\p{L}/gu) ?? []).map((c) => c.toLowerCase());
+    if (letters.length < 10) return "Kiến nghị tranh biện chưa đủ nội dung chữ có nghĩa.";
+    const freq = new Map<string, number>();
+    let maxFreq = 0;
+    for (const c of letters) {
+      const next = (freq.get(c) ?? 0) + 1;
+      freq.set(c, next);
+      if (next > maxFreq) maxFreq = next;
+    }
+    if (freq.size < 5 || maxFreq / letters.length > 0.42) {
+      return "Nội dung nhập chưa hợp lệ (ký tự lặp hoặc không có nghĩa). Vui lòng nhập một kiến nghị tranh biện thực tế.";
+    }
+    const vowelRegex = /[aeiouyăâêôơưáàảãạắằẳẵặấầẩẫậéèẻẽẹếềểễệíìỉĩịóòỏõọốồổỗộớờởỡợúùủũụứừửữựýỳỷỹỵ]/i;
+    const vowelCount = letters.filter((c) => vowelRegex.test(c)).length;
+    if (vowelCount === 0 || vowelCount / letters.length < 0.12) {
+      return "Nội dung nhập không giống câu tiếng Việt hoặc tiếng Anh có nghĩa. Vui lòng nhập lại kiến nghị tranh biện.";
+    }
+    return null;
+  };
+
   /** Custom session: started with the typed motion and the chosen category. */
   const startCustomSession = async (side: "PRO" | "CON", difficulty: AIDifficultyLevel, enableRag = true) => {
     if (submittingRef.current) return;
     const trimmed = customMotion.trim();
-    if (!trimmed) {
-      setCustomError("Vui lòng nhập chủ đề / kiến nghị tranh biện.");
-      return;
-    }
-    if (trimmed.length < 10) {
-      setCustomError("Chủ đề tranh biện phải có tối thiểu 10 ký tự.");
-      return;
-    }
-    if (trimmed.length > 300) {
-      setCustomError("Chủ đề tranh biện không được vượt quá 300 ký tự.");
+    const localError = validateCustomMotionLocal(trimmed);
+    if (localError) {
+      setCustomError(localError);
       return;
     }
     if (!customCategory) {
