@@ -265,6 +265,10 @@ export interface TurnDto {
   startedAt?: string;
   /** "Mở đầu" | "Phản biện" | "Kết luận" */
   roundLabel?: string;
+  /** In 2v2: designated mandatory speaker for this turn (Round 2 = teammate of R1 speaker; Round 3 = R1 speaker; or handed-off teammate). */
+  expectedSpeakerUserId?: number | null;
+  expectedSpeakerName?: string | null;
+  isMicHandedOff?: boolean;
 }
 
 export interface DebateSessionResponse {

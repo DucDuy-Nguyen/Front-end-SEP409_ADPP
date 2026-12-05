@@ -155,11 +155,38 @@ export interface RoomVideoSignalResult {
   code: string | null;
 }
 
+export interface MicStatusEvent {
+  sessionId: number;
+  userId: number | null;
+  fullName: string;
+  isMicOn: boolean;
+}
+
+export interface TeamMicHandedOffEvent {
+  sessionId: number;
+  roundNumber: number;
+  side: string;
+  fromUserId: number;
+  fromName: string;
+  toUserId: number;
+  toName: string;
+}
+
+export interface PassMicResult {
+  ok: boolean;
+  message?: string;
+  roundNumber?: number;
+  toUserId?: number;
+  toName?: string;
+}
+
 export interface DebateHubCallbacks {
   onUserJoined?: (data: UserJoinedEvent) => void;
   onUserLeft?: (data: UserLeftEvent) => void;
   onParticipantKicked?: (data: ParticipantKickedEvent) => void;
   onSpeakingStatusChanged?: (data: SpeakingStatusEvent) => void;
+  onMicStatusChanged?: (data: MicStatusEvent) => void;
+  onTeamMicHandedOff?: (data: TeamMicHandedOffEvent) => void;
   onTypingStatusChanged?: (data: TypingStatusEvent) => void;
   onLiveTranscriptUpdated?: (data: LiveTranscriptEvent) => void;
   onArgumentSubmitted?: (data: ArgumentSubmittedEvent) => void;
@@ -310,6 +337,27 @@ export class DebateHubService {
         console.warn("Failed to send speaking status via SignalR", err);
       }
     }
+  }
+
+  public async sendMicStatus(isMicOn: boolean): Promise<void> {
+    if (this.connection && this.connection.state === signalR.HubConnectionState.Connected && this.currentSessionId) {
+      try {
+        await this.connection.invoke("SendMicStatus", this.currentSessionId, isMicOn);
+      } catch (err) {
+        console.warn("Failed to send mic status via SignalR", err);
+      }
+    }
+  }
+
+  public async passMicToTeammate(): Promise<PassMicResult> {
+    if (this.connection && this.connection.state === signalR.HubConnectionState.Connected && this.currentSessionId) {
+      try {
+        return await this.connection.invoke<PassMicResult>("PassMicToTeammate", this.currentSessionId);
+      } catch (err) {
+        return { ok: false, message: hubErrorText(err) };
+      }
+    }
+    return { ok: false, message: "Chưa kết nối tới phòng tranh biện." };
   }
 
   public async sendTypingStatus(isTyping: boolean): Promise<void> {
@@ -473,6 +521,14 @@ export class DebateHubService {
 
     conn.on("UserSpeakingStatusChanged", (data: SpeakingStatusEvent) => {
       this.callbacks.onSpeakingStatusChanged?.(data);
+    });
+
+    conn.on("UserMicStatusChanged", (data: MicStatusEvent) => {
+      this.callbacks.onMicStatusChanged?.(data);
+    });
+
+    conn.on("TeamMicHandedOff", (data: TeamMicHandedOffEvent) => {
+      this.callbacks.onTeamMicHandedOff?.(data);
     });
 
     conn.on("UserTypingStatusChanged", (data: TypingStatusEvent) => {

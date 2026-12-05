@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from "react";
-import { ArrowRight, CheckCircle2, Clock, Mic, Users, X } from "lucide-react";
+import { ArrowRight, CheckCircle2, Clock, HandHelping, Loader2, Mic, Users, X } from "lucide-react";
 import { isSameUserId } from "../../../utils/debateSpeaker";
 
 export interface TeamTurnParticipant {
@@ -24,6 +24,12 @@ export interface TeamTurnBoardProps {
   currentUserId?: string | number | null;
   remoteSpeakingUser?: { userId: number; fullName: string } | null;
   isCurrentUserRecording?: boolean;
+  expectedSpeakerUserId?: number | null;
+  expectedSpeakerName?: string | null;
+  isMicHandedOff?: boolean;
+  canPassMic?: boolean;
+  isPassingMic?: boolean;
+  onPassMic?: () => void;
 }
 
 const isSidePro = (side?: number | string | null) =>
@@ -51,6 +57,12 @@ const TeamTurnBoard: React.FC<TeamTurnBoardProps> = ({
   currentUserId,
   remoteSpeakingUser,
   isCurrentUserRecording = false,
+  expectedSpeakerUserId = null,
+  expectedSpeakerName = null,
+  isMicHandedOff = false,
+  canPassMic = false,
+  isPassingMic = false,
+  onPassMic,
 }) => {
   const [showOrderModal, setShowOrderModal] = useState(false);
 
@@ -59,26 +71,70 @@ const TeamTurnBoard: React.FC<TeamTurnBoardProps> = ({
     const proSpoken = roundMsgs.some((m) => isSidePro(m.side));
     const conSpoken = roundMsgs.some((m) => !isSidePro(m.side));
 
+    const round1Msgs = messages.filter((m) => m.roundNumber === 1);
+    const proR1UserId = round1Msgs.find((m) => isSidePro(m.side))?.speakerUserId;
+    const conR1UserId = round1Msgs.find((m) => !isSidePro(m.side))?.speakerUserId;
+
+    const resolveMemberForRound = (
+      pool: TeamTurnParticipant[],
+      r1UserId: string | number | undefined,
+      roundNum: number
+    ): TeamTurnParticipant | null => {
+      if (pool.length === 0 || r1UserId == null || roundNum === 1) return null;
+      if (roundNum === 2) {
+        return pool.find((p) => !isSameUserId(p.userId, r1UserId)) ?? pool[0];
+      }
+      return pool.find((p) => isSameUserId(p.userId, r1UserId)) ?? pool[0];
+    };
+
+    const formatForRound = (
+      pool: TeamTurnParticipant[],
+      r1UserId: string | number | undefined,
+      roundNum: number,
+      overrideUserId?: number | null,
+      overrideName?: string | null
+    ): string => {
+      if (overrideUserId != null) {
+        const m = pool.find((p) => isSameUserId(p.userId, overrideUserId));
+        const name = m?.speakerName?.trim() || overrideName || "Thí sinh";
+        return isSameUserId(overrideUserId, currentUserId) ? `${name} (Bạn)` : name;
+      }
+      const designated = resolveMemberForRound(pool, r1UserId, roundNum);
+      if (designated) {
+        const base = designated.speakerName?.trim() || "Thí sinh";
+        return isSameUserId(designated.userId, currentUserId) ? `${base} (Bạn)` : base;
+      }
+      return formatNames(pool, currentUserId);
+    };
+
     const currentIsPro = isSidePro(currentTurnSide);
     const currentPool = currentIsPro ? proParticipants : conParticipants;
+    const currentR1Id = currentIsPro ? proR1UserId : conR1UserId;
     const nextSideIsPro = !currentIsPro;
     const nextPool = nextSideIsPro ? proParticipants : conParticipants;
+    const nextR1Id = nextSideIsPro ? proR1UserId : conR1UserId;
 
-    // Active presenter label (prioritize whoever is currently recording live in the active team)
+    // Active presenter label
     const activeRecorder =
       remoteSpeakingUser &&
       currentPool.find((p) => isSameUserId(p.userId, remoteSpeakingUser.userId));
     const selfInCurrent = currentPool.find((p) => isSameUserId(p.userId, currentUserId));
 
-    const currentLabel = activeRecorder
-      ? `${activeRecorder.speakerName || remoteSpeakingUser.fullName}`
-      : isCurrentUserRecording && selfInCurrent
-      ? `${selfInCurrent.speakerName || "Bạn"} (Bạn)`
-      : formatNames(currentPool, currentUserId);
+    const currentLabel =
+      expectedSpeakerUserId != null
+        ? formatForRound(currentPool, currentR1Id, currentRound, expectedSpeakerUserId, expectedSpeakerName)
+        : activeRecorder
+        ? `${activeRecorder.speakerName || remoteSpeakingUser.fullName}`
+        : isCurrentUserRecording && selfInCurrent
+        ? `${selfInCurrent.speakerName || "Bạn"} (Bạn)`
+        : formatForRound(currentPool, currentR1Id, currentRound);
 
-    const isMyTurnNow = Boolean(selfInCurrent);
+    const isMyTurnNow =
+      expectedSpeakerUserId != null
+        ? isSameUserId(expectedSpeakerUserId, currentUserId)
+        : Boolean(selfInCurrent);
 
-    // 2 turns per round (same as 1v1): Round 1 & 2 are PRO -> CON; Round 3 (Closing) is CON -> PRO
+    // 2 turns per round (PRO -> CON in all 3 rounds = 6 turns total)
     const isLastTurnOfRound = roundMsgs.length >= 1;
     const isLastTurnOfDebate = currentRound >= 3 && isLastTurnOfRound;
 
@@ -90,33 +146,47 @@ const TeamTurnBoard: React.FC<TeamTurnBoardProps> = ({
       nextLabel = "Kết thúc & Chấm điểm";
       nextSideTag = "END";
     } else if (isLastTurnOfRound) {
-      const nextRoundFirstIsPro = currentRound + 1 !== 3;
-      const nextRoundPool = nextRoundFirstIsPro ? proParticipants : conParticipants;
-      nextLabel = `Vòng ${currentRound + 1} · ${formatNames(nextRoundPool, currentUserId)}`;
-      nextSideTag = nextRoundFirstIsPro ? "PRO" : "CON";
-      isMeUpNext = nextRoundPool.some((p) => isSameUserId(p.userId, currentUserId));
+      const nextRoundNum = currentRound + 1;
+      const nextDesignated = resolveMemberForRound(proParticipants, proR1UserId, nextRoundNum);
+      nextLabel = `Vòng ${nextRoundNum} · ${formatForRound(proParticipants, proR1UserId, nextRoundNum)}`;
+      nextSideTag = "PRO";
+      isMeUpNext = nextDesignated
+        ? isSameUserId(nextDesignated.userId, currentUserId)
+        : proParticipants.some((p) => isSameUserId(p.userId, currentUserId));
     } else {
-      nextLabel = formatNames(nextPool, currentUserId);
+      const nextDesignated = resolveMemberForRound(nextPool, nextR1Id, currentRound);
+      nextLabel = formatForRound(nextPool, nextR1Id, currentRound);
       nextSideTag = nextSideIsPro ? "PRO" : "CON";
-      isMeUpNext = nextPool.some((p) => isSameUserId(p.userId, currentUserId));
+      isMeUpNext = nextDesignated
+        ? isSameUserId(nextDesignated.userId, currentUserId)
+        : nextPool.some((p) => isSameUserId(p.userId, currentUserId));
     }
 
-    // Build 2-turn schedule for the current round modal (2 teammates share 1 turn per side)
-    const isClosingRound = currentRound === 3;
-    const firstSide = isClosingRound ? ("CON" as const) : ("PRO" as const);
-    const secondSide = isClosingRound ? ("PRO" as const) : ("CON" as const);
+    // Build 2-turn schedule for the current round modal (PRO -> CON)
     const slots = [
       {
         order: 1,
-        side: firstSide,
-        speaker: formatNames(firstSide === "PRO" ? proParticipants : conParticipants, currentUserId),
-        done: firstSide === "PRO" ? proSpoken : conSpoken,
+        side: "PRO" as const,
+        speaker: formatForRound(
+          proParticipants,
+          proR1UserId,
+          currentRound,
+          currentIsPro ? expectedSpeakerUserId : null,
+          currentIsPro ? expectedSpeakerName : null
+        ),
+        done: proSpoken,
       },
       {
         order: 2,
-        side: secondSide,
-        speaker: formatNames(secondSide === "PRO" ? proParticipants : conParticipants, currentUserId),
-        done: secondSide === "PRO" ? proSpoken : conSpoken,
+        side: "CON" as const,
+        speaker: formatForRound(
+          conParticipants,
+          conR1UserId,
+          currentRound,
+          !currentIsPro ? expectedSpeakerUserId : null,
+          !currentIsPro ? expectedSpeakerName : null
+        ),
+        done: conSpoken,
       },
     ];
 
@@ -144,6 +214,8 @@ const TeamTurnBoard: React.FC<TeamTurnBoardProps> = ({
     currentUserId,
     remoteSpeakingUser,
     isCurrentUserRecording,
+    expectedSpeakerUserId,
+    expectedSpeakerName,
   ]);
 
   return (
@@ -225,15 +297,34 @@ const TeamTurnBoard: React.FC<TeamTurnBoardProps> = ({
             </div>
           </div>
 
-          {/* Open full turn order popup */}
-          <button
-            type="button"
-            onClick={() => setShowOrderModal(true)}
-            className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/70 px-2.5 py-1.5 text-[11px] font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer shrink-0"
-          >
-            <Users size={13} />
-            <span>Thứ tự lượt</span>
-          </button>
+          {/* Actions: Pass Mic to Teammate + Full turn order popup */}
+          <div className="flex items-center gap-1.5 shrink-0">
+            {isMicHandedOff && turnInfo.isMyTurnNow && (
+              <span className="rounded-full bg-amber-100 dark:bg-amber-950/70 px-2 py-1 text-[10px] font-bold text-amber-800 dark:text-amber-300">
+                Đồng đội đã nhường mic
+              </span>
+            )}
+            {canPassMic && onPassMic && (
+              <button
+                type="button"
+                data-testid="pass-mic-teammate-btn"
+                disabled={isPassingMic}
+                onClick={onPassMic}
+                className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-amber-300 dark:border-amber-700/70 bg-amber-50 dark:bg-amber-950/50 px-2.5 py-1.5 text-[11px] font-bold text-amber-800 dark:text-amber-300 hover:bg-amber-100 dark:hover:bg-amber-900/60 transition-colors cursor-pointer disabled:opacity-60"
+              >
+                {isPassingMic ? <Loader2 size={13} className="animate-spin" /> : <HandHelping size={13} />}
+                <span>Nhường mic cho đồng đội</span>
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => setShowOrderModal(true)}
+              className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/70 px-2.5 py-1.5 text-[11px] font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer shrink-0"
+            >
+              <Users size={13} />
+              <span>Thứ tự lượt</span>
+            </button>
+          </div>
         </div>
       </div>
 
@@ -253,7 +344,7 @@ const TeamTurnBoard: React.FC<TeamTurnBoardProps> = ({
                   Thứ tự trình bày 2 vs 2 — Vòng {currentRound} ({turnInfo.roundLabel})
                 </h3>
                 <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                  Luân phiên PRO → CON → PRO → CON (mỗi thí sinh phát biểu 1 lượt/vòng)
+                  Mỗi vòng 2 lượt (PRO → CON) · Tổng 6 lượt / 3 vòng · Người nói Vòng 1 nói Vòng 3, đồng đội nói Vòng 2
                 </p>
               </div>
               <button

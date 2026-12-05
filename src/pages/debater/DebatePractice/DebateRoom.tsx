@@ -1102,6 +1102,17 @@ const DebateRoom: React.FC = () => {
     userId: number;
     fullName: string;
   } | null>(null);
+  const [remoteMicOpenUser, setRemoteMicOpenUser] = useState<{
+    userId: number;
+    fullName: string;
+  } | null>(null);
+  const [localHandedOffTurn, setLocalHandedOffTurn] = useState<{
+    roundNumber: number;
+    side: string;
+    toUserId: number;
+    toName: string;
+  } | null>(null);
+  const [isPassingMic, setIsPassingMic] = useState(false);
   const [remoteTypingUser, setRemoteTypingUser] = useState<{
     userId: number;
     fullName: string;
@@ -1435,13 +1446,52 @@ const DebateRoom: React.FC = () => {
     !hasDebaterSpokenInCurrentRound;
 
   const mySideLabel = sideLabelOf(myParticipant?.side);
-  const isTeammateSpeaking = Boolean(
+  const currentTurnSideLabel = sideLabelOf(sessionDetails?.currentTurnSide);
+  const effectiveExpectedSpeakerUserId: number | null =
     is2v2 &&
-    isMyP2pTurn &&
-    remoteSpeakingUser !== null &&
-    !isSameUserId(remoteSpeakingUser.userId, currentUserId) &&
-    sideLabelOf(sessionDetails?.participants?.find((p) => isSameUserId(p.userId, remoteSpeakingUser.userId))?.side) === mySideLabel
+    localHandedOffTurn &&
+    localHandedOffTurn.roundNumber === currentRound &&
+    sideLabelOf(localHandedOffTurn.side) === currentTurnSideLabel
+      ? localHandedOffTurn.toUserId
+      : sessionDetails?.currentTurn?.expectedSpeakerUserId ?? null;
+  const effectiveExpectedSpeakerName: string | null =
+    is2v2 &&
+    localHandedOffTurn &&
+    localHandedOffTurn.roundNumber === currentRound &&
+    sideLabelOf(localHandedOffTurn.side) === currentTurnSideLabel
+      ? localHandedOffTurn.toName
+      : sessionDetails?.currentTurn?.expectedSpeakerName ?? null;
+  const effectiveIsMicHandedOff = Boolean(
+    (is2v2 &&
+      localHandedOffTurn &&
+      localHandedOffTurn.roundNumber === currentRound &&
+      sideLabelOf(localHandedOffTurn.side) === currentTurnSideLabel) ||
+      sessionDetails?.currentTurn?.isMicHandedOff
   );
+  const isMandatory2v2Speaker = Boolean(
+    is2v2 &&
+      isMyP2pTurn &&
+      effectiveExpectedSpeakerUserId != null &&
+      isSameUserId(effectiveExpectedSpeakerUserId, currentUserId)
+  );
+  const isLockedToTeammateByTurn = Boolean(
+    is2v2 &&
+      isMyP2pTurn &&
+      effectiveExpectedSpeakerUserId != null &&
+      !isSameUserId(effectiveExpectedSpeakerUserId, currentUserId)
+  );
+  const isTeammateMicActive = Boolean(
+    is2v2 &&
+      isMyP2pTurn &&
+      !isMandatory2v2Speaker &&
+      ((remoteSpeakingUser !== null &&
+        !isSameUserId(remoteSpeakingUser.userId, currentUserId) &&
+        sideLabelOf(sessionDetails?.participants?.find((p) => isSameUserId(p.userId, remoteSpeakingUser.userId))?.side) === mySideLabel) ||
+        (remoteMicOpenUser !== null &&
+          !isSameUserId(remoteMicOpenUser.userId, currentUserId) &&
+          sideLabelOf(sessionDetails?.participants?.find((p) => isSameUserId(p.userId, remoteMicOpenUser.userId))?.side) === mySideLabel))
+  );
+  const isTeammateSpeaking = isLockedToTeammateByTurn || isTeammateMicActive;
   const micLockReason: "opponent" | "teammate" | null = !isP2pOr2v2
     ? null
     : !isMyP2pTurn
@@ -1449,6 +1499,24 @@ const DebateRoom: React.FC = () => {
       : isTeammateSpeaking
         ? "teammate"
         : null;
+
+  const hasTeammateOnMySide = Boolean(
+    is2v2 &&
+      sessionDetails?.participants?.some(
+        (p) => !p.isAI && !isSameUserId(p.userId, currentUserId) && sideLabelOf(p.side) === mySideLabel
+      )
+  );
+  const canPassMicToTeammate = Boolean(
+    is2v2 &&
+      userRoleInRoom === "Debater" &&
+      isMyP2pTurn &&
+      !isPreparing &&
+      !EffectiveDebateCompleted &&
+      !EffectiveExpired &&
+      !isLockedToTeammateByTurn &&
+      !effectiveIsMicHandedOff &&
+      hasTeammateOnMySide
+  );
 
   const canSpeak =
     userRoleInRoom === "Debater" &&
@@ -1496,8 +1564,12 @@ const DebateRoom: React.FC = () => {
                                 : currentRound < 3
                                   ? `Đã hết thời gian phát biểu (00:00). Nhấn "Sang Vòng ${currentRound + 1}" ở trên để tiếp tục.`
                                   : "Đã hết thời gian phát biểu (00:00). Phiên tranh biện đã hoàn tất."
-                              : isTeammateSpeaking
-                                ? "Tắt mic (lượt đồng đội) — Vui lòng chờ đồng đội nói xong và tắt mic."
+                              : isLockedToTeammateByTurn
+                                ? effectiveIsMicHandedOff
+                                  ? `Bạn đã nhường mic lượt này cho đồng đội ${effectiveExpectedSpeakerName || ""}.`
+                                  : `Lượt này thuộc về đồng đội ${effectiveExpectedSpeakerName || "của bạn"} (người nói Vòng 1 sẽ nói Vòng 3, đồng đội nói Vòng 2).`
+                                : isTeammateSpeaking
+                                  ? "Tắt mic (đồng đội đang bật mic) — Chỉ khi đồng đội tắt mic bạn mới có quyền bật mic."
                                 : !isMyP2pTurn
                                   ? "Tắt mic (lượt đối thủ) — Đang chờ lượt phát biểu của đối thủ..."
                                   : undefined;
@@ -2084,10 +2156,12 @@ const DebateRoom: React.FC = () => {
   }, [isP2pOr2v2, sessionDetails?.participants, currentUserId, mySide]);
 
   const myNumericUserId = currentUserId != null && Number.isFinite(Number(currentUserId)) ? Number(currentUserId) : null;
-  // Auto-mute outbound WebRTC mic whenever it is NOT my turn or another player is speaking
+  // Auto-mute outbound WebRTC mic whenever it is NOT my turn or teammate holds mic/turn (never lock mandatory speaker)
   const isP2pMicMutedByTurn =
     isP2pOr2v2 &&
-    (!isMyP2pTurn || isTeammateSpeaking || (remoteSpeakingUser !== null && !isSameUserId(remoteSpeakingUser.userId, currentUserId)));
+    (!isMyP2pTurn ||
+      isTeammateSpeaking ||
+      (!isMandatory2v2Speaker && remoteSpeakingUser !== null && !isSameUserId(remoteSpeakingUser.userId, currentUserId)));
   // P2P mutual preparation ready state (when all human debaters click ready, Backend starts the round immediately)
   const [prepReadyUserIds, setPrepReadyUserIds] = useState<number[]>([]);
   const [isMarkingPrepReady, setIsMarkingPrepReady] = useState(false);
@@ -2555,6 +2629,13 @@ const DebateRoom: React.FC = () => {
     // The others do not hear me while it is not my turn, nor during my team's private call
     muteMic: isP2pMicMutedByTurn || teamCall.isActive,
   });
+
+  // In 2v2: broadcast live mic on/off state when it is my team's turn so my teammate is auto-muted while my mic is open
+  useEffect(() => {
+    if (!is2v2 || !isBackendSession || userRoleInRoom !== "Debater" || isPreparing || !isMyP2pTurn) return;
+    const isMyLiveMicOpen = roomVideo.micOn && !isP2pMicMutedByTurn && !isLockedToTeammateByTurn;
+    void debateHubService.sendMicStatus(isMyLiveMicOpen);
+  }, [is2v2, isBackendSession, userRoleInRoom, isPreparing, isMyP2pTurn, roomVideo.micOn, isP2pMicMutedByTurn, isLockedToTeammateByTurn]);
   // The P2P camera panel speaks in the call states ("ended" for a closed connection)
   const p2pPeerStates = useMemo(
     () =>
@@ -2735,6 +2816,41 @@ const DebateRoom: React.FC = () => {
         }
       }
     },
+    onMicStatusChanged: (data) => {
+      if (!isSameUserId(data.userId, currentUserId) && data.userId != null) {
+        if (data.isMicOn) {
+          setRemoteMicOpenUser({ userId: data.userId, fullName: data.fullName });
+        } else {
+          setRemoteMicOpenUser((prev) => (prev?.userId === data.userId ? null : prev));
+        }
+      }
+    },
+    onTeamMicHandedOff: (data) => {
+      setLocalHandedOffTurn({
+        roundNumber: data.roundNumber,
+        side: data.side,
+        toUserId: data.toUserId,
+        toName: data.toName,
+      });
+      setRemoteMicOpenUser(null);
+      if (isSameUserId(data.toUserId, currentUserId)) {
+        setRoomFeedback({
+          text: `Đồng đội ${data.fromName} đã nhường mic cho bạn. Bạn bắt buộc phát biểu trong lượt này!`,
+          type: "info",
+        });
+      } else if (isSameUserId(data.fromUserId, currentUserId)) {
+        setRoomFeedback({
+          text: `Bạn đã nhường mic lượt này cho đồng đội ${data.toName}.`,
+          type: "info",
+        });
+      } else {
+        setRoomFeedback({
+          text: `${data.fromName} đã nhường mic lượt này cho ${data.toName}.`,
+          type: "info",
+        });
+      }
+      if (numSessionId) void loadBackendSession(numSessionId);
+    },
     onTypingStatusChanged: (data) => {
       if (!isSameUserId(data.userId, currentUserId)) {
         if (remoteTypingExpiryRef.current !== null) {
@@ -2787,6 +2903,8 @@ const DebateRoom: React.FC = () => {
     },
     onArgumentSubmitted: (data) => {
       setRemoteSpeakingUser(null);
+      setRemoteMicOpenUser(null);
+      setLocalHandedOffTurn(null);
       setRemoteTypingUser(null);
       setRemoteLiveTranscript(null);
       const isTeammateSubmit =
@@ -6050,7 +6168,7 @@ const DebateRoom: React.FC = () => {
         </div>
       ) : (
         /* ── MAIN CONVERSATION + LEFT CAMERA SPLIT (AI) + COLLAPSIBLE AI ASSISTANCE PANEL ── */
-        <div className="flex-1 flex flex-col lg:flex-row min-h-0 relative overflow-hidden">
+        <div className="flex-1 flex flex-col lg:flex-row min-h-0 relative overflow-clip">
           {/* AI practice: own camera + own expression analysis; a 1v1/2v2/competition debater: the P2P panel (own analysis + the others' cameras) */}
           {!isP2pOr2v2 ? (
             <AiCameraPanel
@@ -6113,7 +6231,7 @@ const DebateRoom: React.FC = () => {
           ) : null}
 
           {/* Primary Chat Column */}
-          <div className="flex-1 flex flex-col min-w-0 min-h-0">
+          <div className="flex-1 flex flex-col min-w-0 min-h-0 overflow-hidden">
             {isP2pOr2v2 && !EffectiveDebateCompleted && videoTiles.length > 0 && userRoleInRoom !== "Debater" && (
               <div className="mx-auto w-full max-w-xl px-4 pt-3">
                 <RoomVideoGrid
@@ -6132,6 +6250,28 @@ const DebateRoom: React.FC = () => {
                 currentUserId={currentUserId}
                 remoteSpeakingUser={remoteSpeakingUser}
                 isCurrentUserRecording={isRecording}
+                expectedSpeakerUserId={effectiveExpectedSpeakerUserId}
+                expectedSpeakerName={effectiveExpectedSpeakerName}
+                isMicHandedOff={effectiveIsMicHandedOff}
+                canPassMic={canPassMicToTeammate}
+                isPassingMic={isPassingMic}
+                onPassMic={async () => {
+                  if (isPassingMic) return;
+                  setIsPassingMic(true);
+                  try {
+                    if (isRecording) {
+                      setIsRecording(false);
+                    }
+                    void debateHubService.sendMicStatus(false);
+                    void debateHubService.sendSpeakingStatus(false);
+                    const res = await debateHubService.passMicToTeammate();
+                    if (!res.ok) {
+                      setRoomFeedback({ text: res.message || "Không thể nhường mic lúc này.", type: "error" });
+                    }
+                  } finally {
+                    setIsPassingMic(false);
+                  }
+                }}
               />
             )}
             {!remoteSpeakingUser && !remoteLiveTranscript && remoteTypingUser && (

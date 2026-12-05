@@ -83,17 +83,27 @@ const DebateChat: React.FC<DebateChatProps> = ({
     }
   }, [checkIfNearBottom]);
 
+  const scrollContainerToBottom = useCallback((behavior: ScrollBehavior = "auto") => {
+    const el = scrollContainerRef.current;
+    if (!el) return;
+    if (typeof el.scrollTo === "function") {
+      el.scrollTo({ top: el.scrollHeight, behavior });
+    } else {
+      el.scrollTop = el.scrollHeight;
+    }
+  }, []);
+
   const scrollToBottom = useCallback((behavior: ScrollBehavior = "smooth") => {
-    messagesEndRef.current?.scrollIntoView({ behavior });
+    scrollContainerToBottom(behavior);
     isNearBottomRef.current = true;
     setHasUnreadBelow(false);
     setIsNearBottom(true);
-  }, []);
+  }, [scrollContainerToBottom]);
 
   // On entering the page, show the end of the conversation once (also for a finished debate)
   useEffect(() => {
-    messagesEndRef.current?.scrollIntoView({ behavior: "auto" });
-  }, []);
+    scrollContainerToBottom("auto");
+  }, [scrollContainerToBottom]);
 
   // Auto-scroll ONLY when a new message arrived (count grew or the last id changed), and only if the user
   // is near the bottom. Re-renders, polling, the clock and scrolling itself never move the view.
@@ -140,9 +150,9 @@ const DebateChat: React.FC<DebateChatProps> = ({
   useEffect(() => {
     // Only the scroll itself: no setState per streamed chunk (the scroll event updates the flags when they change)
     if (liveAiSpeech && isNearBottomRef.current) {
-      messagesEndRef.current?.scrollIntoView({ behavior: "auto" });
+      scrollContainerToBottom("auto");
     }
-  }, [liveAiSpeech]);
+  }, [liveAiSpeech, scrollContainerToBottom]);
 
   const round1Messages = messages.filter((m) => m.roundNumber === 1);
   const round2Messages = messages.filter((m) => m.roundNumber === 2);
