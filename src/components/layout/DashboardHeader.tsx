@@ -6,6 +6,7 @@ import {
   ChevronRight,
   Coins,
   CreditCard,
+  Gift,
   History,
   Loader2,
   Menu,
@@ -22,6 +23,7 @@ import { useTheme } from "../../hooks/useTheme";
 import { useAuth } from "../../hooks/useAuth";
 import { useCredit } from "../../hooks/useCredit";
 import paymentApi from "../../api/paymentApi";
+import type { RewardStatusResponse } from "../../types";
 import { getAvailableWorkspaces, resolveActiveWorkspace } from "../../utils/roleRedirect";
 
 export interface DashboardHeaderProps {
@@ -95,6 +97,8 @@ const DashboardHeader: React.FC<DashboardHeaderProps> = ({
   const hasOrganizerAccess = availableWorkspaces.includes("Organizer");
   const [resourceOpen, setResourceOpen] = useState(false);
   const [redeemingPass, setRedeemingPass] = useState(false);
+  const [claimingDaily, setClaimingDaily] = useState(false);
+  const [rewardStatus, setRewardStatus] = useState<RewardStatusResponse | null>(null);
   const [redeemFeedback, setRedeemFeedback] = useState<{ type: "success" | "error"; text: string } | null>(null);
   const popoverRef = useRef<HTMLDivElement>(null);
 
@@ -111,11 +115,57 @@ const DashboardHeader: React.FC<DashboardHeaderProps> = ({
 
   const totalOrgRights = organizerEntitlements?.totalRemainingRights ?? null;
   const scaleCounts = organizerEntitlements?.remainingByScale ?? {};
-  const REDEEM_PASS_COST = 200;
-  const redeemablePasses = rewardPoints !== null ? Math.floor(rewardPoints / REDEEM_PASS_COST) : null;
+  const redeemPassCost = rewardStatus?.redeemDebatePassCost ?? 200;
+  const redeemablePasses = rewardPoints !== null ? Math.floor(rewardPoints / redeemPassCost) : null;
+
+  useEffect(() => {
+    if (!resourceOpen || isOrganizerWorkspace || isAdminWorkspace) return;
+    let cancelled = false;
+    paymentApi
+      .getRewardStatus()
+      .then((res) => {
+        if (!cancelled && res?.success && res.data) {
+          setRewardStatus(res.data);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [resourceOpen, isOrganizerWorkspace, isAdminWorkspace]);
+
+  const handleQuickClaimDaily = async () => {
+    if (claimingDaily || !rewardStatus?.canClaimDailyLogin) return;
+    setClaimingDaily(true);
+    setRedeemFeedback(null);
+    try {
+      const res = await paymentApi.claimDailyLoginReward();
+      if (res?.success && res.data) {
+        await refreshBalance();
+        setRewardStatus((prev) => (prev ? { ...prev, canClaimDailyLogin: false } : prev));
+        setRedeemFeedback({
+          type: "success",
+          text: `Đã nhận +${(res.data.creditAmount ?? rewardStatus.dailyLoginAmount).toLocaleString("vi-VN")} điểm thưởng điểm danh hôm nay!`,
+        });
+      } else {
+        setRedeemFeedback({
+          type: "error",
+          text: res?.message || "Không thể nhận điểm thưởng hôm nay.",
+        });
+      }
+    } catch (err: unknown) {
+      const e = err as { message?: string; response?: { data?: { message?: string } } };
+      setRedeemFeedback({
+        type: "error",
+        text: e?.response?.data?.message || e?.message || "Không thể nhận điểm thưởng hôm nay.",
+      });
+    } finally {
+      setClaimingDaily(false);
+    }
+  };
 
   const handleQuickRedeemPass = async () => {
-    if (redeemingPass || (rewardPoints ?? 0) < REDEEM_PASS_COST) return;
+    if (redeemingPass || (rewardPoints ?? 0) < redeemPassCost) return;
     setRedeemingPass(true);
     setRedeemFeedback(null);
     try {
@@ -413,7 +463,7 @@ const DashboardHeader: React.FC<DashboardHeaderProps> = ({
                         </div>
                         {rewardPoints !== null && (
                           <p className="mt-1 text-(length:--text-caption) text-label-secondary">
-                            Quy đổi: <strong>{REDEEM_PASS_COST} điểm = 1 lượt Tranh biện AI</strong> • Đổi được{" "}
+                            Quy đổi: <strong>{redeemPassCost} điểm = 1 lượt Tranh biện AI</strong> • Đổi được{" "}
                             <strong>{(redeemablePasses ?? 0).toLocaleString("vi-VN")} lượt</strong>
                           </p>
                         )}
@@ -427,10 +477,35 @@ const DashboardHeader: React.FC<DashboardHeaderProps> = ({
                             {redeemFeedback.text}
                           </p>
                         )}
-                        <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
+                        <div className="mt-2.5 flex flex-wrap items-center gap-2">
+                          {rewardStatus && (
+                            <button
+                              type="button"
+                              disabled={claimingDaily || !rewardStatus.canClaimDailyLogin}
+                              onClick={() => void handleQuickClaimDaily()}
+                              className={`inline-flex min-h-8 items-center gap-1.5 rounded-ap-pill px-3 py-1 text-(length:--text-caption) font-semibold transition-opacity ${
+                                rewardStatus.canClaimDailyLogin
+                                  ? "cursor-pointer bg-accent text-accent-contrast hover:opacity-90"
+                                  : "cursor-default bg-canvas-secondary text-label-secondary"
+                              } disabled:opacity-60`}
+                            >
+                              {claimingDaily ? (
+                                <Loader2 size={12} className="animate-spin" />
+                              ) : (
+                                <Gift size={12} />
+                              )}
+                              <span>
+                                {claimingDaily
+                                  ? "Đang nhận..."
+                                  : rewardStatus.canClaimDailyLogin
+                                    ? `Điểm danh +${rewardStatus.dailyLoginAmount} điểm`
+                                    : "Đã điểm danh hôm nay"}
+                              </span>
+                            </button>
+                          )}
                           <button
                             type="button"
-                            disabled={redeemingPass || (rewardPoints ?? 0) < REDEEM_PASS_COST}
+                            disabled={redeemingPass || (rewardPoints ?? 0) < redeemPassCost}
                             onClick={() => void handleQuickRedeemPass()}
                             className="inline-flex min-h-8 cursor-pointer items-center gap-1.5 rounded-ap-pill bg-ap-success px-3 py-1 text-(length:--text-caption) font-semibold text-white transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
                           >
@@ -440,9 +515,11 @@ const DashboardHeader: React.FC<DashboardHeaderProps> = ({
                               <Swords size={12} />
                             )}
                             <span>
-                              {redeemingPass ? "Đang đổi..." : `Đổi ${REDEEM_PASS_COST} điểm → 1 lượt`}
+                              {redeemingPass ? "Đang đổi..." : `Đổi ${redeemPassCost} điểm → 1 lượt`}
                             </span>
                           </button>
+                        </div>
+                        <div className="mt-2">
                           <Link
                             to="/debater/payments?tab=rewards"
                             onClick={() => setResourceOpen(false)}
