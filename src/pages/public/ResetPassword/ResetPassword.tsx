@@ -151,14 +151,14 @@ const ResetPassword: React.FC = () => {
 
       {/* Alert Messages */}
       {error && (
-        <div className="p-3.5 mb-4 text-xs sm:text-sm rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800/40 text-rose-700 dark:text-rose-300 font-medium animate-fade-in flex items-start gap-2.5">
+        <div role="alert" className="p-3.5 mb-4 text-xs sm:text-sm rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800/40 text-rose-700 dark:text-rose-300 font-medium animate-fade-in flex items-start gap-2.5">
           <AlertCircle size={17} className="text-rose-500 shrink-0 mt-0.5" />
           <span>{error}</span>
         </div>
       )}
 
       {successMsg && (
-        <div className="p-3.5 mb-4 text-xs sm:text-sm rounded-xl bg-blue-50 dark:bg-[rgba(59,130,246,0.12)] border border-blue-200 dark:border-[rgba(59,130,246,0.25)] text-blue-700 dark:text-[#60A5FA] font-medium animate-fade-in flex items-center gap-2.5">
+        <div data-toast="success" className="p-3.5 mb-4 text-xs sm:text-sm rounded-xl bg-blue-50 dark:bg-[rgba(59,130,246,0.12)] border border-blue-200 dark:border-[rgba(59,130,246,0.25)] text-blue-700 dark:text-[#60A5FA] font-medium animate-fade-in flex items-center gap-2.5">
           <CheckCircle2 size={18} className="text-blue-600 dark:text-[#60A5FA] shrink-0" />
           <span>{successMsg}</span>
         </div>

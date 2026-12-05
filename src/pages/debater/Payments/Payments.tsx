@@ -715,6 +715,7 @@ const Payments: React.FC<PaymentsProps> = ({ workspace = "debater" }) => {
       {paymentSuccessMsg && (
         <div
           role="status"
+          data-toast="success"
           className="flex items-center justify-between gap-3 rounded-2xl border border-emerald-200 bg-emerald-50 dark:border-emerald-800/60 dark:bg-emerald-950/40 px-4 py-3 text-sm font-medium text-emerald-800 dark:text-emerald-200"
         >
           <div className="flex items-center gap-2.5">
@@ -745,6 +746,7 @@ const Payments: React.FC<PaymentsProps> = ({ workspace = "debater" }) => {
       {paymentPendingMsg && (
         <div
           role="status"
+          data-toast="info"
           className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-sky-200 bg-sky-50 dark:border-sky-800/60 dark:bg-sky-950/40 px-4 py-3 text-sm font-medium text-sky-900 dark:text-sky-200"
         >
           <div className="flex items-center gap-2.5">
@@ -1858,7 +1860,7 @@ const Payments: React.FC<PaymentsProps> = ({ workspace = "debater" }) => {
 
             <form onSubmit={handleUpgradeSubmit} className="mt-5 space-y-4">
               {upgradeError && (
-                <div className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-medium text-rose-700 dark:border-rose-800 dark:bg-rose-950/40 dark:text-rose-300">
+                <div role="alert" className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-medium text-rose-700 dark:border-rose-800 dark:bg-rose-950/40 dark:text-rose-300">
                   {upgradeError}
                 </div>
               )}

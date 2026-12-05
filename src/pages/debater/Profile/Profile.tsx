@@ -455,7 +455,7 @@ const DebaterProfile: React.FC = () => {
       )}
 
       {success && (
-        <div role="status" className="flex items-center gap-(--s-3) rounded-ap-md bg-accent-soft p-(--s-3) text-(length:--text-callout) text-label animate-fade-in">
+        <div role="status" data-toast="success" className="flex items-center gap-(--s-3) rounded-ap-md bg-accent-soft p-(--s-3) text-(length:--text-callout) text-label animate-fade-in">
           <CheckCircle2 size={18} className="shrink-0 text-accent" aria-hidden="true" />
           <span>{success}</span>
         </div>

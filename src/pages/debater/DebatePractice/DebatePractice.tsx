@@ -16,6 +16,7 @@ import {
   Swords,
 } from "lucide-react";
 import { debateApi, topicApi } from "../../../api";
+import { emitGlobalToast } from "../../../components/common/GlobalAlertToaster";
 import PracticeStartPanel, { type AIDifficultyLevel } from "../../../components/debate/practice/PracticeStartPanel";
 import { DebateHistoryItemDto, Topic } from "../../../types";
 import { readActiveDebateSession } from "../../../hooks/useDebateNavigationGuard";
@@ -276,10 +277,13 @@ const DebatePractice: React.FC = () => {
     const localError = validateCustomMotionLocal(trimmed);
     if (localError) {
       setCustomError(localError);
+      emitGlobalToast(localError, "error");
       return;
     }
     if (!customCategory) {
-      setCustomError("Vui lòng chọn danh mục cho chủ đề (Giáo dục, Công nghệ hoặc Xã hội).");
+      const catError = "Vui lòng chọn danh mục cho chủ đề (Giáo dục, Công nghệ hoặc Xã hội).";
+      setCustomError(catError);
+      emitGlobalToast(catError, "error");
       return;
     }
 
@@ -311,7 +315,9 @@ const DebatePractice: React.FC = () => {
         return;
       }
       const e = err as { message?: string; response?: { data?: { message?: string } } };
-      setCustomError(e.response?.data?.message || e.message || "Lỗi khởi tạo phiên tranh biện với máy chủ.");
+      const apiMsg = e.response?.data?.message || e.message || "Lỗi khởi tạo phiên tranh biện với máy chủ.";
+      setCustomError(apiMsg);
+      emitGlobalToast(apiMsg, "error");
       submittingRef.current = false;
       setSubmitting(false);
     }

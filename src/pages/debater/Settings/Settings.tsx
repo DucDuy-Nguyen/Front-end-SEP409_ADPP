@@ -258,14 +258,14 @@ const Settings: React.FC = () => {
       </div>
 
       {error && (
-        <div className="p-3.5 text-xs sm:text-sm rounded-xl bg-rose-50 border border-rose-200 text-rose-700 font-medium animate-fade-in flex items-start gap-2.5">
+        <div role="alert" className="p-3.5 text-xs sm:text-sm rounded-xl bg-rose-50 border border-rose-200 text-rose-700 font-medium animate-fade-in flex items-start gap-2.5">
           <AlertCircle size={17} className="text-rose-500 shrink-0 mt-0.5" />
           <span>{error}</span>
         </div>
       )}
 
       {success && (
-        <div className="p-3.5 text-xs sm:text-sm rounded-xl bg-blue-50 border border-blue-200 text-blue-700 font-medium animate-fade-in flex items-center gap-2.5">
+        <div data-toast="success" className="p-3.5 text-xs sm:text-sm rounded-xl bg-blue-50 border border-blue-200 text-blue-700 font-medium animate-fade-in flex items-center gap-2.5">
           <CheckCircle2 size={18} className="text-[#0B5ED7] shrink-0" />
           <span>{success}</span>
         </div>

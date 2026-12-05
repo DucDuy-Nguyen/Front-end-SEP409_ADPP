@@ -250,14 +250,14 @@ const JudgeEvaluationModal: React.FC<Props> = ({
 
         {/* Alert Messages */}
         {errorMsg && (
-          <div className="m-4 mb-0 p-3 bg-rose-50 border border-rose-200 text-rose-700 text-xs rounded-xl flex items-center gap-2">
+          <div role="alert" className="m-4 mb-0 p-3 bg-rose-50 border border-rose-200 text-rose-700 text-xs rounded-xl flex items-center gap-2">
             <AlertCircle size={14} className="shrink-0" />
             <span>{errorMsg}</span>
           </div>
         )}
 
         {successMsg && (
-          <div className="m-4 mb-0 p-3 bg-blue-50 border border-blue-200 text-blue-700 text-xs rounded-xl flex items-center gap-2">
+          <div data-toast="success" className="m-4 mb-0 p-3 bg-blue-50 border border-blue-200 text-blue-700 text-xs rounded-xl flex items-center gap-2">
             <CheckCircle2 size={14} className="shrink-0" />
             <span>{successMsg}</span>
           </div>

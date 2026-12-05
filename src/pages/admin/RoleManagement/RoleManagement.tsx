@@ -173,7 +173,7 @@ const RoleManagement: React.FC = () => {
       </div>
 
       {error && (
-        <div className="p-3.5 rounded-2xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 text-rose-700 text-xs font-medium flex items-center gap-2">
+        <div role="alert" className="p-3.5 rounded-2xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 text-rose-700 text-xs font-medium flex items-center gap-2">
           <AlertCircle size={16} className="text-rose-500 shrink-0" />
           <span>{error}</span>
         </div>

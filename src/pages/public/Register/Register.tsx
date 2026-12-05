@@ -457,7 +457,7 @@ const Register: React.FC<RegisterProps> = ({ accountType = "Debater" }) => {
       )}
 
       {successMsg && (
-        <div role="status" className="mb-(--s-4) flex items-center gap-(--s-3) rounded-ap-md bg-accent-soft p-(--s-3) text-(length:--text-callout) text-label">
+        <div role="status" data-toast="success" className="mb-(--s-4) flex items-center gap-(--s-3) rounded-ap-md bg-accent-soft p-(--s-3) text-(length:--text-callout) text-label">
           <CheckCircle2 size={18} className="shrink-0 text-accent" aria-hidden="true" />
           <span>{successMsg}</span>
         </div>

@@ -87,7 +87,7 @@ const ForgotPassword: React.FC = () => {
 
       {/* Alert Messages */}
       {error && (
-        <div className="p-3.5 mb-4 text-xs sm:text-sm rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800/40 text-rose-700 dark:text-rose-300 font-medium animate-fade-in flex items-start gap-2.5">
+        <div role="alert" className="p-3.5 mb-4 text-xs sm:text-sm rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800/40 text-rose-700 dark:text-rose-300 font-medium animate-fade-in flex items-start gap-2.5">
           <AlertCircle size={17} className="text-rose-500 shrink-0 mt-0.5" />
           <span>{error}</span>
         </div>
@@ -96,6 +96,7 @@ const ForgotPassword: React.FC = () => {
       {successMsg && (
         <div
           data-testid="forgot-password-success"
+          data-toast="success"
           className="p-3.5 mb-4 text-xs sm:text-sm rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800/50 text-emerald-700 dark:text-emerald-300 font-medium animate-fade-in flex items-center gap-2.5"
         >
           <CheckCircle2 size={18} className="text-emerald-600 dark:text-emerald-400 shrink-0" />

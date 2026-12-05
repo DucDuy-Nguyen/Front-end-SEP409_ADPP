@@ -238,6 +238,8 @@ const PublicDebateRooms: React.FC = () => {
 
       {feedback && (
         <div
+          role={feedback.type === "error" ? "alert" : "status"}
+          data-toast={feedback.type === "error" ? "error" : "success"}
           className={`flex items-center gap-2 rounded-xl border px-4 py-2.5 text-xs font-semibold ${
             feedback.type === "error"
               ? "border-rose-200 bg-rose-50 text-rose-700 dark:border-rose-800 dark:bg-rose-950/40 dark:text-rose-300"

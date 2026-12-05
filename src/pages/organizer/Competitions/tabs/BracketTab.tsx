@@ -411,7 +411,7 @@ const BracketTab: React.FC<Props> = ({ competition, judges, isOwner, isJudge = f
         </div>
       )}
       {notice && (
-        <div role="status" className="flex items-center gap-(--s-2) rounded-ap-md bg-accent-soft p-(--s-3) text-(length:--text-callout)">
+        <div role="status" data-toast="success" className="flex items-center gap-(--s-2) rounded-ap-md bg-accent-soft p-(--s-3) text-(length:--text-callout)">
           <CheckCircle2 size={16} className="shrink-0 text-accent" aria-hidden="true" />
           {notice}
         </div>

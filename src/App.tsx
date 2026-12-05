@@ -4,6 +4,7 @@ import { AuthProvider } from "./context/AuthContext";
 import { ThemeProvider } from "./context/ThemeContext";
 import { CreditProvider } from "./context/CreditContext";
 import AppRoutes from "./routes/AppRoutes";
+import GlobalAlertToaster from "./components/common/GlobalAlertToaster";
 
 const App: React.FC = () => {
   return (
@@ -12,6 +13,7 @@ const App: React.FC = () => {
         <AuthProvider>
           <CreditProvider>
             <AppRoutes />
+            <GlobalAlertToaster />
           </CreditProvider>
         </AuthProvider>
       </ThemeProvider>
