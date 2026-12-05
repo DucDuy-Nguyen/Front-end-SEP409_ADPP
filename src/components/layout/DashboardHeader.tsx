@@ -21,6 +21,7 @@ import NotificationBell from "../notifications/NotificationBell";
 import { useTheme } from "../../hooks/useTheme";
 import { useAuth } from "../../hooks/useAuth";
 import { useCredit } from "../../hooks/useCredit";
+import paymentApi from "../../api/paymentApi";
 import { getAvailableWorkspaces, resolveActiveWorkspace } from "../../utils/roleRedirect";
 
 export interface DashboardHeaderProps {
@@ -89,9 +90,12 @@ const DashboardHeader: React.FC<DashboardHeaderProps> = ({
   const location = useLocation();
   const activeWorkspace = resolveActiveWorkspace(location.pathname, user, role);
   const availableWorkspaces = getAvailableWorkspaces(user);
+  const isAdminWorkspace = activeWorkspace === "Admin";
   const isOrganizerWorkspace = activeWorkspace === "Organizer";
   const hasOrganizerAccess = availableWorkspaces.includes("Organizer");
   const [resourceOpen, setResourceOpen] = useState(false);
+  const [redeemingPass, setRedeemingPass] = useState(false);
+  const [redeemFeedback, setRedeemFeedback] = useState<{ type: "success" | "error"; text: string } | null>(null);
   const popoverRef = useRef<HTMLDivElement>(null);
 
   const remainingPasses = debatePasses?.totalRemainingPasses ?? null;
@@ -107,7 +111,37 @@ const DashboardHeader: React.FC<DashboardHeaderProps> = ({
 
   const totalOrgRights = organizerEntitlements?.totalRemainingRights ?? null;
   const scaleCounts = organizerEntitlements?.remainingByScale ?? {};
-  const estimatedHints = rewardPoints !== null ? Math.floor(rewardPoints / 5) : null;
+  const REDEEM_PASS_COST = 200;
+  const redeemablePasses = rewardPoints !== null ? Math.floor(rewardPoints / REDEEM_PASS_COST) : null;
+
+  const handleQuickRedeemPass = async () => {
+    if (redeemingPass || (rewardPoints ?? 0) < REDEEM_PASS_COST) return;
+    setRedeemingPass(true);
+    setRedeemFeedback(null);
+    try {
+      const res = await paymentApi.redeemDebatePass(1);
+      if (res?.success && res.data) {
+        await Promise.all([refreshBalance(), refreshEntitlements()]);
+        setRedeemFeedback({
+          type: "success",
+          text: `Đã đổi thành công ${res.data.passesGranted} lượt Tranh biện AI (-${res.data.pointsSpent} điểm)!`,
+        });
+      } else {
+        setRedeemFeedback({
+          type: "error",
+          text: res?.message || "Không thể đổi điểm thưởng lúc này.",
+        });
+      }
+    } catch (err: unknown) {
+      const e = err as { message?: string; response?: { data?: { message?: string } } };
+      setRedeemFeedback({
+        type: "error",
+        text: e?.response?.data?.message || e?.message || "Không thể đổi điểm thưởng lúc này.",
+      });
+    } finally {
+      setRedeemingPass(false);
+    }
+  };
 
   useEffect(() => {
     setResourceOpen(false);
@@ -179,7 +213,7 @@ const DashboardHeader: React.FC<DashboardHeaderProps> = ({
       <div className="flex items-center gap-2 sm:gap-3">
         {action && <div>{action}</div>}
 
-        {user && (
+        {user && !isAdminWorkspace && (
           <div className="relative flex items-center gap-2" ref={popoverRef}>
             <button
               type="button"
@@ -379,15 +413,40 @@ const DashboardHeader: React.FC<DashboardHeaderProps> = ({
                         </div>
                         {rewardPoints !== null && (
                           <p className="mt-1 text-(length:--text-caption) text-label-secondary">
-                            Gợi ý AI: <strong>5 điểm/lần</strong> • Ước tính tối đa{" "}
-                            <strong>~{(estimatedHints ?? 0).toLocaleString("vi-VN")} lần</strong>
+                            Quy đổi: <strong>{REDEEM_PASS_COST} điểm = 1 lượt Tranh biện AI</strong> • Đổi được{" "}
+                            <strong>{(redeemablePasses ?? 0).toLocaleString("vi-VN")} lượt</strong>
                           </p>
                         )}
-                        <div className="mt-2">
+                        {redeemFeedback && (
+                          <p
+                            role="status"
+                            className={`mt-1.5 text-(length:--text-caption) font-medium ${
+                              redeemFeedback.type === "success" ? "text-ap-success" : "text-ap-danger"
+                            }`}
+                          >
+                            {redeemFeedback.text}
+                          </p>
+                        )}
+                        <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
+                          <button
+                            type="button"
+                            disabled={redeemingPass || (rewardPoints ?? 0) < REDEEM_PASS_COST}
+                            onClick={() => void handleQuickRedeemPass()}
+                            className="inline-flex min-h-8 cursor-pointer items-center gap-1.5 rounded-ap-pill bg-ap-success px-3 py-1 text-(length:--text-caption) font-semibold text-white transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
+                          >
+                            {redeemingPass ? (
+                              <Loader2 size={12} className="animate-spin" />
+                            ) : (
+                              <Swords size={12} />
+                            )}
+                            <span>
+                              {redeemingPass ? "Đang đổi..." : `Đổi ${REDEEM_PASS_COST} điểm → 1 lượt`}
+                            </span>
+                          </button>
                           <Link
                             to="/debater/payments?tab=rewards"
                             onClick={() => setResourceOpen(false)}
-                            className="inline-flex min-h-9 items-center gap-1 text-(length:--text-caption) font-medium text-ap-success hover:underline"
+                            className="inline-flex min-h-8 items-center gap-1 text-(length:--text-caption) font-medium text-ap-success hover:underline"
                           >
                             <History size={12} />
                             <span>Xem lịch sử điểm thưởng</span>
