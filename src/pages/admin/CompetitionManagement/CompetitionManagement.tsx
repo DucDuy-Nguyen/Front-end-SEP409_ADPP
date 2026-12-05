@@ -311,8 +311,8 @@ const AdminCompetitionManagement: React.FC = () => {
             </thead>
             <tbody className={`divide-y divide-separator ${loading ? "opacity-60" : ""}`}>
               {items.map((c) => (
-                <tr key={c.competitionId} data-testid="competition-row" className="transition-colors duration-(--t-fast) hover:bg-canvas-secondary">
-                  <td className="px-(--s-4) py-(--s-3)">
+                <tr key={c.competitionId} data-testid="competition-row" className="align-middle transition-colors duration-(--t-fast) hover:bg-canvas-secondary">
+                  <td className="min-w-[220px] px-(--s-4) py-(--s-3)">
                     <div className="flex items-center gap-(--s-3)">
                       <CompetitionCover imageUrl={c.imageUrl} title={c.title} size="thumb" className="aspect-video w-16 shrink-0 rounded-ap-sm" />
                       <div className="min-w-0">
@@ -323,7 +323,7 @@ const AdminCompetitionManagement: React.FC = () => {
                       </div>
                     </div>
                   </td>
-                  <td className="px-(--s-4) py-(--s-3)">
+                  <td className="min-w-[160px] px-(--s-4) py-(--s-3)">
                     <p className="font-medium">{c.organizerName}</p>
                     <p className="text-(length:--text-caption) text-label-secondary">{c.organizerEmail || "—"}</p>
                   </td>
@@ -331,7 +331,7 @@ const AdminCompetitionManagement: React.FC = () => {
                     <CompetitionStatusBadge status={c.status} />
                   </td>
                   <td className="px-(--s-4) py-(--s-3) whitespace-nowrap">
-                    <span className={`${badge} whitespace-nowrap ${approvalTone(c.approvalStatus)}`}>{approvalLabel(c.approvalStatus)}</span>
+                    <span className={`${badge} ${approvalTone(c.approvalStatus)}`}>{approvalLabel(c.approvalStatus)}</span>
                     {c.approvalStatus === "Pending" && c.expectedReviewBy && (
                       <p className="mt-1 whitespace-nowrap text-(length:--text-caption) text-label-secondary">hạn {formatLocalDateTime(c.expectedReviewBy)}</p>
                     )}
@@ -344,13 +344,13 @@ const AdminCompetitionManagement: React.FC = () => {
                     {c.maxParticipants != null && <span className="text-label-secondary">/{c.maxParticipants}</span>}
                   </td>
                   <td className="px-(--s-4) py-(--s-3) whitespace-nowrap text-label-secondary">{formatLocalDateTime(c.startDate) || "—"}</td>
-                  <td className="px-(--s-4) py-(--s-3)">
+                  <td className="px-(--s-4) py-(--s-3) whitespace-nowrap">
                     <div className="flex items-center justify-end gap-(--s-2)">
-                      <Link to={`/admin/competitions/${c.competitionId}`} className={secondaryBtn}>
+                      <Link to={`/admin/competitions/${c.competitionId}`} className={`${secondaryBtn} whitespace-nowrap`}>
                         Xem
                       </Link>
                       {c.approvalStatus === "Pending" && (
-                        <Link to={`/admin/competition-reviews/${c.competitionId}`} className={secondaryBtn}>
+                        <Link to={`/admin/competition-reviews/${c.competitionId}`} className={`${secondaryBtn} whitespace-nowrap`}>
                           Duyệt
                         </Link>
                       )}

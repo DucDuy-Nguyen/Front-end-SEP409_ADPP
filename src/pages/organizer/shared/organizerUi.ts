@@ -14,7 +14,7 @@ export const dangerBtn =
 export const fieldClass =
   "h-11 w-full rounded-ap-md border border-transparent bg-canvas-secondary px-(--s-4) text-(length:--text-callout) text-label outline-none placeholder:text-label-tertiary focus-visible:border-accent focus-visible:ring-4 focus-visible:ring-accent/25";
 
-export const badge = "inline-flex items-center gap-1 rounded-full px-(--s-3) py-0.5 text-(length:--text-caption) font-medium";
+export const badge = "inline-flex items-center gap-1 whitespace-nowrap rounded-full px-(--s-3) py-0.5 text-(length:--text-caption) font-medium";
 
 export const STATUS_LABEL: Record<string, string> = {
   Draft: "Nháp",

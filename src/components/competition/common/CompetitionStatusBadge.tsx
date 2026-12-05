@@ -47,12 +47,12 @@ export const getStatusStyle = (status: string): string => {
 const CompetitionStatusBadge: React.FC<Props> = ({ status, className = "" }) => {
   return (
     <span
-      className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-bold border transition-colors ${getStatusStyle(
+      className={`inline-flex items-center whitespace-nowrap px-2.5 py-0.5 rounded-full text-[11px] font-bold border transition-colors ${getStatusStyle(
         status
       )} ${className}`}
     >
       <span
-        className={`w-1.5 h-1.5 rounded-full mr-1.5 ${
+        className={`w-1.5 h-1.5 shrink-0 rounded-full mr-1.5 ${
           status === "OpenRegistration" || status === "Ongoing"
             ? "bg-blue-500 animate-pulse"
             : "bg-current opacity-70"
