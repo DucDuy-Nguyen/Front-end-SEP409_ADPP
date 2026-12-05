@@ -1,6 +1,7 @@
 import React from "react";
-import { Camera, Loader2, Mic, MicOff, Square, Video } from "lucide-react";
+import { Camera, Loader2, Mic, MicOff, RotateCcw, ShieldAlert, ShieldCheck, ShieldOff, Square, Video } from "lucide-react";
 import type { FrameAnalysisResult } from "../../../types";
+import { CAMERA_INTEGRITY_MESSAGES, type CameraIntegritySnapshot } from "../../../utils/cameraIntegrityMonitor";
 
 export type VoiceRecordingState =
   | "IDLE"
@@ -18,6 +19,8 @@ export interface AiCameraPanelProps {
   recordingState?: VoiceRecordingState;
   recordingSeconds?: number;
   isAnalyzingMultimodal: boolean;
+  isTranscribingWhisper?: boolean;
+  canRetryWhisper?: boolean;
   hasActiveCamera: boolean;
   canSpeak: boolean;
   isPreparingRoom?: boolean;
@@ -25,15 +28,19 @@ export interface AiCameraPanelProps {
   isTurnExpired: boolean;
   isDebateCompleted: boolean;
   liveFrameAnalysis: FrameAnalysisResult | null;
+  cameraIntegrity?: CameraIntegritySnapshot | null;
   liveInterimTranscript: string;
   liveSttStatus: "idle" | "connecting" | "connected" | "closed" | "error";
+  recordingWarning?: string | null;
   micLevel: number;
   micLabel: string;
   videoPreviewRef: React.RefObject<HTMLVideoElement | null>;
   overlayCanvasRef: React.RefObject<HTMLCanvasElement | null>;
+  hasTranscript?: boolean;
   canReRecord?: boolean;
   onToggleRecording: () => void;
   onReRecord?: () => void;
+  onRetryWhisper?: () => void;
 }
 
 const formatElapsed = (sec: number) => {
@@ -52,6 +59,8 @@ const AiCameraPanel: React.FC<AiCameraPanelProps> = ({
   recordingState = "IDLE",
   recordingSeconds = 0,
   isAnalyzingMultimodal,
+  isTranscribingWhisper = false,
+  canRetryWhisper = false,
   hasActiveCamera,
   canSpeak,
   isPreparingRoom = false,
@@ -59,13 +68,19 @@ const AiCameraPanel: React.FC<AiCameraPanelProps> = ({
   isTurnExpired,
   isDebateCompleted,
   liveFrameAnalysis,
+  cameraIntegrity = null,
   liveInterimTranscript,
   liveSttStatus,
+  recordingWarning = null,
   micLevel,
   micLabel,
   videoPreviewRef,
   overlayCanvasRef,
+  hasTranscript = false,
+  canReRecord = false,
   onToggleRecording,
+  onReRecord,
+  onRetryWhisper,
 }) => {
   const isFinalizing = recordingState === "STOPPING" || recordingState === "FINALIZING_TRANSCRIPT";
   const isStarting = recordingState === "STARTING";
@@ -80,7 +95,7 @@ const AiCameraPanel: React.FC<AiCameraPanelProps> = ({
     !isFinalizing &&
     !isStarting &&
     recordingState !== "SUBMITTING";
-  const showVideo = isRecording && hasActiveCamera;
+  const showVideo = hasActiveCamera && !isDebateCompleted;
 
   return (
     <aside
@@ -160,19 +175,98 @@ const AiCameraPanel: React.FC<AiCameraPanelProps> = ({
         {/* Video Overlay Badges */}
         {showVideo && (
           <>
-            <div className="absolute top-3 left-3 flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-slate-900/75 backdrop-blur-xs text-[11px] font-bold text-white border border-white/10">
-              <span className="w-2 h-2 rounded-full bg-rose-500 animate-pulse" />
-              <span>REC · {formatElapsed(recordingSeconds)}</span>
-            </div>
+            {isRecording ? (
+              <div className="absolute top-3 left-3 flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-slate-900/75 backdrop-blur-xs text-[11px] font-bold text-white border border-white/10">
+                <span className="w-2 h-2 rounded-full bg-rose-500 animate-pulse" />
+                <span>REC · {formatElapsed(recordingSeconds)}</span>
+              </div>
+            ) : isFinalizing ? (
+              <div className="absolute top-3 left-3 flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-amber-950/85 backdrop-blur-xs text-[11px] font-semibold text-amber-200 border border-amber-400/40">
+                <Loader2 size={11} className="animate-spin" />
+                <span>Đang hoàn tất STT...</span>
+              </div>
+            ) : (
+              <div
+                data-testid="camera-standby-monitoring-badge"
+                className="absolute top-3 left-3 flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-slate-900/75 backdrop-blur-xs text-[11px] font-semibold text-slate-200 border border-white/10"
+              >
+                <span className="w-2 h-2 rounded-full bg-emerald-400" />
+                <span>Camera đang giám sát</span>
+              </div>
+            )}
 
-            {liveFrameAnalysis && !liveFrameAnalysis.face_detected && (
+            {cameraIntegrity && (
+              <div
+                data-testid="camera-integrity-badge"
+                className={`absolute top-3 right-3 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full backdrop-blur-xs text-[11px] font-semibold border ${
+                  cameraIntegrity.status === "MULTIPLE_FACES" || cameraIntegrity.status === "CAMERA_DISCONNECTED"
+                    ? "bg-rose-950/85 border-rose-400/60 text-rose-200"
+                    : cameraIntegrity.status === "NO_FACE" || cameraIntegrity.status === "DETECTION_UNAVAILABLE"
+                      ? "bg-amber-950/85 border-amber-400/60 text-amber-200"
+                      : cameraIntegrity.status === "VALID"
+                        ? "bg-emerald-950/80 border-emerald-400/50 text-emerald-200"
+                        : "bg-slate-900/75 border-white/15 text-slate-200"
+                }`}
+                title={cameraIntegrity.warningMessage || CAMERA_INTEGRITY_MESSAGES.valid}
+              >
+                {cameraIntegrity.status === "MULTIPLE_FACES" ||
+                cameraIntegrity.status === "NO_FACE" ||
+                cameraIntegrity.status === "CAMERA_DISCONNECTED" ||
+                cameraIntegrity.status === "DETECTION_UNAVAILABLE" ? (
+                  <ShieldAlert size={13} className="shrink-0" />
+                ) : cameraIntegrity.status === "VALID" ? (
+                  <ShieldCheck size={13} className="shrink-0" />
+                ) : (
+                  <ShieldOff size={13} className="shrink-0" />
+                )}
+                <span>
+                  {cameraIntegrity.status === "VALID"
+                    ? `${cameraIntegrity.detectedFaceCount} khuôn mặt`
+                    : cameraIntegrity.status === "MULTIPLE_FACES"
+                      ? `${cameraIntegrity.detectedFaceCount} khuôn mặt`
+                      : cameraIntegrity.status === "NO_FACE"
+                        ? "0 khuôn mặt"
+                        : cameraIntegrity.status === "DETECTION_UNAVAILABLE"
+                          ? "Lỗi kiểm tra"
+                          : "Đang giám sát"}
+                </span>
+              </div>
+            )}
+
+            {cameraIntegrity?.warningMessage ? (
+              <div
+                role="alert"
+                data-testid="camera-integrity-warning"
+                className={`absolute bottom-3 left-3 right-3 px-3 py-1.5 rounded-xl border backdrop-blur-xs text-[11px] font-medium text-center ${
+                  cameraIntegrity.status === "MULTIPLE_FACES" || cameraIntegrity.status === "CAMERA_DISCONNECTED"
+                    ? "bg-rose-950/90 border-rose-400/60 text-rose-100"
+                    : "bg-amber-950/90 border-amber-400/50 text-amber-200"
+                }`}
+              >
+                <span>{cameraIntegrity.warningMessage}</span>
+                {cameraIntegrity.warningCount > 0 && (
+                  <span className="ml-1.5 opacity-80">
+                    ({cameraIntegrity.warningCount} cảnh báo
+                    {cameraIntegrity.anomalyDurationSeconds > 0 ? ` · ${cameraIntegrity.anomalyDurationSeconds}s` : ""})
+                  </span>
+                )}
+              </div>
+            ) : cameraIntegrity?.recoveryMessage ? (
+              <div
+                role="status"
+                data-testid="camera-integrity-recovered"
+                className="absolute bottom-3 left-3 right-3 px-3 py-1.5 rounded-xl bg-emerald-950/90 border border-emerald-400/50 backdrop-blur-xs text-[11px] font-medium text-emerald-200 text-center"
+              >
+                {cameraIntegrity.recoveryMessage}
+              </div>
+            ) : liveFrameAnalysis && !liveFrameAnalysis.face_detected ? (
               <div
                 role="status"
                 className="absolute bottom-3 left-3 right-3 px-3 py-1.5 rounded-xl bg-amber-950/90 border border-amber-400/50 backdrop-blur-xs text-[11px] font-medium text-amber-200 text-center"
               >
                 Không nhận diện được khuôn mặt — vui lòng di chuyển vào giữa khung hình.
               </div>
-            )}
+            ) : null}
           </>
         )}
 
@@ -192,7 +286,7 @@ const AiCameraPanel: React.FC<AiCameraPanelProps> = ({
         )}
 
         {/* Finalizing Transcript State (Mic is already OFF) */}
-        {isFinalizing && (
+        {isFinalizing && !showVideo && (
           <div className="flex flex-col items-center justify-center gap-3 p-6 text-center">
             <Loader2 size={32} className="animate-spin text-amber-400" />
             <div className="space-y-1">
@@ -205,7 +299,7 @@ const AiCameraPanel: React.FC<AiCameraPanelProps> = ({
         )}
 
         {/* Idle / Reviewing Camera Placeholder */}
-        {!isRecording && !isFinalizing && (
+        {!showVideo && !isRecording && !isFinalizing && (
           <div className="flex flex-col items-center justify-center gap-3 p-6 text-center">
             <div className="w-14 h-14 rounded-2xl bg-slate-900 border border-slate-800 flex items-center justify-center text-slate-400">
               {isReviewing ? (
@@ -241,17 +335,33 @@ const AiCameraPanel: React.FC<AiCameraPanelProps> = ({
               </p>
             </div>
 
-            {isAnalyzingMultimodal && (
+            {(isAnalyzingMultimodal || isTranscribingWhisper) && (
               <div
                 data-testid="multimodal-analyzing-notice"
                 className="inline-flex items-center gap-2 rounded-xl border border-blue-500/40 bg-blue-950/60 px-3 py-2 text-[11px] text-blue-200"
               >
                 <Loader2 size={13} className="animate-spin shrink-0 text-blue-400" />
-                <span>Đang phân tích giọng nói và biểu cảm. Bạn có thể kiểm tra nội dung lập luận trước khi gửi.</span>
+                <span>
+                  {isTranscribingWhisper
+                    ? "Đang chuyển giọng nói thành văn bản..."
+                    : "Đang phân tích giọng nói và biểu cảm. Bạn có thể kiểm tra nội dung lập luận trước khi gửi."}
+                </span>
               </div>
             )}
 
-            {canStartRecording && (
+            {canRetryWhisper && !isTranscribingWhisper && onRetryWhisper && (
+              <button
+                type="button"
+                data-testid="camera-retry-whisper-btn"
+                onClick={onRetryWhisper}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-amber-400/50 bg-amber-950/70 hover:bg-amber-900/70 px-3.5 py-2 text-xs font-bold text-amber-200 transition-colors cursor-pointer"
+              >
+                <RotateCcw size={13} />
+                <span>Thử lại nhận diện</span>
+              </button>
+            )}
+
+            {canStartRecording && !isReviewing && (
               <button
                 type="button"
                 data-testid="start-recording-btn"
@@ -259,8 +369,33 @@ const AiCameraPanel: React.FC<AiCameraPanelProps> = ({
                 className="mt-1 inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#0B5ED7] hover:bg-[#0a4fb4] text-white text-xs font-bold shadow-md shadow-blue-950/40 transition-colors cursor-pointer"
               >
                 <Mic size={15} />
-                <span>{isReviewing ? "Tiếp tục ghi âm" : "Bắt đầu ghi âm"}</span>
+                <span>{hasTranscript ? "Tiếp tục ghi âm" : "Bắt đầu ghi âm"}</span>
               </button>
+            )}
+
+            {isReviewing && canStartRecording && (
+              <div className="mt-1 flex flex-wrap items-center justify-center gap-2">
+                <button
+                  type="button"
+                  data-testid="continue-recording-btn"
+                  onClick={onToggleRecording}
+                  className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#0B5ED7] hover:bg-[#0a4fb4] text-white text-xs font-bold shadow-md shadow-blue-950/40 transition-colors cursor-pointer"
+                >
+                  <Mic size={14} />
+                  <span>Tiếp tục ghi âm</span>
+                </button>
+                {canReRecord && onReRecord && (
+                  <button
+                    type="button"
+                    data-testid="rerecord-btn"
+                    onClick={onReRecord}
+                    className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-700 bg-slate-800/80 hover:bg-slate-700 text-slate-300 text-[11px] font-semibold transition-colors cursor-pointer"
+                  >
+                    <RotateCcw size={12} />
+                    <span>Ghi âm lại từ đầu</span>
+                  </button>
+                )}
+              </div>
             )}
           </div>
         )}
@@ -289,6 +424,16 @@ const AiCameraPanel: React.FC<AiCameraPanelProps> = ({
             Đang ghi âm – Bấm Dừng ghi âm khi bạn nói xong
           </p>
 
+          {recordingWarning && (
+            <div
+              role="alert"
+              data-testid="camera-recording-warning"
+              className="rounded-lg border border-amber-400/50 bg-amber-950/70 px-2.5 py-1.5 text-[11px] font-medium text-amber-200"
+            >
+              {recordingWarning}
+            </div>
+          )}
+
           <p className="text-xs leading-relaxed min-h-[20px] max-h-20 overflow-y-auto">
             {liveInterimTranscript ? (
               <span className="italic text-slate-200">{liveInterimTranscript}</span>
@@ -312,6 +457,14 @@ const AiCameraPanel: React.FC<AiCameraPanelProps> = ({
           </button>
         </div>
       )}
+
+      {/* Privacy Notice */}
+      <p
+        data-testid="camera-privacy-notice"
+        className="text-[10.5px] leading-relaxed text-slate-500 dark:text-slate-400 text-center px-1"
+      >
+        Camera chỉ dùng để đếm số khuôn mặt và phân tích phong thái, không lưu ảnh nhận dạng danh tính.
+      </p>
     </aside>
   );
 };

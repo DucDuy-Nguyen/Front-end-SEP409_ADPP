@@ -390,6 +390,9 @@ export interface FrameAnalysisRequest {
 
 export interface FrameAnalysisResult {
   face_detected: boolean;
+  face_count?: number;
+  faces?: FaceRegion[];
+  detection_error?: boolean;
   dominant_emotion: string;
   dominant_score: number;
   emotion_scores: Record<string, number>;

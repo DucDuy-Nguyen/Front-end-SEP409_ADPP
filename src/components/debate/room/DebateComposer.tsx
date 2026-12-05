@@ -11,8 +11,11 @@ export interface DebateComposerProps {
   recordingState?: VoiceRecordingState;
   isFinalizingTranscript?: boolean;
   isAnalyzingMultimodal?: boolean;
+  isTranscribingWhisper?: boolean;
+  canRetryWhisper?: boolean;
   liveInterimTranscript?: string;
   liveSttStatus?: "idle" | "connecting" | "connected" | "closed" | "error";
+  recordingWarning?: string | null;
   micLevel?: number;
   micLabel?: string;
   liveFrameAnalysis?: FrameAnalysisResult | null;
@@ -33,6 +36,7 @@ export interface DebateComposerProps {
   onSend: () => void;
   onToggleRecording: () => void;
   onReRecord?: () => void;
+  onRetryWhisper?: () => void;
   onRunSampleMultimodal?: () => void;
   onToggleAssistantTab: (tab: "coach" | "caseplan" | "evaluator" | "task") => void;
   onPassTurn?: () => void;
@@ -48,8 +52,11 @@ const DebateComposer: React.FC<DebateComposerProps> = ({
   recordingState = "IDLE",
   isFinalizingTranscript = false,
   isAnalyzingMultimodal = false,
+  isTranscribingWhisper = false,
+  canRetryWhisper = false,
   liveInterimTranscript = "",
   liveSttStatus = "idle",
+  recordingWarning = null,
   micLevel = 0,
   micLabel = "",
   liveFrameAnalysis = null,
@@ -69,6 +76,7 @@ const DebateComposer: React.FC<DebateComposerProps> = ({
   onSend,
   onToggleRecording,
   onReRecord,
+  onRetryWhisper,
   onRunSampleMultimodal,
   onToggleAssistantTab,
   showTaskTab = false,
@@ -258,26 +266,60 @@ const DebateComposer: React.FC<DebateComposerProps> = ({
           </div>
         )}
 
+        {recordingWarning && (
+          <div
+            role="alert"
+            data-testid="composer-recording-warning"
+            className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-300 dark:border-amber-800/70 bg-amber-50 dark:bg-amber-950/50 px-3 py-1.5 text-[11px] font-medium text-amber-800 dark:text-amber-200"
+          >
+            <span>{recordingWarning}</span>
+            {canRetryWhisper && !isTranscribingWhisper && onRetryWhisper && (
+              <button
+                type="button"
+                data-testid="retry-whisper-btn"
+                onClick={onRetryWhisper}
+                className="inline-flex items-center gap-1 rounded-lg bg-amber-600 hover:bg-amber-700 px-2.5 py-1 text-[11px] font-bold text-white transition-colors cursor-pointer shrink-0"
+              >
+                <RotateCcw size={11} />
+                <span>Thử lại nhận diện</span>
+              </button>
+            )}
+          </div>
+        )}
+
         {isReviewing && (
           <div
             data-testid="composer-review-notice"
             className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-blue-200 dark:border-blue-900/60 bg-blue-50/90 dark:bg-blue-950/40 px-3 py-1.5 text-[11px] font-medium text-blue-800 dark:text-blue-200"
           >
             <span>
-              {isAnalyzingMultimodal
-                ? "Đang phân tích giọng nói và biểu cảm. Bạn có thể kiểm tra nội dung lập luận trước khi gửi."
-                : "Đã dừng ghi âm. Bạn có thể kiểm tra và chỉnh sửa nội dung trước khi gửi."}
+              {isTranscribingWhisper
+                ? "Đang chuyển giọng nói thành văn bản..."
+                : isAnalyzingMultimodal
+                  ? "Đang phân tích giọng nói và biểu cảm. Bạn có thể kiểm tra nội dung lập luận trước khi gửi."
+                  : "Microphone đã tắt. Bạn có thể sửa lỗi chính tả, bấm Tiếp tục ghi âm hoặc Gửi lập luận."}
             </span>
-            {canReRecord && onReRecord && (
+            <div className="flex items-center gap-3">
               <button
                 type="button"
-                onClick={onReRecord}
+                data-testid="composer-continue-recording-btn"
+                onClick={onToggleRecording}
                 className="inline-flex items-center gap-1 font-bold text-[#0B5ED7] dark:text-blue-300 hover:underline cursor-pointer"
               >
-                <RotateCcw size={12} />
-                <span>Ghi âm lại</span>
+                <Mic size={12} />
+                <span>Tiếp tục ghi âm</span>
               </button>
-            )}
+              {canReRecord && onReRecord && (
+                <button
+                  type="button"
+                  onClick={onReRecord}
+                  className="inline-flex items-center gap-1 font-semibold text-slate-500 dark:text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 hover:underline cursor-pointer"
+                >
+                  <RotateCcw size={12} />
+                  <span>Ghi âm lại từ đầu</span>
+                </button>
+              )}
+            </div>
           </div>
         )}
 
@@ -405,16 +447,24 @@ const DebateComposer: React.FC<DebateComposerProps> = ({
                 </span>
               )}
 
-              {/* Microphone Start / Stop Recording */}
+              {/* Microphone Start / Continue / Stop Recording */}
               <button
                 type="button"
                 onClick={onToggleRecording}
                 disabled={isLocked || isFinalizing || recordingState === "STARTING"}
-                aria-label={isRecording ? "Dừng ghi âm" : "Ghi âm giọng nói & phân tích biểu cảm"}
+                aria-label={
+                  isRecording
+                    ? "Dừng ghi âm"
+                    : isReviewing || argumentText.trim()
+                      ? "Tiếp tục ghi âm"
+                      : "Ghi âm giọng nói & phân tích biểu cảm"
+                }
                 title={
                   isRecording
                     ? "Dừng ghi âm để kiểm tra và chỉnh sửa nội dung"
-                    : "Bắt đầu ghi âm giọng nói & phân tích biểu cảm"
+                    : isReviewing || argumentText.trim()
+                      ? "Tiếp tục ghi âm và nối vào nội dung hiện tại"
+                      : "Bắt đầu ghi âm giọng nói & phân tích biểu cảm"
                 }
                 className={`px-2.5 py-1.5 rounded-xl transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed focus:outline-none focus:ring-2 focus:ring-[#0B5ED7]/30 flex items-center gap-1.5 text-xs font-bold ${
                   isRecording

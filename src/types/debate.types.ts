@@ -562,3 +562,65 @@ export interface DebateRecording {
   /** "/api/debate/recordings/{id}/content": needs the bearer token. */
   contentUrl: string;
 }
+
+// ── Debate Integrity Monitoring (Phase 2 & Phase 3) ───────────
+export type DebateIntegrityEventType =
+  | "MULTIPLE_FACES"
+  | "NO_FACE"
+  | "CAMERA_DISABLED"
+  | "CAMERA_DISCONNECTED"
+  | "DETECTION_UNAVAILABLE";
+
+export type DebateIntegrityReviewStatus = "PENDING" | "CONFIRMED" | "DISMISSED";
+
+export interface RecordIntegrityEventRequest {
+  clientEventKey: string;
+  roundId?: number | null;
+  eventType: DebateIntegrityEventType;
+  detectedFaceCount: number;
+  startedAt: string;
+  endedAt?: string | null;
+  durationSeconds: number;
+  metadataJson?: string | null;
+}
+
+export interface ReviewIntegrityEventRequest {
+  reviewStatus: "CONFIRMED" | "DISMISSED";
+  reviewNote?: string | null;
+}
+
+export interface DebateIntegrityEventDto {
+  eventId: number;
+  debateSessionId: number;
+  participantId: number;
+  userId: number;
+  participantName?: string | null;
+  participantSide?: string | null;
+  roundId: number;
+  clientEventKey: string;
+  eventType: DebateIntegrityEventType | string;
+  detectedFaceCount: number;
+  startedAt: string;
+  endedAt?: string | null;
+  durationSeconds: number;
+  reviewStatus: DebateIntegrityReviewStatus | string;
+  reviewedBy?: number | null;
+  reviewedByName?: string | null;
+  reviewedAt?: string | null;
+  reviewNote?: string | null;
+  createdAt: string;
+}
+
+export interface DebateIntegritySummaryDto {
+  debateSessionId: number;
+  totalMonitoredSeconds: number;
+  singleFaceSeconds: number;
+  /** Null when insufficient monitoring data (never defaulted to 100%). */
+  singleFaceRatio: number | null;
+  multipleFaceEventCount: number;
+  noFaceEventCount: number;
+  totalAnomalySeconds: number;
+  cameraUnavailableSeconds: number;
+  canReview: boolean;
+  events: DebateIntegrityEventDto[];
+}

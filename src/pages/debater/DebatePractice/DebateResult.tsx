@@ -3,6 +3,9 @@ import { Link, useNavigate, useLocation, useParams } from "react-router-dom";
 import ScoreBreakdown from "../../../components/debate/ScoreBreakdown";
 import EvidenceCheckPanel from "../../../components/debate/EvidenceCheckPanel";
 import DeliveryEvaluationPanel from "../../../components/debate/grading/DeliveryEvaluationPanel";
+import IntegritySummaryCard from "../../../components/debate/integrity/IntegritySummaryCard";
+import IntegrityReviewPanel from "../../../components/debate/integrity/IntegrityReviewPanel";
+import type { DebateIntegrityEventDto, DebateIntegritySummaryDto } from "../../../types/debate.types";
 import GradingOverlay from "../../../components/debate/GradingOverlay";
 import { AiDifficultyBadge } from "../../../components/debate/AiDifficulty";
 import { CheckCircle2, AlertCircle, RotateCcw, ArrowRight, FileText, Lightbulb, Layers } from "lucide-react";
@@ -156,6 +159,8 @@ const DebateResult: React.FC = () => {
   const [loadedResult, setLoadedResult] = useState<DebateResultViewData | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(canLoad);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [integritySummary, setIntegritySummary] = useState<DebateIntegritySummaryDto | null>(null);
+  const [integrityLoading, setIntegrityLoading] = useState<boolean>(false);
   // A competition match: its debaters only get the way to the official result (or "waiting"), never the AI scores
   const [competitionEnded, setCompetitionEnded] = useState<CompetitionMatchEndedInfo | null>(null);
   // 403 NOT_PARTICIPANT (MSG11): the Backend's message; no report, no "Thử lại"
@@ -220,6 +225,42 @@ const DebateResult: React.FC = () => {
   useEffect(() => {
     if (canLoad) void fetchResult();
   }, [canLoad, fetchResult]);
+
+  // Fetch persistent integrity summary from Backend DB (survives F5, history, other devices)
+  useEffect(() => {
+    if (!Number.isFinite(numSessionId) || numSessionId <= 0) return;
+    if (typeof debateApi.getIntegritySummary !== "function") return;
+    let cancelled = false;
+    setIntegrityLoading(true);
+    debateApi
+      .getIntegritySummary(numSessionId)
+      .then((res) => {
+        if (!cancelled && res?.success && res.data) {
+          setIntegritySummary(res.data);
+        }
+      })
+      .catch(() => {
+        // Non-blocking: never break official result if integrity summary is unavailable
+      })
+      .finally(() => {
+        if (!cancelled) setIntegrityLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [numSessionId]);
+
+  const handleIntegrityEventUpdated = useCallback((updated: DebateIntegrityEventDto) => {
+    setIntegritySummary((prev) => {
+      if (!prev) return prev;
+      return {
+        ...prev,
+        events: prev.events.map((ev) =>
+          ev.eventId === updated.eventId ? updated : ev
+        ),
+      };
+    });
+  }, []);
 
   const result = stateResult ?? loadedResult;
 
@@ -715,6 +756,19 @@ const DebateResult: React.FC = () => {
       <DeliveryEvaluationPanel summary={result.deliverySummary ?? null} />
 
       <EvidenceCheckPanel rounds={result.evidenceRounds} />
+
+      {/* 5. Single-Person Camera Integrity Summary (never affects AI Evaluator score) */}
+      <IntegritySummaryCard summary={integritySummary} loading={integrityLoading} />
+
+      {/* 6. Judge / Organizer Review Panel (only visible when authorized) */}
+      {integritySummary?.canReview && numSessionId > 0 && (
+        <IntegrityReviewPanel
+          sessionId={numSessionId}
+          events={integritySummary.events}
+          canReview={integritySummary.canReview}
+          onEventUpdated={handleIntegrityEventUpdated}
+        />
+      )}
 
       {/* BOTTOM ACTIONS BAR */}
       <div className="bg-white p-4 sm:p-5 rounded-2xl border border-slate-200 shadow-xs flex flex-col sm:flex-row items-center justify-between gap-4">

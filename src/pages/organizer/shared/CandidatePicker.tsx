@@ -5,6 +5,7 @@ import { CandidatePurpose, CompetitionCandidate } from "../../../types";
 import { UserCodeTag } from "../../../components/common/UserCode";
 import { formatUserCode, parseUserIdentifier } from "../../../utils/userCode";
 import { fieldClass, primaryBtn } from "./organizerUi";
+import { resolveAvatarUrl } from "../../../utils/avatarImage";
 
 /** Who to add: picked from the search (userId), or typed as a public ID (userCode) or an email. */
 export type CandidateTarget =
@@ -127,8 +128,8 @@ const CandidatePicker: React.FC<Props> = ({ competitionId, purpose, onPick, busy
                 className="flex w-full cursor-pointer items-center gap-(--s-3) px-(--s-3) py-(--s-2) text-left transition-colors hover:bg-accent-soft focus-visible:bg-accent-soft focus-visible:outline-none disabled:opacity-60"
               >
                 <span className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-full bg-accent-soft text-(length:--text-callout) font-semibold text-accent">
-                  {c.avatarUrl ? (
-                    <img src={c.avatarUrl} alt="" className="h-full w-full object-cover" />
+                  {resolveAvatarUrl(c.avatarUrl) ? (
+                    <img src={resolveAvatarUrl(c.avatarUrl)!} alt="" className="h-full w-full object-cover" />
                   ) : (
                     <span aria-hidden="true">{(c.fullName || c.email || "?").charAt(0).toUpperCase()}</span>
                   )}

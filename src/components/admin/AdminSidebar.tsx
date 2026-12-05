@@ -4,6 +4,7 @@ import { NavLink, useLocation } from "react-router-dom";
 import adminApi from "../../api/adminApi";
 import organizerVerificationApi from "../../api/organizerVerificationApi";
 import { useNotificationCreated } from "../../hooks/useNotificationCreated";
+import { resolveAvatarUrl } from "../../utils/avatarImage";
 import { useAuth } from "../../hooks/useAuth";
 import {
   LayoutDashboard,
@@ -314,8 +315,8 @@ const AdminSidebar: React.FC<AdminSidebarProps> = ({
         >
           {(() => {
             const effectiveAvatar =
-              (user?.avatarUrl && user.avatarUrl !== "string" ? user.avatarUrl : null) ||
-              (user?.email ? localStorage.getItem(`adpp_user_avatar_${user.email}`) : null);
+              resolveAvatarUrl(user?.avatarUrl) ||
+              resolveAvatarUrl(user?.email ? localStorage.getItem(`adpp_user_avatar_${user.email}`) : null);
 
             return (
               <NavLink

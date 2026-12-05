@@ -30,6 +30,20 @@ import {
 import { useCredit } from "../../../hooks/useCredit";
 import OutOfPassesDialog from "../../../components/debate/OutOfPassesDialog";
 import { getInsufficientPasses, type InsufficientPassesInfo } from "../../../utils/debatePasses";
+import {
+  joinTranscriptSegments,
+  mergeMultimodalSegments,
+  resolveAnalyzeTurnTimeoutMs,
+  type RecordedTurnSegment,
+} from "../../../utils/voiceRecordingSegments";
+import {
+  CameraIntegrityTracker,
+  saveCameraIntegritySummary,
+  type CameraIntegritySnapshot,
+} from "../../../utils/cameraIntegrityMonitor";
+import { IntegrityEventSynchronizer } from "../../../utils/integrityEventSync";
+import IntegrityReviewPanel from "../../../components/debate/integrity/IntegrityReviewPanel";
+import type { DebateIntegrityEventDto } from "../../../types/debate.types";
 import DebateHeader from "../../../components/debate/DebateHeader";
 import DebateChat from "../../../components/debate/DebateChat";
 import DebateComposer from "../../../components/debate/DebateComposer";
@@ -968,17 +982,44 @@ const DebateRoom: React.FC = () => {
   const [multimodalResult, setMultimodalResult] = useState<MultimodalTurnResult | null>(null);
   const [recordedDurationSeconds, setRecordedDurationSeconds] = useState<number | null>(null);
   const [isAnalyzingMultimodal, setIsAnalyzingMultimodal] = useState<boolean>(false);
+  const [isTranscribingWhisper, setIsTranscribingWhisper] = useState<boolean>(false);
+  const [canRetryWhisper, setCanRetryWhisper] = useState<boolean>(false);
   const [recordingState, setRecordingState] = useState<VoiceRecordingState>("IDLE");
   const [recordingElapsedSeconds, setRecordingElapsedSeconds] = useState<number>(0);
+  const [recordingWarning, setRecordingWarning] = useState<string | null>(null);
+  const failedWhisperSegmentRef = useRef<{
+    audioBlob: Blob;
+    segmentRecord: RecordedTurnSegment;
+    segmentPrefixAtStart: string;
+    segmentTimeline: EmotionSample[];
+    segmentFrames: number;
+    segmentDurationSec: number;
+  } | null>(null);
   const recordingGenerationRef = useRef<number>(0);
   const isStoppingRecordingRef = useRef<boolean>(false);
   const originalTranscriptRef = useRef<string>("");
   const userEditedTranscriptRef = useRef<boolean>(false);
+  const committedTranscriptRef = useRef<string>("");
+  const currentSegmentFinalRef = useRef<string>("");
+  const recordedSegmentsRef = useRef<RecordedTurnSegment[]>([]);
+  const cumulativeSpokenSecondsRef = useRef<number>(0);
+  const audioChunksSentRef = useRef<number>(0);
+  const noAudioWatchdogRef = useRef<number | null>(null);
   const pendingMultimodalPromiseRef = useRef<Promise<MultimodalTurnResult | null> | null>(null);
   const mutedAudioTrackRef = useRef<MediaStreamTrack | null>(null);
   // The analysis already attached to a sent turn: it stays shown in the sidebar but never rides along a later turn
   const consumedMultimodalRef = useRef<MultimodalTurnResult | null>(null);
   const [liveFrameAnalysis, setLiveFrameAnalysis] = useState<FrameAnalysisResult | null>(null);
+  const cameraIntegrityTrackerRef = useRef<CameraIntegrityTracker>(new CameraIntegrityTracker());
+  const [cameraIntegrity, setCameraIntegrity] = useState<CameraIntegritySnapshot>(() =>
+    cameraIntegrityTrackerRef.current.getSnapshot()
+  );
+  const integritySyncRef = useRef<IntegrityEventSynchronizer | null>(null);
+  const [judgeIntegrityEvents, setJudgeIntegrityEvents] = useState<DebateIntegrityEventDto[]>([]);
+  const [canReviewIntegrity, setCanReviewIntegrity] = useState<boolean>(false);
+  const frameAnalysisInFlightRef = useRef<boolean>(false);
+  const currentRoundRef = useRef<number>(1);
+  currentRoundRef.current = currentRound;
   const [hasActiveCamera, setHasActiveCamera] = useState<boolean>(false);
   const [liveInterimTranscript, setLiveInterimTranscript] = useState<string>("");
   const [liveSttStatus, setLiveSttStatus] = useState<RealtimeSttStatus>("idle");
@@ -2735,6 +2776,27 @@ const DebateRoom: React.FC = () => {
       if (data.sessionId !== numSessionId) return;
       setPrepReadyUserIds(Array.isArray(data.readyUserIds) ? data.readyUserIds : []);
     },
+    onIntegrityEventRecorded: (ev) => {
+      if (ev.debateSessionId !== numSessionId) return;
+      setCanReviewIntegrity(true);
+      setJudgeIntegrityEvents((prev) => {
+        const idx = prev.findIndex((item) => item.eventId === ev.eventId);
+        if (idx >= 0) {
+          const next = [...prev];
+          next[idx] = ev;
+          return next;
+        }
+        return [ev, ...prev];
+      });
+      setRoomFeedback({
+        text: `Cảnh báo giám sát (${ev.participantName} · Vòng ${ev.roundId ?? 1}): ${
+          ev.eventType === "MULTIPLE_FACES"
+            ? `Phát hiện ${ev.detectedFaceCount} khuôn mặt`
+            : "Camera mất kết nối"
+        }.`,
+        type: "warning",
+      });
+    },
     onSessionStarted: () => {
       // A competition match: SessionStarted is the topic reveal (the room shows its own card)
       if (topicRevealRef.current.hidden) {
@@ -2880,6 +2942,7 @@ const DebateRoom: React.FC = () => {
       onTeamCallSignal: (d) => hubCallbacksRef.current.onTeamCallSignal?.(d),
       onTeamCallEnded: (d) => hubCallbacksRef.current.onTeamCallEnded?.(d),
       onPreparationReadyUpdated: (d) => hubCallbacksRef.current.onPreparationReadyUpdated?.(d),
+      onIntegrityEventRecorded: (d) => hubCallbacksRef.current.onIntegrityEventRecorded?.(d),
       onSessionStarted: (d) => hubCallbacksRef.current.onSessionStarted?.(d),
       onRoundStarted: (d) => hubCallbacksRef.current.onRoundStarted?.(d),
       onSessionStatusChanged: (d) => hubCallbacksRef.current.onSessionStatusChanged?.(d),
@@ -3544,10 +3607,8 @@ const DebateRoom: React.FC = () => {
   // Stop media streams & frame intervals cleanly (stops STT streaming immediately while keeping persistent mic pipeline & shared stream alive across turns)
   const stopMediaCaptureResources = useCallback(() => {
     isSttStreamingRef.current = false;
-    try {
-      micPipelineRef.current?.workletNode?.port.postMessage({ type: "active", active: false });
-    } catch {
-      // Ignore postMessage errors
+    if (micPipelineRef.current) {
+      closeMicPipeline();
     }
     if (frameIntervalRef.current) {
       window.clearInterval(frameIntervalRef.current);
@@ -3557,12 +3618,26 @@ const DebateRoom: React.FC = () => {
       window.clearInterval(micMeterIntervalRef.current);
       micMeterIntervalRef.current = null;
     }
+    if (noAudioWatchdogRef.current) {
+      window.clearTimeout(noAudioWatchdogRef.current);
+      noAudioWatchdogRef.current = null;
+    }
     if (clonedAudioTrackRef.current) {
       clonedAudioTrackRef.current.stop();
       clonedAudioTrackRef.current = null;
     }
-    mutedAudioTrackRef.current = null;
-    if (videoPreviewRef.current) {
+    if (mutedAudioTrackRef.current) {
+      try {
+        mutedAudioTrackRef.current.enabled = false;
+      } catch {
+        // Ignore track mute errors
+      }
+      mutedAudioTrackRef.current = null;
+    }
+    // Keep camera preview & continuous integrity monitoring alive while shared video stream is active;
+    // only detach when the camera stream is gone or the session has completed.
+    const keepCameraLive = Boolean(devices.hasVideo && devices.stream && !EffectiveDebateCompleted);
+    if (!keepCameraLive && videoPreviewRef.current) {
       try {
         videoPreviewRef.current.srcObject = null;
       } catch {
@@ -3575,20 +3650,25 @@ const DebateRoom: React.FC = () => {
       realtimeSttRef.current.disconnectImmediate();
       realtimeSttRef.current = null;
     }
-    setHasActiveCamera(false);
+    if (!keepCameraLive) {
+      setHasActiveCamera(false);
+    }
     setLiveFrameAnalysis(null);
     setLiveInterimTranscript("");
     setLiveSttStatus("idle");
     setMicLevel(0);
     setMicLabel("");
-  }, []);
+  }, [EffectiveDebateCompleted, closeMicPipeline, devices.hasVideo, devices.stream]);
+
+  const stopMediaCaptureResourcesRef = useRef(stopMediaCaptureResources);
+  stopMediaCaptureResourcesRef.current = stopMediaCaptureResources;
 
   useEffect(() => {
     return () => {
-      stopMediaCaptureResources();
+      stopMediaCaptureResourcesRef.current();
       closeMicPipeline();
     };
-  }, [closeMicPipeline, stopMediaCaptureResources]);
+  }, [closeMicPipeline]);
 
   // Competition match: record each of my turns (camera + microphone, or the microphone only) from its start.
   // A turn that passes without my speech, the end of the match, or leaving the page drops it.
@@ -3646,61 +3726,163 @@ const DebateRoom: React.FC = () => {
     }
   }, [EffectiveDebateCompleted, closeMicPipeline, releaseDevices]);
 
+  const applyIntegritySnapshot = useCallback(
+    (snap: CameraIntegritySnapshot) => {
+      setCameraIntegrity(snap);
+      saveCameraIntegritySummary(sessionId, snap);
+      if (isBackendSession && numSessionId && Number.isFinite(numSessionId)) {
+        if (!integritySyncRef.current) {
+          integritySyncRef.current = new IntegrityEventSynchronizer(numSessionId);
+        }
+        void integritySyncRef.current.syncSnapshot(snap);
+      }
+    },
+    [isBackendSession, numSessionId, sessionId]
+  );
+
   // A device vanished mid-debate (unplugged, permission revoked): the next recording opens it again
   useEffect(() => {
     if (devices.deviceLost) {
+      const snap = cameraIntegrityTrackerRef.current.observeCameraUnavailable(
+        "CAMERA_DISCONNECTED",
+        currentRoundRef.current,
+        isCompetition
+      );
+      applyIntegritySnapshot(snap);
       setRoomFeedback({
         text: "Micro hoặc camera vừa bị ngắt. Lần ghi âm tiếp theo sẽ mở lại thiết bị.",
         type: "warning",
       });
     }
-  }, [devices.deviceLost]);
+  }, [applyIntegritySnapshot, devices.deviceLost, isCompetition]);
 
-  const captureAndAnalyzeWebcamFrame = useCallback(async () => {
-    const video = videoPreviewRef.current;
-    if (!video || video.readyState < 2) return;
+  const captureAndAnalyzeWebcamFrame = useCallback(
+    async (lightweightOnly = false) => {
+      if (frameAnalysisInFlightRef.current) return;
+      const video = videoPreviewRef.current;
+      if (!video || video.readyState < 2) return;
 
-    const canvas = document.createElement("canvas");
-    canvas.width = 320;
-    canvas.height = 240;
-    const ctx = canvas.getContext("2d");
-    if (!ctx) return;
+      const canvas = document.createElement("canvas");
+      canvas.width = 320;
+      canvas.height = 240;
+      const ctx = canvas.getContext("2d");
+      if (!ctx) return;
 
-    ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
-    const imageBase64 = canvas.toDataURL("image/jpeg", 0.65);
-    const elapsedSec = (Date.now() - recordingStartTimeRef.current) / 1000;
+      ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+      const imageBase64 = canvas.toDataURL("image/jpeg", 0.65);
+      const elapsedSec = recordingStartTimeRef.current
+        ? (Date.now() - recordingStartTimeRef.current) / 1000
+        : 0;
 
-    totalFramesCapturedRef.current += 1;
+      if (!lightweightOnly) {
+        totalFramesCapturedRef.current += 1;
+      }
+      frameAnalysisInFlightRef.current = true;
 
-    try {
-      const res = await aiApi.analyzeFrame({
-        image_base64: imageBase64,
-        timestamp: elapsedSec,
-      });
+      try {
+        const res = lightweightOnly
+          ? await aiApi.countFaces({ image_base64: imageBase64, timestamp: elapsedSec })
+          : await aiApi.analyzeFrame({ image_base64: imageBase64, timestamp: elapsedSec });
 
-      setLiveFrameAnalysis(res);
-
-      // Keep face & emotion analysis running silently in the background without drawing a visible bounding box
-      const overlay = overlayCanvasRef.current;
-      if (overlay) {
-        const oCtx = overlay.getContext("2d");
-        if (oCtx) {
-          oCtx.clearRect(0, 0, overlay.width, overlay.height);
+        if (!lightweightOnly) {
+          setLiveFrameAnalysis(res);
         }
-      }
 
-      if (res.face_detected) {
-        emotionTimelineRef.current.push({
-          time: elapsedSec,
-          dominant: res.dominant_emotion,
-          scores: res.emotion_scores,
-          face_detected: true,
-        });
+        // Update independent camera integrity monitor (debounce + hysteresis, never conflates detector error with NO_FACE)
+        const detectedCount =
+          typeof res.face_count === "number" ? res.face_count : res.face_detected ? 1 : 0;
+        const nextIntegrity = res.detection_error
+          ? cameraIntegrityTrackerRef.current.observeDetectionUnavailable()
+          : cameraIntegrityTrackerRef.current.observeFaces(detectedCount, currentRoundRef.current);
+        applyIntegritySnapshot(nextIntegrity);
+
+        // Keep face & emotion analysis running silently in the background without drawing a visible bounding box
+        if (!lightweightOnly) {
+          const overlay = overlayCanvasRef.current;
+          if (overlay) {
+            const oCtx = overlay.getContext("2d");
+            if (oCtx) {
+              oCtx.clearRect(0, 0, overlay.width, overlay.height);
+            }
+          }
+
+          if (res.face_detected) {
+            emotionTimelineRef.current.push({
+              time: elapsedSec,
+              dominant: res.dominant_emotion,
+              scores: res.emotion_scores,
+              face_detected: true,
+            });
+          }
+        }
+      } catch {
+        const nextIntegrity = cameraIntegrityTrackerRef.current.observeDetectionUnavailable();
+        applyIntegritySnapshot(nextIntegrity);
+      } finally {
+        frameAnalysisInFlightRef.current = false;
       }
-    } catch {
-      // Ignore single frame errors during realtime streaming
+    },
+    [applyIntegritySnapshot]
+  );
+
+  // Fetch persisted integrity events for Judges / Organizers watching the match
+  useEffect(() => {
+    if (!isBackendSession || !numSessionId || userRoleInRoom === "Debater") return;
+    if (typeof debateApi.getIntegritySummary !== "function") return;
+    let cancelled = false;
+    debateApi
+      .getIntegritySummary(numSessionId)
+      .then((res) => {
+        if (!cancelled && res?.success && res.data) {
+          setCanReviewIntegrity(Boolean(res.data.canReview));
+          setJudgeIntegrityEvents(res.data.events ?? []);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [isBackendSession, numSessionId, userRoleInRoom]);
+
+  // Independent continuous camera monitoring whenever debater already has an active camera stream
+  // (continues when mic is stopped, while editing transcript, or while AI is speaking — never auto-enables camera)
+  useEffect(() => {
+    const activeVideo =
+      userRoleInRoom === "Debater" &&
+      !EffectiveDebateCompleted &&
+      Boolean(devices.hasVideo && devices.stream);
+    setHasActiveCamera(activeVideo);
+
+    if (!activeVideo || !devices.stream) return;
+
+    // Keep the preview element attached to the existing shared stream (no second MediaStream)
+    const videoEl = videoPreviewRef.current;
+    if (videoEl && videoEl.srcObject !== devices.stream) {
+      videoEl.srcObject = devices.stream;
+      const playRes = videoEl.play?.();
+      if (playRes && typeof playRes.catch === "function") {
+        void playRes.catch(() => {});
+      }
     }
-  }, []);
+
+    // While actively recording, frameIntervalRef runs full analyzeFrame; when not recording, run lightweight countFaces at 1 FPS
+    if (isRecording) return;
+
+    const intervalId = window.setInterval(() => {
+      void captureAndAnalyzeWebcamFrame(true);
+    }, 1000);
+
+    return () => {
+      window.clearInterval(intervalId);
+    };
+  }, [
+    EffectiveDebateCompleted,
+    captureAndAnalyzeWebcamFrame,
+    devices.hasVideo,
+    devices.stream,
+    isRecording,
+    userRoleInRoom,
+  ]);
 
   const stopRecordingAndSubmit = useCallback(
     async (opts: { autoSubmit?: boolean; fallbackText?: string } = {}) => {
@@ -3740,8 +3922,11 @@ const DebateRoom: React.FC = () => {
         }
       }
 
-      const durationSec = Math.max(1, Math.round((Date.now() - recordingStartTimeRef.current) / 1000));
-      setRecordedDurationSeconds(durationSec);
+      const segmentDurationSec = Math.max(1, Math.round((Date.now() - recordingStartTimeRef.current) / 1000));
+      const priorSpokenSec = cumulativeSpokenSecondsRef.current;
+      const totalTurnDurationSec = priorSpokenSec + segmentDurationSec;
+      cumulativeSpokenSecondsRef.current = totalTurnDurationSec;
+      setRecordedDurationSeconds(totalTurnDurationSec);
 
       const recorder = mediaRecorderRef.current;
       mediaRecorderRef.current = null;
@@ -3763,6 +3948,23 @@ const DebateRoom: React.FC = () => {
           await sttSendChainRef.current;
           await realtimeSttRef.current?.stopAndFinalize();
 
+          const segmentSpokenText = currentSegmentFinalRef.current.trim();
+          const segmentTimeline = emotionTimelineRef.current.map((sample) => ({
+            ...sample,
+            time: Math.round((sample.time + priorSpokenSec) * 10) / 10,
+          }));
+          const segmentFrames = totalFramesCapturedRef.current;
+          const segmentPrefixAtStart = committedTranscriptRef.current;
+          const segmentRecord: RecordedTurnSegment = {
+            segmentIndex: recordedSegmentsRef.current.length + 1,
+            durationSeconds: segmentDurationSec,
+            spokenText: segmentSpokenText,
+            emotionTimeline: segmentTimeline,
+            totalFramesCaptured: segmentFrames,
+            analysis: null,
+          };
+          recordedSegmentsRef.current = [...recordedSegmentsRef.current, segmentRecord];
+
           // Invalidate this recording generation so no late STT callback can overwrite user edits
           recordingGenerationRef.current += 1;
           stopMediaCaptureResources();
@@ -3770,9 +3972,10 @@ const DebateRoom: React.FC = () => {
           const runMultimodalAnalysis = async (): Promise<MultimodalTurnResult | null> => {
             setIsAnalyzingMultimodal(true);
             let analysis: MultimodalTurnResult | null = null;
+            let needsWhisper = false;
             try {
               const { audioBase64, spokenText } = await resolveTurnSpeechInput(
-                liveSttFailedRef.current ? "" : liveSpokenTextRef.current,
+                liveSttFailedRef.current ? "" : segmentSpokenText,
                 () =>
                   new Promise<string>((resolve, reject) => {
                     const reader = new FileReader();
@@ -3781,38 +3984,84 @@ const DebateRoom: React.FC = () => {
                     reader.readAsDataURL(audioBlob);
                   })
               );
+              needsWhisper = Boolean(audioBase64);
+              if (needsWhisper) {
+                setIsTranscribingWhisper(true);
+                setCanRetryWhisper(false);
+              }
 
               const basePayload = {
                 audio_base64: audioBase64,
-                emotion_timeline: emotionTimelineRef.current,
-                total_frames_captured: totalFramesCapturedRef.current,
-                duration_seconds: durationSec,
-                transcript_override: spokenText ?? (argumentTextRef.current.trim() || null),
+                emotion_timeline: segmentTimeline,
+                total_frames_captured: segmentFrames,
+                duration_seconds: segmentDurationSec,
+                transcript_override: spokenText ?? (segmentSpokenText || null),
               };
+
+              const primaryTimeoutMs = resolveAnalyzeTurnTimeoutMs(needsWhisper, isAutoSubmit, false);
+              const retryTimeoutMs = resolveAnalyzeTurnTimeoutMs(needsWhisper, isAutoSubmit, true);
 
               try {
                 const turnRes = await aiApi.analyzeTurn(
-                  { ...basePayload, include_report_chart: !isAutoSubmit },
-                  isAutoSubmit ? 7000 : 15000
+                  { ...basePayload, include_report_chart: !isAutoSubmit && !needsWhisper },
+                  primaryTimeoutMs
                 );
                 analysis = turnRes;
-                setMultimodalResult(turnRes);
               } catch (firstErr) {
                 if (!isAutoSubmit) {
                   console.warn("Retrying /multimodal/analyze-turn without chart:", firstErr);
                   const retryRes = await aiApi.analyzeTurn(
                     { ...basePayload, include_report_chart: false },
-                    8000
+                    retryTimeoutMs
                   );
                   analysis = retryRes;
-                  setMultimodalResult(retryRes);
                 } else {
                   throw firstErr;
                 }
               }
+
+              if (analysis) {
+                failedWhisperSegmentRef.current = null;
+                setCanRetryWhisper(false);
+                if (needsWhisper) {
+                  setRecordingWarning((prev) =>
+                    prev?.includes("nhận diện") || prev?.includes("chuyển giọng nói") ? null : prev
+                  );
+                }
+                segmentRecord.analysis = analysis;
+                if (!segmentRecord.spokenText && analysis.voice?.transcript_text?.trim()) {
+                  segmentRecord.spokenText = analysis.voice.transcript_text.trim();
+                }
+                const merged = mergeMultimodalSegments(
+                  recordedSegmentsRef.current,
+                  argumentTextRef.current.trim()
+                );
+                if (merged) {
+                  analysis = merged;
+                  setMultimodalResult(merged);
+                } else {
+                  setMultimodalResult(analysis);
+                }
+              }
             } catch (err) {
               console.error("Error analyzing multimodal turn (using local fallback):", err);
+              if (needsWhisper && audioBlob.size > 0) {
+                // Preserve recorded audio so the user can retry transcription without re-speaking
+                failedWhisperSegmentRef.current = {
+                  audioBlob,
+                  segmentRecord,
+                  segmentPrefixAtStart,
+                  segmentTimeline,
+                  segmentFrames,
+                  segmentDurationSec,
+                };
+                setCanRetryWhisper(true);
+                setRecordingWarning(
+                  "Chưa thể chuyển giọng nói thành văn bản do quá thời gian xử lý. Bạn có thể bấm Thử lại nhận diện mà không cần nói lại."
+                );
+              }
             } finally {
+              setIsTranscribingWhisper(false);
               setIsAnalyzingMultimodal(false);
             }
             return analysis;
@@ -3823,20 +4072,22 @@ const DebateRoom: React.FC = () => {
             const analysis = await runMultimodalAnalysis();
             const speech =
               argumentTextRef.current.trim() ||
-              analysis?.voice?.transcript_text?.trim() ||
+              joinTranscriptSegments(segmentPrefixAtStart, analysis?.voice?.transcript_text?.trim() || "") ||
               opts.fallbackText?.trim() ||
               "";
             if (!speech) {
               setRecordingState("IDLE");
               return;
             }
+            const combinedTimeline = recordedSegmentsRef.current.flatMap((s) => s.emotionTimeline);
+            const combinedFrames = recordedSegmentsRef.current.reduce((sum, s) => sum + s.totalFramesCaptured, 0);
             const fallbackAnalytics = analysis
               ? null
               : buildFallbackDeliveryAnalytics(
                   speech,
-                  durationSec,
-                  emotionTimelineRef.current,
-                  totalFramesCapturedRef.current
+                  totalTurnDurationSec,
+                  combinedTimeline,
+                  combinedFrames
                 );
             setArgumentText(speech);
             setRoomFeedback({
@@ -3848,7 +4099,7 @@ const DebateRoom: React.FC = () => {
               text: speech,
               multimodal: analysis,
               deliveryAnalyticsFallback: fallbackAnalytics,
-              durationSeconds: durationSec,
+              durationSeconds: totalTurnDurationSec,
               auto: true,
             });
             return;
@@ -3860,22 +4111,23 @@ const DebateRoom: React.FC = () => {
           userEditedTranscriptRef.current = false;
           setRecordingState("REVIEWING");
           setRoomFeedback({
-            text: "Đã dừng ghi âm. Bạn có thể kiểm tra và chỉnh sửa nội dung trước khi gửi.",
+            text: "Đã dừng ghi âm. Bạn có thể sửa lỗi chính tả, bấm Tiếp tục ghi âm hoặc Gửi lập luận.",
             type: "info",
           });
 
           const analysisGen = recordingGenerationRef.current;
           const analysisPromise = runMultimodalAnalysis().then((analysis) => {
-            // If user hasn't edited and live STT produced nothing, populate Whisper fallback once
+            // If user hasn't edited after stopping and live STT produced nothing for THIS segment,
+            // append Whisper fallback onto the committed prefix without overwriting earlier edited segments
             if (
               analysisGen === recordingGenerationRef.current &&
               !userEditedTranscriptRef.current &&
-              !argumentTextRef.current.trim() &&
-              analysis?.voice?.transcript_text?.trim()
+              !segmentSpokenText &&
+              segmentRecord.spokenText
             ) {
-              const fallbackTranscript = analysis.voice.transcript_text.trim();
-              originalTranscriptRef.current = fallbackTranscript;
-              setArgumentText(fallbackTranscript);
+              const mergedText = joinTranscriptSegments(segmentPrefixAtStart, segmentRecord.spokenText);
+              originalTranscriptRef.current = mergedText;
+              setArgumentText(mergedText);
             }
             return analysis;
           });
@@ -3898,7 +4150,7 @@ const DebateRoom: React.FC = () => {
               await sendArgumentRef.current({
                 text: written,
                 multimodal: null,
-                durationSeconds: durationSec,
+                durationSeconds: totalTurnDurationSec,
                 auto: true,
               });
             }
@@ -3922,54 +4174,94 @@ const DebateRoom: React.FC = () => {
       return;
     }
 
-    // Start recording (Webcam + Microphone, fallback to Microphone-only if camera unavailable)
+    // Start or continue recording (Webcam + Microphone, fallback to Microphone-only if camera unavailable)
     // The AI must not keep talking into the learner's microphone
     const gen = ++recordingGenerationRef.current;
     setRecordingState("STARTING");
+    setRecordingWarning(null);
     stopReasonRef.current = "recording";
     stopAllReading();
     try {
-      // The shared stream opened on entering the room; opened again only when it is missing or its tracks ended
-      const { stream, hasVideo, reopened } = await devices.acquire();
+      // Snapshot any existing (possibly edited) transcript as an immutable prefix for this segment
+      committedTranscriptRef.current = argumentTextRef.current.trim();
+      currentSegmentFinalRef.current = "";
+      liveSpokenTextRef.current = "";
+      liveSttFailedRef.current = false;
+      userEditedTranscriptRef.current = false;
+      audioChunksRef.current = [];
+      emotionTimelineRef.current = [];
+      totalFramesCapturedRef.current = 0;
+      audioChunksSentRef.current = 0;
+      liveSeqRef.current = 0;
+      lastInterimBroadcastRef.current = 0;
+      setLiveInterimTranscript("");
+
+      // 1. Acquire live MediaStream and guarantee an active, live, enabled microphone track
+      let acquired = await devices.acquire();
       if (gen !== recordingGenerationRef.current) return;
+
+      let recordingAudioTrack =
+        acquired.stream.getAudioTracks().find((t) => t.readyState === "live") ??
+        acquired.stream.getAudioTracks()[0];
+
+      // Never reuse an ended audio track: release & re-acquire once on user gesture
+      if (!recordingAudioTrack || recordingAudioTrack.readyState !== "live") {
+        devices.release();
+        acquired = await devices.acquire();
+        if (gen !== recordingGenerationRef.current) return;
+        recordingAudioTrack =
+          acquired.stream.getAudioTracks().find((t) => t.readyState === "live") ??
+          acquired.stream.getAudioTracks()[0];
+      }
+
+      if (!recordingAudioTrack || recordingAudioTrack.readyState !== "live") {
+        throw new Error("Không tìm thấy microphone đang hoạt động. Vui lòng kiểm tra thiết bị và thử lại.");
+      }
+
+      // Explicitly re-enable microphone track (may have been muted on previous Stop)
+      recordingAudioTrack.enabled = true;
+      mutedAudioTrackRef.current = recordingAudioTrack;
+
+      const { stream, hasVideo, reopened } = acquired;
       if (reopened) {
         setRoomFeedback({ text: "Micro hoặc camera đã được mở lại cho lần ghi âm này.", type: "warning" });
       }
 
       mediaStreamRef.current = stream;
       setHasActiveCamera(hasVideo);
-      emotionTimelineRef.current = [];
-      totalFramesCapturedRef.current = 0;
-      audioChunksRef.current = [];
-      recordingStartTimeRef.current = Date.now();
-      liveSeqRef.current = 0;
-      liveSpokenTextRef.current = "";
-      liveSttFailedRef.current = false;
-      userEditedTranscriptRef.current = false;
-      lastInterimBroadcastRef.current = 0;
-      setLiveInterimTranscript("");
-      setIsRecording(true);
-      setRecordingState("RECORDING");
-
       if (hasVideo && videoPreviewRef.current) {
         videoPreviewRef.current.srcObject = stream;
+      }
+
+      // 2. Ensure no stale STT socket remains, then create a fresh STT client bound strictly to `gen`
+      if (realtimeSttRef.current) {
+        realtimeSttRef.current.disconnectImmediate();
+        realtimeSttRef.current = null;
       }
 
       const sttClient = new RealtimeSttClient({
         onStatusChange: (status) => {
           if (gen !== recordingGenerationRef.current) return;
-          if (status === "error") liveSttFailedRef.current = true;
+          if (status === "error") {
+            liveSttFailedRef.current = true;
+            setRecordingWarning("Không thể kết nối dịch vụ nhận diện giọng nói. Vui lòng thử lại.");
+          } else if (status === "connected") {
+            setRecordingWarning((prev) =>
+              prev?.includes("nhận diện giọng nói") ? null : prev
+            );
+          }
           setLiveSttStatus(status);
         },
         onTranscript: ({ transcript, isFinal, speechFinal }) => {
-          // Strict generation guard: ignore any late STT callback after Stop or from an older recording
+          // Strict generation guard: ignore any late STT callback from an older segment
           if (gen !== recordingGenerationRef.current) return;
           const cleanText = transcript.trim();
           if (isFinal) {
             setLiveInterimTranscript("");
             if (cleanText) {
-              liveSpokenTextRef.current = `${liveSpokenTextRef.current} ${cleanText}`.trim();
-              setArgumentText((prev) => (prev.trim() ? `${prev.trim()} ${cleanText}` : cleanText));
+              currentSegmentFinalRef.current = joinTranscriptSegments(currentSegmentFinalRef.current, cleanText);
+              liveSpokenTextRef.current = currentSegmentFinalRef.current;
+              setArgumentText(joinTranscriptSegments(committedTranscriptRef.current, currentSegmentFinalRef.current));
               if (isBackendSession) {
                 liveSeqRef.current += 1;
                 if (!teamCallBusyRef.current) void debateHubService.sendLiveTranscript(cleanText, true, speechFinal, liveSeqRef.current);
@@ -3989,106 +4281,137 @@ const DebateRoom: React.FC = () => {
         },
         onError: (code, message) => {
           if (gen !== recordingGenerationRef.current) return;
+          liveSttFailedRef.current = true;
+          setRecordingWarning("Không thể kết nối dịch vụ nhận diện giọng nói. Vui lòng thử lại.");
           console.warn(`Realtime STT fallback (${code}): ${message}`);
         },
       });
       realtimeSttRef.current = sttClient;
 
-      // Reuse the shared audio track + a single persistent AudioWorklet pipeline across turns (no USB mic reopen stall)
-      const recordingAudioTrack = stream.getAudioTracks()[0];
-      if (recordingAudioTrack) {
+      const audioOnlyStream = new MediaStream([recordingAudioTrack]);
+      setMicLabel(recordingAudioTrack.label || "Microphone");
+
+      // 3. Recover or rebuild AudioContext + AudioWorklet pipeline and AWAIT running state
+      const awaitAudioContextRunning = async (ctx: AudioContext): Promise<boolean> => {
+        if (ctx.state === "running") return true;
+        if (ctx.state === "closed") return false;
         try {
-          recordingAudioTrack.enabled = true;
+          await Promise.race([
+            ctx.resume(),
+            new Promise<void>((resolve) => window.setTimeout(resolve, 1500)),
+          ]);
         } catch {
-          // Ignore track enable errors
+          return false;
         }
-        mutedAudioTrackRef.current = recordingAudioTrack;
-      }
-      const audioOnlyStream = new MediaStream(recordingAudioTrack ? [recordingAudioTrack] : []);
-      setMicLabel(recordingAudioTrack?.label || "Microphone");
+        return (ctx.state as AudioContextState) === "running";
+      };
 
       let useLinear16Pcm = false;
       try {
         const AudioContextCtor = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-        if (AudioContextCtor && recordingAudioTrack) {
+        if (AudioContextCtor) {
           let pipeline = micPipelineRef.current;
-          if (!pipeline || pipeline.trackId !== recordingAudioTrack.id || pipeline.audioCtx.state === "closed") {
-            closeMicPipeline();
-            const audioCtx = new AudioContextCtor();
-            if (audioCtx.state === "suspended") {
-              void audioCtx.resume().catch(() => {});
-            }
-            const src = audioCtx.createMediaStreamSource(audioOnlyStream);
-            const analyser = audioCtx.createAnalyser();
-            analyser.fftSize = 256;
-            src.connect(analyser);
+          let pipelineReady = false;
 
-            let workletNode: AudioWorkletNode | null = null;
-            let scriptNode: ScriptProcessorNode | null = null;
-            const silentGain = audioCtx.createGain();
-            silentGain.gain.value = 0;
-
-            if (audioCtx.audioWorklet && typeof AudioWorkletNode !== "undefined") {
-              try {
-                workletNode = await createPcm16WorkletNode(audioCtx, 16000, 1600);
-                workletNode.port.onmessage = (ev) => {
-                  const data = ev.data as { pcm?: ArrayBuffer } | undefined;
-                  if (isSttStreamingRef.current && data?.pcm) {
-                    realtimeSttRef.current?.sendAudioChunk(data.pcm);
-                  }
-                };
-                src.connect(workletNode);
-                workletNode.connect(silentGain);
-                silentGain.connect(audioCtx.destination);
-              } catch {
-                workletNode = null;
-              }
-            }
-
-            if (!workletNode && typeof audioCtx.createScriptProcessor === "function") {
-              scriptNode = audioCtx.createScriptProcessor(4096, 1, 1);
-              scriptNode.onaudioprocess = (ev) => {
-                if (!isSttStreamingRef.current) return;
-                const input = ev.inputBuffer.getChannelData(0);
-                realtimeSttRef.current?.sendAudioChunk(
-                  downsampleFloat32ToInt16Pcm(input, audioCtx.sampleRate || 44100, 16000)
-                );
-              };
-              src.connect(scriptNode);
-              scriptNode.connect(silentGain);
-              silentGain.connect(audioCtx.destination);
-            }
-
-            pipeline = {
-              trackId: recordingAudioTrack.id,
-              audioCtx,
-              analyser,
-              workletNode,
-              scriptNode,
-            };
-            micPipelineRef.current = pipeline;
-          } else if (pipeline.audioCtx.state === "suspended") {
-            await pipeline.audioCtx.resume().catch(() => {});
+          if (pipeline && pipeline.trackId === recordingAudioTrack.id && pipeline.audioCtx.state !== "closed") {
+            pipelineReady = await awaitAudioContextRunning(pipeline.audioCtx);
+            if (gen !== recordingGenerationRef.current) return;
           }
 
-          const analyser = pipeline.analyser;
-          const dataArray = new Uint8Array(analyser.frequencyBinCount);
-          micMeterIntervalRef.current = window.setInterval(() => {
-            analyser.getByteTimeDomainData(dataArray);
-            let sum = 0;
-            for (let i = 0; i < dataArray.length; i += 1) {
-              const v = (dataArray[i] - 128) / 128;
-              sum += v * v;
+          // If missing, closed, track changed, or suspended resume did not reach "running", recreate cleanly
+          if (!pipelineReady || !pipeline) {
+            closeMicPipeline();
+            const audioCtx = new AudioContextCtor();
+            const running = await awaitAudioContextRunning(audioCtx);
+            if (gen !== recordingGenerationRef.current) {
+              void audioCtx.close().catch(() => {});
+              return;
             }
-            const rms = Math.sqrt(sum / dataArray.length);
-            setMicLevel(Math.min(100, Math.round(rms * 350)));
-          }, 100);
+            if (!running) {
+              void audioCtx.close().catch(() => {});
+              pipeline = null;
+            } else {
+              const src = audioCtx.createMediaStreamSource(audioOnlyStream);
+              const analyser = audioCtx.createAnalyser();
+              analyser.fftSize = 256;
+              src.connect(analyser);
 
-          if (pipeline.workletNode || pipeline.scriptNode) {
-            sttClient.connect({ encoding: "linear16", sampleRate: 16000 });
-            isSttStreamingRef.current = true;
-            pipeline.workletNode?.port.postMessage({ type: "active", active: true });
-            useLinear16Pcm = true;
+              let workletNode: AudioWorkletNode | null = null;
+              let scriptNode: ScriptProcessorNode | null = null;
+              const silentGain = audioCtx.createGain();
+              silentGain.gain.value = 0;
+
+              if (audioCtx.audioWorklet && typeof AudioWorkletNode !== "undefined") {
+                try {
+                  workletNode = await createPcm16WorkletNode(audioCtx, 16000, 1600);
+                  src.connect(workletNode);
+                  workletNode.connect(silentGain);
+                  silentGain.connect(audioCtx.destination);
+                } catch {
+                  workletNode = null;
+                }
+              }
+
+              if (!workletNode && typeof audioCtx.createScriptProcessor === "function") {
+                scriptNode = audioCtx.createScriptProcessor(4096, 1, 1);
+                src.connect(scriptNode);
+                scriptNode.connect(silentGain);
+                silentGain.connect(audioCtx.destination);
+              }
+
+              pipeline = {
+                trackId: recordingAudioTrack.id,
+                audioCtx,
+                analyser,
+                workletNode,
+                scriptNode,
+              };
+              micPipelineRef.current = pipeline;
+            }
+          }
+
+          if (pipeline && pipeline.audioCtx.state === "running") {
+            // Re-bind handlers strictly to the current generation `gen`
+            if (pipeline.workletNode) {
+              pipeline.workletNode.port.onmessage = (ev) => {
+                if (!isSttStreamingRef.current || gen !== recordingGenerationRef.current) return;
+                const data = ev.data as { pcm?: ArrayBuffer } | undefined;
+                if (data?.pcm && data.pcm.byteLength > 0) {
+                  audioChunksSentRef.current += 1;
+                  realtimeSttRef.current?.sendAudioChunk(data.pcm);
+                }
+              };
+            } else if (pipeline.scriptNode) {
+              const ctxSampleRate = pipeline.audioCtx.sampleRate || 44100;
+              pipeline.scriptNode.onaudioprocess = (ev) => {
+                if (!isSttStreamingRef.current || gen !== recordingGenerationRef.current) return;
+                const input = ev.inputBuffer.getChannelData(0);
+                audioChunksSentRef.current += 1;
+                realtimeSttRef.current?.sendAudioChunk(
+                  downsampleFloat32ToInt16Pcm(input, ctxSampleRate, 16000)
+                );
+              };
+            }
+
+            const analyser = pipeline.analyser;
+            const dataArray = new Uint8Array(analyser.frequencyBinCount);
+            micMeterIntervalRef.current = window.setInterval(() => {
+              analyser.getByteTimeDomainData(dataArray);
+              let sum = 0;
+              for (let i = 0; i < dataArray.length; i += 1) {
+                const v = (dataArray[i] - 128) / 128;
+                sum += v * v;
+              }
+              const rms = Math.sqrt(sum / dataArray.length);
+              setMicLevel(Math.min(100, Math.round(rms * 350)));
+            }, 100);
+
+            if (pipeline.workletNode || pipeline.scriptNode) {
+              sttClient.connect({ encoding: "linear16", sampleRate: 16000 });
+              isSttStreamingRef.current = true;
+              pipeline.workletNode?.port.postMessage({ type: "active", active: true });
+              useLinear16Pcm = true;
+            }
           }
         }
       } catch {
@@ -4100,6 +4423,7 @@ const DebateRoom: React.FC = () => {
         isSttStreamingRef.current = true;
       }
 
+      // 4. Initialize fresh MediaRecorder for this segment and verify it actually starts recording
       const mimeType = pickSupportedAudioMimeType();
       const recorder = new MediaRecorder(audioOnlyStream, mimeType ? { mimeType } : undefined);
       sttSendChainRef.current = Promise.resolve();
@@ -4112,7 +4436,10 @@ const DebateRoom: React.FC = () => {
               if (!isSttStreamingRef.current || gen !== recordingGenerationRef.current) return;
               try {
                 const buf = await chunk.arrayBuffer();
-                realtimeSttRef.current?.sendAudioChunk(buf);
+                if (buf.byteLength > 0) {
+                  audioChunksSentRef.current += 1;
+                  realtimeSttRef.current?.sendAudioChunk(buf);
+                }
               } catch {
                 // Ignore streaming chunk read errors; Whisper batch fallback remains intact
               }
@@ -4121,40 +4448,137 @@ const DebateRoom: React.FC = () => {
         }
       };
       recorder.start(100);
+      if (recorder.state !== "recording") {
+        throw new Error("Không thể khởi động bộ ghi âm. Vui lòng thử lại.");
+      }
       mediaRecorderRef.current = recorder;
+
+      // 5. Only show REC state AFTER live track, AudioContext/MediaRecorder, and STT are initialized
+      recordingStartTimeRef.current = Date.now();
+      setIsRecording(true);
+      setRecordingState("RECORDING");
+
+      // Watchdog: warn if zero audio chunks reach STT after 6s (broken/stalled mic pipeline, not natural silence)
+      noAudioWatchdogRef.current = window.setTimeout(() => {
+        if (gen !== recordingGenerationRef.current || !isSttStreamingRef.current) return;
+        if (audioChunksSentRef.current === 0) {
+          setRecordingWarning("Chưa nhận được tín hiệu âm thanh. Vui lòng kiểm tra microphone.");
+        }
+      }, 6000);
 
       if (hasVideo) {
         frameIntervalRef.current = window.setInterval(() => {
           void captureAndAnalyzeWebcamFrame();
-        }, 600);
+        }, 500);
+      } else {
+        const snap = cameraIntegrityTrackerRef.current.observeCameraUnavailable(
+          "CAMERA_DISABLED",
+          currentRoundRef.current,
+          isCompetition
+        );
+        applyIntegritySnapshot(snap);
       }
     } catch (mediaErr) {
       console.warn("Media device access unavailable:", mediaErr);
+      stopMediaCaptureResources();
       setIsRecording(false);
-      setRecordingState("ERROR");
+      setRecordingState(argumentTextRef.current.trim() ? "REVIEWING" : "ERROR");
       setRoomFeedback({
         text: `Không thể truy cập Microphone/Camera: ${getErrorMessage(mediaErr, "Vui lòng cấp quyền trình duyệt và thử lại.")}`,
         type: "error",
       });
     }
-  }, [captureAndAnalyzeWebcamFrame, closeMicPipeline, devices.acquire, isBackendSession, isRecording, recordingState, stopAllReading, stopRecordingAndSubmit]);
+  }, [captureAndAnalyzeWebcamFrame, closeMicPipeline, devices, isBackendSession, isRecording, recordingState, stopAllReading, stopMediaCaptureResources, stopRecordingAndSubmit]);
 
   const handleReRecord = useCallback(async () => {
     if (isP2pOr2v2 || isCompetition || isRecording || isStoppingRecordingRef.current) return;
     if (argumentTextRef.current.trim()) {
-      const confirmed = window.confirm("Bạn muốn xóa nội dung hiện tại và ghi âm lại lượt nói này?");
+      const confirmed = window.confirm("Bạn muốn xóa toàn bộ nội dung hiện tại và ghi âm lại từ đầu?");
       if (!confirmed) return;
     }
     recordingGenerationRef.current += 1;
     pendingMultimodalPromiseRef.current = null;
+    failedWhisperSegmentRef.current = null;
+    setCanRetryWhisper(false);
+    setIsTranscribingWhisper(false);
     originalTranscriptRef.current = "";
+    committedTranscriptRef.current = "";
+    currentSegmentFinalRef.current = "";
+    recordedSegmentsRef.current = [];
+    cumulativeSpokenSecondsRef.current = 0;
     userEditedTranscriptRef.current = false;
+    setRecordingWarning(null);
     setMultimodalResult(null);
     setRecordedDurationSeconds(null);
     setArgumentText("");
     setRecordingState("IDLE");
     await handleToggleRecording();
   }, [handleToggleRecording, isCompetition, isP2pOr2v2, isRecording]);
+
+  const handleRetryWhisperTranscription = useCallback(async () => {
+    const failed = failedWhisperSegmentRef.current;
+    if (!failed || isTranscribingWhisper || isRecording) return;
+
+    const retryGen = recordingGenerationRef.current;
+    setIsTranscribingWhisper(true);
+    setIsAnalyzingMultimodal(true);
+    setRecordingWarning(null);
+
+    try {
+      const audioBase64 = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onloadend = () => resolve(String(reader.result || ""));
+        reader.onerror = reject;
+        reader.readAsDataURL(failed.audioBlob);
+      });
+
+      const res = await aiApi.analyzeTurn(
+        {
+          audio_base64: audioBase64,
+          emotion_timeline: failed.segmentTimeline,
+          total_frames_captured: failed.segmentFrames,
+          duration_seconds: failed.segmentDurationSec,
+          transcript_override: null,
+          include_report_chart: false,
+        },
+        resolveAnalyzeTurnTimeoutMs(true, false, false)
+      );
+
+      if (retryGen !== recordingGenerationRef.current) return;
+
+      failed.segmentRecord.analysis = res;
+      const recovered = res?.voice?.transcript_text?.trim() || "";
+      if (recovered) {
+        failed.segmentRecord.spokenText = recovered;
+        if (!userEditedTranscriptRef.current) {
+          const mergedText = joinTranscriptSegments(failed.segmentPrefixAtStart, recovered);
+          originalTranscriptRef.current = mergedText;
+          setArgumentText(mergedText);
+        }
+      }
+
+      const merged = mergeMultimodalSegments(
+        recordedSegmentsRef.current,
+        argumentTextRef.current.trim()
+      );
+      setMultimodalResult(merged ?? res);
+      failedWhisperSegmentRef.current = null;
+      setCanRetryWhisper(false);
+      setRoomFeedback({
+        text: "Đã chuyển giọng nói thành văn bản thành công.",
+        type: "success",
+      });
+    } catch (err) {
+      console.error("Retry Whisper transcription failed:", err);
+      setCanRetryWhisper(true);
+      setRecordingWarning(
+        "Chưa thể chuyển giọng nói thành văn bản. Bạn có thể thử lại hoặc nhập trực tiếp nội dung."
+      );
+    } finally {
+      setIsTranscribingWhisper(false);
+      setIsAnalyzingMultimodal(false);
+    }
+  }, [isRecording, isTranscribingWhisper]);
 
   const handleRunSampleMultimodal = useCallback(async () => {
     stopMediaCaptureResources();
@@ -4400,6 +4824,16 @@ const DebateRoom: React.FC = () => {
     setMessages((prev) => [...prev, newDebaterMsg]);
     setArgumentText("");
     setRecordedDurationSeconds(null);
+    setRecordingWarning(null);
+    failedWhisperSegmentRef.current = null;
+    setCanRetryWhisper(false);
+    setIsTranscribingWhisper(false);
+    committedTranscriptRef.current = "";
+    currentSegmentFinalRef.current = "";
+    recordedSegmentsRef.current = [];
+    cumulativeSpokenSecondsRef.current = 0;
+    originalTranscriptRef.current = "";
+    userEditedTranscriptRef.current = false;
     if (currentMultimodal) consumedMultimodalRef.current = currentMultimodal;
 
     if (isP2pOr2v2) {
@@ -5526,6 +5960,8 @@ const DebateRoom: React.FC = () => {
               recordingState={recordingState}
               recordingSeconds={recordingElapsedSeconds}
               isAnalyzingMultimodal={isAnalyzingMultimodal}
+              isTranscribingWhisper={isTranscribingWhisper}
+              canRetryWhisper={canRetryWhisper}
               hasActiveCamera={hasActiveCamera}
               canSpeak={canSpeak && !isSessionCancelled}
               isPreparingRoom={isAiDeviceSetup}
@@ -5533,15 +5969,19 @@ const DebateRoom: React.FC = () => {
               isTurnExpired={EffectiveExpired}
               isDebateCompleted={EffectiveDebateCompleted}
               liveFrameAnalysis={liveFrameAnalysis}
+              cameraIntegrity={cameraIntegrity}
               liveInterimTranscript={liveInterimTranscript}
               liveSttStatus={liveSttStatus}
+              recordingWarning={recordingWarning}
               micLevel={micLevel}
               micLabel={micLabel}
               videoPreviewRef={videoPreviewRef}
               overlayCanvasRef={overlayCanvasRef}
+              hasTranscript={Boolean(argumentText.trim())}
               canReRecord={!isP2pOr2v2 && !isCompetition && canSpeak && !EffectiveExpired && !EffectiveDebateCompleted}
               onToggleRecording={handleToggleRecording}
               onReRecord={handleReRecord}
+              onRetryWhisper={handleRetryWhisperTranscription}
             />
           ) : userRoleInRoom === "Debater" ? (
             <P2pCameraPanel
@@ -5560,6 +6000,7 @@ const DebateRoom: React.FC = () => {
               hasActiveCamera={hasActiveCamera}
               remoteSpeakingUserId={remoteSpeakingUser?.userId ?? null}
               liveFrameAnalysis={liveFrameAnalysis}
+              cameraIntegrity={cameraIntegrity}
               liveInterimTranscript={liveInterimTranscript}
               liveSttStatus={liveSttStatus}
               micLevel={micLevel}
@@ -5642,6 +6083,23 @@ const DebateRoom: React.FC = () => {
                       )}
                     </p>
                   )}
+              </div>
+            )}
+
+            {userRoleInRoom !== "Debater" && canReviewIntegrity && numSessionId && (
+              <div className="mx-4 mt-3">
+                <IntegrityReviewPanel
+                  sessionId={numSessionId}
+                  events={judgeIntegrityEvents}
+                  canReview={canReviewIntegrity}
+                  onEventUpdated={(updated) =>
+                    setJudgeIntegrityEvents((prev) =>
+                      prev.map((ev) =>
+                        ev.eventId === updated.eventId ? updated : ev
+                      )
+                    )
+                  }
+                />
               </div>
             )}
 
@@ -5818,6 +6276,8 @@ const DebateRoom: React.FC = () => {
               recordingState={recordingState}
               isFinalizingTranscript={recordingState === "STOPPING" || recordingState === "FINALIZING_TRANSCRIPT"}
               isAnalyzingMultimodal={isAnalyzingMultimodal}
+              isTranscribingWhisper={isTranscribingWhisper}
+              canRetryWhisper={canRetryWhisper}
               liveInterimTranscript={liveInterimTranscript}
               liveSttStatus={liveSttStatus}
               micLevel={micLevel}
@@ -5835,6 +6295,7 @@ const DebateRoom: React.FC = () => {
               hasNewEvaluation={hasNewEvaluation}
               latestScore={!isBackendSession || competitionMatch === null ? evaluationResult?.overall_score ?? null : null}
               hideRecordingBanner={!isP2pOr2v2 || userRoleInRoom === "Debater"}
+              recordingWarning={recordingWarning}
               canReRecord={!isP2pOr2v2 && !isCompetition && canSpeak && !EffectiveExpired && !EffectiveDebateCompleted}
               onArgumentChange={(nextValue) => {
                 if (recordingState === "REVIEWING") {
@@ -5872,6 +6333,7 @@ const DebateRoom: React.FC = () => {
               onPassTurn={handlePassTurn}
               onToggleRecording={handleToggleRecording}
               onReRecord={handleReRecord}
+              onRetryWhisper={handleRetryWhisperTranscription}
               onRunSampleMultimodal={handleRunSampleMultimodal}
               onToggleAssistantTab={handleToggleAssistantTab}
               showTaskTab={Boolean(aiTaskGuide)}

@@ -10,10 +10,19 @@ import {
   Save,
   Camera,
   Laptop,
+  Loader2,
 } from "lucide-react";
 import { useAuth } from "../../../hooks/useAuth";
 import { useTheme, ThemeMode } from "../../../hooks/useTheme";
 import userApi from "../../../api/userApi";
+import AvatarCropModal from "../../../components/profile/AvatarCropModal";
+import {
+  AVATAR_ACCEPT,
+  AVATAR_MESSAGES,
+  OptimizedAvatarResult,
+  resolveAvatarUrl,
+  validateAvatarFile,
+} from "../../../utils/avatarImage";
 import { CopyUserCodeButton, UserCodeTag } from "../../../components/common/UserCode";
 import authApi from "../../../api/authApi";
 import PasswordInput from "../../../components/auth/PasswordInput";
@@ -52,9 +61,12 @@ const Settings: React.FC = () => {
   const [gender, setGender] = useState<"Male" | "Female" | "Other">("Male");
 
   // Avatar state
+  const [pendingAvatarFile, setPendingAvatarFile] = useState<File | null>(null);
+  const [uploadingAvatar, setUploadingAvatar] = useState(false);
+
   const effectiveAvatar =
-    (user?.avatarUrl && user.avatarUrl !== "string" ? user.avatarUrl : null) ||
-    (user?.email ? localStorage.getItem(`adpp_user_avatar_${user.email}`) : null);
+    resolveAvatarUrl(user?.avatarUrl) ||
+    resolveAvatarUrl(user?.email ? localStorage.getItem(`adpp_user_avatar_${user.email}`) : null);
 
   useEffect(() => {
     fetchProfileData();
@@ -85,50 +97,72 @@ const Settings: React.FC = () => {
     }
   };
 
-  const handleAvatarUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleAvatarUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
+    e.target.value = "";
     if (!file) return;
 
-    // Check size < 5MB
-    if (file.size > 5 * 1024 * 1024) {
-      setError("Dung lượng ảnh không được vượt quá 5MB.");
+    setError("");
+    setSuccess("");
+
+    const validation = await validateAvatarFile(file);
+    if (!validation.ok) {
+      setError(validation.error);
       return;
     }
 
-    const reader = new FileReader();
-    reader.onload = (event) => {
-      const dataUrl = event.target?.result as string;
-      if (dataUrl) {
+    setPendingAvatarFile(file);
+  };
+
+  const handleConfirmAvatarCrop = async (optimized: OptimizedAvatarResult) => {
+    setError("");
+    setSuccess("");
+    setUploadingAvatar(true);
+    try {
+      const res = await userApi.uploadMyAvatar(optimized.file);
+      if (res && res.success && res.data) {
+        const newAvatarUrl = res.data.avatarUrl || "";
         if (user?.email) {
-          localStorage.setItem(`adpp_user_avatar_${user.email}`, dataUrl);
+          localStorage.removeItem(`adpp_user_avatar_${user.email}`);
         }
         if (user) {
-          setUser({ ...user, avatarUrl: dataUrl });
+          setUser({ ...user, avatarUrl: newAvatarUrl });
         }
-        setSuccess("Cập nhật ảnh đại diện thành công!");
+        setPendingAvatarFile(null);
+        setSuccess(AVATAR_MESSAGES.uploadSuccess);
+      } else {
+        setError(res?.message || AVATAR_MESSAGES.uploadFailed);
       }
-    };
-    reader.readAsDataURL(file);
+    } catch (err: unknown) {
+      const errorObj = err as { message?: string };
+      setError(errorObj?.message || AVATAR_MESSAGES.uploadFailed);
+    } finally {
+      setUploadingAvatar(false);
+    }
   };
 
   const handleRemoveAvatar = async () => {
-    if (user?.email) {
-      localStorage.removeItem(`adpp_user_avatar_${user.email}`);
-    }
-    if (user) {
-      setUser({ ...user, avatarUrl: "" });
-    }
-    setSuccess("Đã gỡ ảnh đại diện!");
+    setError("");
+    setSuccess("");
+    setUploadingAvatar(true);
     try {
-      await userApi.updateMyProfile({
-        fullName: fullName.trim(),
-        avatarUrl: "",
-        phoneNumber: phoneNumber.trim() || undefined,
-        gender: gender,
-        dateOfBirth: dateOfBirth ? new Date(dateOfBirth).toISOString() : undefined,
-      });
-    } catch {
-      // Ignore API failure on avatar removal
+      const res = await userApi.deleteMyAvatar();
+      if (res && res.success) {
+        if (user?.email) {
+          localStorage.removeItem(`adpp_user_avatar_${user.email}`);
+        }
+        if (user) {
+          setUser({ ...user, avatarUrl: "" });
+        }
+        setSuccess(AVATAR_MESSAGES.removeSuccess);
+      } else {
+        setError(res?.message || AVATAR_MESSAGES.uploadFailed);
+      }
+    } catch (err: unknown) {
+      const errorObj = err as { message?: string };
+      setError(errorObj?.message || AVATAR_MESSAGES.uploadFailed);
+    } finally {
+      setUploadingAvatar(false);
     }
   };
 
@@ -169,15 +203,8 @@ const Settings: React.FC = () => {
 
     setLoading(true);
     try {
-      // Only send remote URL (http/https); do not send raw base64 data URLs to avoid DB truncation (NVARCHAR 500)
-      const safeAvatarUrl =
-        effectiveAvatar && effectiveAvatar.startsWith("http")
-          ? effectiveAvatar
-          : undefined;
-
       const payload = {
         fullName: fullName.trim(),
-        avatarUrl: safeAvatarUrl,
         phoneNumber: phoneNumber.trim() || undefined,
         gender: gender || undefined,
         dateOfBirth: dateOfBirth ? new Date(dateOfBirth).toISOString() : undefined,
@@ -476,31 +503,39 @@ const Settings: React.FC = () => {
                       <span>{fullName ? fullName.charAt(0).toUpperCase() : "L"}</span>
                     )}
                   </div>
-                  <div className="flex items-center gap-2">
-                    <input
-                      type="file"
-                      ref={fileInputRef}
-                      accept="image/*"
-                      className="hidden"
-                      onChange={handleAvatarUpload}
-                    />
-                    <button
-                      type="button"
-                      onClick={() => fileInputRef.current?.click()}
-                      className="px-4 py-2 bg-white dark:bg-[#0F1726] hover:bg-slate-50 dark:hover:bg-[#131D30] text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-[rgba(148,163,184,0.2)] rounded-xl text-xs font-bold transition-all shadow-xs inline-flex items-center gap-1.5 cursor-pointer"
-                    >
-                      <Camera size={14} />
-                      <span>Đổi ảnh</span>
-                    </button>
-                    {effectiveAvatar && (
+                  <div className="space-y-1.5">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <input
+                        type="file"
+                        ref={fileInputRef}
+                        accept={AVATAR_ACCEPT}
+                        className="hidden"
+                        onChange={handleAvatarUpload}
+                        data-testid="settings-avatar-input"
+                      />
                       <button
                         type="button"
-                        onClick={handleRemoveAvatar}
-                        className="px-3 py-2 bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200 rounded-xl text-xs font-bold transition-all shadow-xs inline-flex items-center gap-1 cursor-pointer"
+                        disabled={uploadingAvatar}
+                        onClick={() => fileInputRef.current?.click()}
+                        className="px-4 py-2 bg-white dark:bg-[#0F1726] hover:bg-slate-50 dark:hover:bg-[#131D30] text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-[rgba(148,163,184,0.2)] rounded-xl text-xs font-bold transition-all shadow-xs inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
                       >
-                        <span>Xóa ảnh</span>
+                        {uploadingAvatar ? <Loader2 size={14} className="animate-spin" /> : <Camera size={14} />}
+                        <span>{uploadingAvatar ? AVATAR_MESSAGES.uploading : "Đổi ảnh"}</span>
                       </button>
-                    )}
+                      {effectiveAvatar && (
+                        <button
+                          type="button"
+                          disabled={uploadingAvatar}
+                          onClick={handleRemoveAvatar}
+                          className="px-3 py-2 bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200 rounded-xl text-xs font-bold transition-all shadow-xs inline-flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                        >
+                          <span>Xóa ảnh</span>
+                        </button>
+                      )}
+                    </div>
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                      {AVATAR_MESSAGES.selectPrompt} Hỗ trợ JPG, PNG, WebP.
+                    </p>
                   </div>
                 </div>
               </div>
@@ -756,6 +791,12 @@ const Settings: React.FC = () => {
         </div>
       </div>
       <TermsAcceptanceCard />
+      <AvatarCropModal
+        file={pendingAvatarFile}
+        isUploading={uploadingAvatar}
+        onCancel={() => setPendingAvatarFile(null)}
+        onConfirm={handleConfirmAvatarCrop}
+      />
     </div>
   );
 };

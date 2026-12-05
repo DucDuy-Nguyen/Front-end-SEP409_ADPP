@@ -200,8 +200,8 @@ describe("Voice recording flow: Stop mic, lock composer, ignore post-stop speech
     });
 
     // 6. Verify mic track is physically muted, STT finalized, and NO auto-submit happened!
+    await waitFor(() => expect(activeStt.stopAndFinalize).toHaveBeenCalledTimes(1));
     expect(track.enabled).toBe(false);
-    expect(activeStt.stopAndFinalize).toHaveBeenCalledTimes(1);
     expect(mockGenerateOpponentTurn).not.toHaveBeenCalled();
 
     // 7. Emit a LATE post-stop STT transcript ("câu nói bên ngoài") -> MUST be completely ignored!

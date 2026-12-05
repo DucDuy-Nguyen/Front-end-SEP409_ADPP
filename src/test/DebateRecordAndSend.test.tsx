@@ -82,7 +82,7 @@ describe("DebateRoom: 'Dừng & Gửi' sends the recorded turn, the AI answers w
   };
   const record = async () => {
     await act(async () => {
-      fireEvent.click(screen.getByLabelText("Ghi âm giọng nói & phân tích biểu cảm"));
+      fireEvent.click(screen.getByLabelText(/Ghi âm giọng nói|Tiếp tục ghi âm/));
       await new Promise((r) => setTimeout(r, 0));
     });
     await act(async () => {
@@ -103,7 +103,7 @@ describe("DebateRoom: 'Dừng & Gửi' sends the recorded turn, the AI answers w
     sessionStorage.clear();
     vi.spyOn(console, "error").mockImplementation(() => {});
     vi.spyOn(console, "warn").mockImplementation(() => {});
-    const track = { label: "Mic", stop: vi.fn() };
+    const track = { kind: "audio", label: "Mic", readyState: "live", enabled: true, stop: vi.fn() };
     vi.stubGlobal("MediaRecorder", FakeMediaRecorder);
     vi.stubGlobal("MediaStream", class { constructor(public tracks: unknown[]) {} getAudioTracks() { return this.tracks; } });
     vi.stubGlobal("WebSocket", FakeWebSocket);
@@ -154,7 +154,7 @@ describe("DebateRoom: 'Dừng & Gửi' sends the recorded turn, the AI answers w
     expect(screen.getByText("Bài nói từ Whisper.")).toBeInTheDocument();
   });
 
-  it("text typed before recording wins over the transcript", async () => {
+  it("text typed before recording is preserved and appended with the recorded transcript", async () => {
     mockAnalyzeTurn.mockResolvedValue(analysis("Whisper nghe sai."));
     await renderRoom();
     fireEvent.change(screen.getByLabelText("Lập luận của bạn"), { target: { value: "Mình đã gõ sẵn." } });
@@ -164,7 +164,7 @@ describe("DebateRoom: 'Dừng & Gửi' sends the recorded turn, the AI answers w
       fireEvent.click(screen.getByLabelText("Gửi lập luận"));
     });
     await waitFor(() => expect(mockGenerateOpponentTurn).toHaveBeenCalled());
-    expect(mockGenerateOpponentTurn.mock.calls[0][1].new_learner_speeches[0].text).toBe("Mình đã gõ sẵn.");
+    expect(mockGenerateOpponentTurn.mock.calls[0][1].new_learner_speeches[0].text).toBe("Mình đã gõ sẵn. Whisper nghe sai.");
   });
 
   it("a failed analysis still sends the written text", async () => {
@@ -185,7 +185,7 @@ describe("DebateRoom: 'Dừng & Gửi' sends the recorded turn, the AI answers w
     await renderRoom();
     fireEvent.change(screen.getByLabelText("Lập luận của bạn"), { target: { value: "Đã gõ." } });
     await act(async () => {
-      fireEvent.click(screen.getByLabelText("Ghi âm giọng nói & phân tích biểu cảm"));
+      fireEvent.click(screen.getByLabelText(/Ghi âm giọng nói|Tiếp tục ghi âm/));
       await new Promise((r) => setTimeout(r, 0));
     });
     expect(screen.getByLabelText("Gửi lập luận")).toBeDisabled();
@@ -202,7 +202,7 @@ describe("DebateRoom: 'Dừng & Gửi' sends the recorded turn, the AI answers w
       fireEvent.click(screen.getByLabelText("Gửi lập luận"));
     });
     await waitFor(() => expect(mockGenerateOpponentTurn).toHaveBeenCalledTimes(1));
-    expect(mockGenerateOpponentTurn.mock.calls[0][1].new_learner_speeches[0].text).toBe("Đã gõ.");
+    expect(mockGenerateOpponentTurn.mock.calls[0][1].new_learner_speeches[0].text).toBe("Đã gõ. Whisper.");
   });
 
   it("an empty recording sends nothing and keeps the Send button disabled", async () => {
@@ -219,7 +219,7 @@ describe("DebateRoom: 'Dừng & Gửi' sends the recorded turn, the AI answers w
     mockAnalyzeTurn.mockResolvedValue(analysis("Nội dung gửi bằng nút gửi."));
     await renderRoom();
     await act(async () => {
-      fireEvent.click(screen.getByLabelText("Ghi âm giọng nói & phân tích biểu cảm"));
+      fireEvent.click(screen.getByLabelText(/Ghi âm giọng nói|Tiếp tục ghi âm/));
       await new Promise((r) => setTimeout(r, 0));
     });
     expect(screen.getByLabelText("Gửi lập luận")).toBeDisabled();

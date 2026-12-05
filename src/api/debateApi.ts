@@ -29,6 +29,10 @@ import {
   SingleArgumentEvaluationResponse,
   IceServersResponse,
   DebateRecording,
+  RecordIntegrityEventRequest,
+  ReviewIntegrityEventRequest,
+  DebateIntegrityEventDto,
+  DebateIntegritySummaryDto,
 } from "../types";
 
 /**
@@ -416,6 +420,28 @@ const debateApi = {
       responseType: "blob",
       timeout: 5 * 60_000,
     }),
+
+  // ── Debate Integrity Monitoring (Phase 2 & Phase 3) ────────
+  /** POST /api/debate/{sessionId}/integrity-events — idempotent upsert by clientEventKey */
+  recordIntegrityEvent: (
+    sessionId: number | string,
+    data: RecordIntegrityEventRequest
+  ): Promise<ApiResponse<DebateIntegrityEventDto>> =>
+    axiosClient.post(`/debate/${sessionId}/integrity-events`, data),
+
+  /** GET /api/debate/{sessionId}/integrity-summary — persistent DB summary + events */
+  getIntegritySummary: (
+    sessionId: number | string
+  ): Promise<ApiResponse<DebateIntegritySummaryDto>> =>
+    axiosClient.get(`/debate/${sessionId}/integrity-summary`),
+
+  /** PATCH /api/debate/{sessionId}/integrity-events/{eventId}/review — Judge/Organizer/Admin review */
+  reviewIntegrityEvent: (
+    sessionId: number | string,
+    eventId: number | string,
+    data: ReviewIntegrityEventRequest
+  ): Promise<ApiResponse<DebateIntegrityEventDto>> =>
+    axiosClient.patch(`/debate/${sessionId}/integrity-events/${eventId}/review`, data),
 };
 
 export default debateApi;
