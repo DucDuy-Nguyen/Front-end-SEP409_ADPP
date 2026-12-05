@@ -1508,6 +1508,7 @@ const DebateRoom: React.FC = () => {
   );
   const canPassMicToTeammate = Boolean(
     is2v2 &&
+      currentRound === 1 &&
       userRoleInRoom === "Debater" &&
       isMyP2pTurn &&
       !isPreparing &&
@@ -6260,13 +6261,19 @@ const DebateRoom: React.FC = () => {
                   setIsPassingMic(true);
                   try {
                     if (isRecording) {
-                      setIsRecording(false);
+                      await stopRecordingAndSubmit({ autoSubmit: false });
                     }
                     void debateHubService.sendMicStatus(false);
                     void debateHubService.sendSpeakingStatus(false);
                     const res = await debateHubService.passMicToTeammate();
                     if (!res.ok) {
                       setRoomFeedback({ text: res.message || "Không thể nhường mic lúc này.", type: "error" });
+                    } else {
+                      committedTranscriptRef.current = "";
+                      currentSegmentFinalRef.current = "";
+                      liveSpokenTextRef.current = "";
+                      setArgumentText("");
+                      setLiveInterimTranscript("");
                     }
                   } finally {
                     setIsPassingMic(false);
