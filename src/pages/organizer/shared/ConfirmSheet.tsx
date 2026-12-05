@@ -1,5 +1,5 @@
 import React, { useEffect, useRef } from "react";
-import { Loader2 } from "lucide-react";
+import { Loader2, X } from "lucide-react";
 import { dangerBtn, primaryBtn, secondaryBtn } from "./organizerUi";
 import DialogError from "./DialogError";
 
@@ -49,20 +49,31 @@ const ConfirmSheet: React.FC<Props> = ({ title, message, confirmLabel, destructi
       className="fixed inset-0 z-[60] flex items-end justify-center bg-(--scrim) p-4 backdrop-blur-sm animate-fade-in motion-reduce:animate-none sm:items-center"
       onClick={(e) => e.target === e.currentTarget && cancel.current()}
     >
-      <div className="w-full max-w-sm space-y-(--s-4) rounded-ap-xl bg-elevated p-(--s-6) shadow-ap-lg">
-        <h2 id="confirm-title" className="text-(length:--text-headline) font-semibold">
-          {title}
-        </h2>
+      <div className="w-full max-w-md space-y-(--s-4) rounded-ap-xl bg-elevated p-(--s-6) shadow-ap-lg">
+        <div className="flex items-start justify-between gap-(--s-3)">
+          <h2 id="confirm-title" className="text-(length:--text-headline) font-semibold leading-snug">
+            {title}
+          </h2>
+          <button
+            type="button"
+            aria-label="Đóng"
+            disabled={busy}
+            onClick={() => cancel.current()}
+            className="-mr-1 -mt-1 flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-full text-label-secondary transition-colors hover:bg-canvas-secondary hover:text-label disabled:opacity-40"
+          >
+            <X size={18} aria-hidden="true" />
+          </button>
+        </div>
         <p id="confirm-message" className="text-(length:--text-callout) leading-(--leading-body) text-label-secondary">
           {message}
         </p>
         {children}
         {error && <DialogError message={error} action={errorAction} />}
-        <div className="flex flex-col-reverse gap-(--s-2) sm:flex-row sm:justify-end">
-          <button ref={cancelRef} type="button" onClick={() => cancel.current()} disabled={busy} className={secondaryBtn}>
+        <div className="grid grid-cols-2 gap-(--s-3) pt-(--s-1)">
+          <button ref={cancelRef} type="button" onClick={() => cancel.current()} disabled={busy} className={`${secondaryBtn} w-full justify-center`}>
             Hủy
           </button>
-          <button type="button" onClick={onConfirm} disabled={busy || confirmDisabled} className={destructive ? dangerBtn : primaryBtn}>
+          <button type="button" onClick={onConfirm} disabled={busy || confirmDisabled} className={`${destructive ? dangerBtn : primaryBtn} w-full justify-center`}>
             {busy && <Loader2 size={16} className="animate-spin" aria-hidden="true" />}
             {confirmLabel}
           </button>
