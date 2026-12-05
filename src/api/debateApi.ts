@@ -166,6 +166,11 @@ const debateApi = {
   ): Promise<ApiResponse<DebateSessionResponse>> =>
     axiosClient.post(`/debate/${sessionId}/leave`, undefined, { timeout: 5000 }),
 
+  rejoinSession: (
+    sessionId: number | string
+  ): Promise<ApiResponse<DebateSessionResponse>> =>
+    axiosClient.post(`/debate/${sessionId}/rejoin`, undefined, { timeout: 8000 }),
+
   kickParticipant: (
     sessionId: number | string,
     payload: { targetUserId: number; reason: string }

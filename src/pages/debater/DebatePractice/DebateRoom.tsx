@@ -81,6 +81,7 @@ import { debateHubService, type TeamCallEndedEvent, type TeamCallSignalEvent } f
 import type { RoundStartedEvent } from "../../../types/debate.types";
 import PreparationPanel from "../../../components/debate/room/PreparationPanel";
 import Round3VotePopup from "../../../components/debate/room/Round3VotePopup";
+import AbandonmentStatusBanner from "../../../components/debate/room/AbandonmentStatusBanner";
 import RoomLoadingPanel from "../../../components/debate/room/RoomLoadingPanel";
 import { useSharedDeviceStream } from "./useSharedDeviceStream";
 import { isTeamDebateSession, roomSeatCount } from "../../../utils/debateRoomMode";
@@ -1585,9 +1586,48 @@ const DebateRoom: React.FC = () => {
       hasTeammateOnMySide
   );
 
+  const isMatchPaused = Boolean(sessionDetails?.isPaused);
+  const [isRejoiningMatch, setIsRejoiningMatch] = useState(false);
+  const [connectionToast, setConnectionToast] = useState<{
+    message: string;
+    tone: "info" | "success" | "warning" | "danger";
+  } | null>(null);
+  const lastConnectionToastRef = useRef<{ key: string; at: number }>({ key: "", at: 0 });
+
+  const pushConnectionToast = useCallback(
+    (key: string, message: string, tone: "info" | "success" | "warning" | "danger") => {
+      const now = Date.now();
+      if (lastConnectionToastRef.current.key === key && now - lastConnectionToastRef.current.at < 2500) {
+        return;
+      }
+      lastConnectionToastRef.current = { key, at: now };
+      setConnectionToast({ message, tone });
+    },
+    []
+  );
+
+  const handleRejoinMatch = useCallback(async () => {
+    if (!isBackendSession || isRejoiningMatch) return;
+    setIsRejoiningMatch(true);
+    try {
+      const res = await debateApi.rejoinSession(numSessionId);
+      if (res.success && res.data) {
+        setSessionDetails(res.data);
+        pushConnectionToast(`rejoin-${numSessionId}`, "Đã quay lại trận đấu thành công.", "success");
+      } else {
+        pushConnectionToast(`rejoin-err-${numSessionId}`, res.message || "Không thể quay lại trận đấu.", "danger");
+      }
+    } catch {
+      pushConnectionToast(`rejoin-err-${numSessionId}`, "Không thể kết nối lại trận đấu. Vui lòng thử lại.", "danger");
+    } finally {
+      if (!unmountedRef.current) setIsRejoiningMatch(false);
+    }
+  }, [isBackendSession, isRejoiningMatch, numSessionId, pushConnectionToast]);
+
   const canSpeak =
     userRoleInRoom === "Debater" &&
     !isAiDeviceSetup &&
+    !isMatchPaused &&
     !isPreparing &&
     (isP2pOr2v2
       ? isMyP2pTurn && !isTeammateSpeaking && !isSubmitting && !EffectiveDebateCompleted && !EffectiveExpired
@@ -2218,6 +2258,8 @@ const DebateRoom: React.FC = () => {
           name: p.speakerName || "Đối thủ",
           sideLabel: isProSide ? "Ủng hộ" : "Phản đối",
           isOpponent,
+          avatarUrl: p.avatarUrl ?? null,
+          connectionStatus: p.connectionStatus ?? "Connected",
         };
       });
   }, [isP2pOr2v2, sessionDetails?.participants, currentUserId, mySide]);
@@ -2335,6 +2377,7 @@ const DebateRoom: React.FC = () => {
 
   const isCountdownActive =
     !isWaitingInLobby &&
+    !isMatchPaused &&
     // The preparation has its own clock: the speaking clock starts with Round 1
     !isPreparing &&
     !EffectiveDebateCompleted &&
@@ -2616,8 +2659,8 @@ const DebateRoom: React.FC = () => {
 
   // ── Preparation before Round 1, counted on the server clock ──
   useEffect(() => {
-    if (!isPreparing || !preparationEndsAt || isAiPresenting) {
-      setPrepClockExpired(false);
+    if (!isPreparing || !preparationEndsAt || isAiPresenting || isMatchPaused) {
+      if (!isMatchPaused) setPrepClockExpired(false);
       return;
     }
     const tick = () => {
@@ -2628,7 +2671,7 @@ const DebateRoom: React.FC = () => {
     tick();
     const intervalId = setInterval(tick, 250);
     return () => clearInterval(intervalId);
-  }, [isPreparing, preparationEndsAt, isAiPresenting]);
+  }, [isPreparing, preparationEndsAt, isAiPresenting, isMatchPaused]);
 
   // The countdown is over: read the session again (it now has the Active turn) and keep asking until the server
   // says Round 1 has begun, even when this machine's clock runs ahead of the server's
@@ -2942,6 +2985,85 @@ const DebateRoom: React.FC = () => {
           });
         }
       }
+    },
+    onPlayerDisconnected: (data) => {
+      const name = data.playerName || "A player";
+      pushConnectionToast(
+        `disc-${data.userId}-${data.deadlineUtc ?? ""}`,
+        data.message || `${name} has lost connection. Waiting for the player to reconnect.`,
+        "warning"
+      );
+      void loadBackendSession(numSessionId);
+    },
+    onPlayerLeft: (data) => {
+      const name = data.playerName || "A player";
+      pushConnectionToast(
+        `left-${data.userId}-${data.deadlineUtc ?? ""}`,
+        data.message || `${name} has left the match. Waiting for the player to return.`,
+        "warning"
+      );
+      void loadBackendSession(numSessionId);
+    },
+    onPlayerReconnected: (data) => {
+      const name = data.playerName || "A player";
+      pushConnectionToast(
+        `reconn-${data.userId}-${data.serverTimeUtc ?? ""}`,
+        data.message || `${name} has reconnected.`,
+        "success"
+      );
+      void loadBackendSession(numSessionId);
+    },
+    onRoomHostChanged: (data) => {
+      pushConnectionToast(
+        `host-${data.newHostUserId}`,
+        `Quyền chủ phòng đã được chuyển cho ${data.newHostName || "thành viên mới"}.`,
+        "info"
+      );
+      void loadBackendSession(numSessionId);
+    },
+    onAbandonmentCountdownUpdated: (data) => {
+      if (data.serverTimeUtc) {
+        syncServerClock(data.serverTimeUtc);
+      }
+      setSessionDetails((prev) =>
+        prev
+          ? {
+              ...prev,
+              isPaused: data.isPaused ?? prev.isPaused,
+              pausedAtUtc: data.pausedAtUtc ?? prev.pausedAtUtc,
+              abandonmentType: data.abandonmentType ?? prev.abandonmentType,
+              abandonmentDeadlineUtc: data.deadlineUtc ?? null,
+              abandonmentTargetSide: data.abandonmentTargetSide ?? null,
+            }
+          : prev
+      );
+    },
+    onMatchPaused: () => {
+      void loadBackendSession(numSessionId);
+    },
+    onMatchResumed: (data) => {
+      pushConnectionToast(
+        `resumed-${data.serverTimeUtc ?? ""}`,
+        data.message || "All players are connected. The debate will now resume.",
+        "success"
+      );
+      void loadBackendSession(numSessionId);
+    },
+    onMatchForfeited: (data) => {
+      pushConnectionToast(
+        `forfeit-${data.debateSessionId}`,
+        data.reason || "Match ended by forfeit due to player abandonment.",
+        "danger"
+      );
+      void loadBackendSession(numSessionId);
+    },
+    onMatchCancelled: (data) => {
+      pushConnectionToast(
+        `cancel-${data.debateSessionId}`,
+        data.reason || "The match has been cancelled due to player abandonment.",
+        "danger"
+      );
+      void loadBackendSession(numSessionId);
     },
     onTypingStatusChanged: (data) => {
       if (!isSameUserId(data.userId, currentUserId)) {
@@ -5795,6 +5917,24 @@ const DebateRoom: React.FC = () => {
 
       {isNotesDebater && notes.open && <DebateNotesPanel notes={notes} roundLabel={displayRoundLabel} />}
 
+      {isP2pOr2v2 && sessionDetails && (
+        <AbandonmentStatusBanner
+          isPaused={Boolean(sessionDetails.isPaused)}
+          abandonmentType={sessionDetails.abandonmentType}
+          abandonmentDeadlineUtc={sessionDetails.abandonmentDeadlineUtc}
+          abandonmentTargetSide={sessionDetails.abandonmentTargetSide}
+          completionReason={sessionDetails.completionReason}
+          winnerSide={sessionDetails.winnerSide}
+          endReason={sessionDetails.endReason}
+          mySide={debaterSide}
+          serverClockOffsetMs={serverOffsetRef.current}
+          participants={sessionDetails.participants ?? []}
+          canRejoin={Boolean(sessionDetails.canRejoin)}
+          isRejoining={isRejoiningMatch}
+          onRejoin={() => void handleRejoinMatch()}
+        />
+      )}
+
       {/* Reconnecting / Restoring / Disconnected Indicator */}
       {(connectionBanner || (isReconnecting && isDebateActivelyInProgress)) && (
         <div
@@ -6753,6 +6893,13 @@ const DebateRoom: React.FC = () => {
       )}
 
       {recordingToast && <AppToast message={recordingToast} tone="warning" onClose={() => setRecordingToast(null)} />}
+      {connectionToast && (
+        <AppToast
+          message={connectionToast.message}
+          tone={connectionToast.tone}
+          onClose={() => setConnectionToast(null)}
+        />
+      )}
 
       {/* Host Kick Participant Modal (Waiting Lobby Only) */}
       {kickTarget && isWaitingInLobby && (

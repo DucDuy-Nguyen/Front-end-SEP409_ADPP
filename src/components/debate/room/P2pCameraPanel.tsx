@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
-import { Loader2, Mic, MicOff, RefreshCw, User, Video, VideoOff, Volume2 } from "lucide-react";
+import { Loader2, LogOut, Mic, MicOff, RefreshCw, User, Video, VideoOff, Volume2, WifiOff } from "lucide-react";
 import type { FrameAnalysisResult } from "../../../types";
 import type { P2pVideoCallState } from "../../../services/p2pVideoCall";
 import type { CameraIntegritySnapshot } from "../../../utils/cameraIntegrityMonitor";
@@ -9,6 +9,8 @@ export interface P2pPeerInfo {
   name: string;
   sideLabel: "Ủng hộ" | "Phản đối";
   isOpponent: boolean;
+  avatarUrl?: string | null;
+  connectionStatus?: "Connected" | "Disconnected" | "LeftMatch" | "Reconnecting" | string;
 }
 
 export interface P2pCameraPanelProps {
@@ -125,8 +127,23 @@ const RemoteVideoTile: React.FC<{
 
       {!showRemoteVideo && (
         <div className="flex flex-col items-center justify-center gap-2 p-4 pt-9 text-center">
-          <div className="w-11 h-11 rounded-full bg-slate-800 border border-slate-700 text-slate-300 flex items-center justify-center">
-            <User size={20} />
+          <div className="relative">
+            <div className="w-11 h-11 rounded-full bg-slate-800 border border-slate-700 text-slate-300 flex items-center justify-center overflow-hidden">
+              {peer.avatarUrl ? (
+                <img src={peer.avatarUrl} alt={peer.name} className="w-full h-full object-cover" />
+              ) : (
+                <User size={20} />
+              )}
+            </div>
+            {(peer.connectionStatus === "Disconnected" || peer.connectionStatus === "LeftMatch") && (
+              <span
+                data-testid={`p2p-peer-disconnected-icon-${peer.userId}`}
+                title={peer.connectionStatus === "Disconnected" ? "Disconnected" : "Left Match"}
+                className="absolute -bottom-1 -right-1 w-5 h-5 rounded-full bg-rose-600 text-white border-2 border-slate-950 flex items-center justify-center"
+              >
+                {peer.connectionStatus === "Disconnected" ? <WifiOff size={10} /> : <LogOut size={10} />}
+              </span>
+            )}
           </div>
           <p className="text-xs font-bold text-slate-200 truncate max-w-[200px]">{peer.name}</p>
           {state === "failed" ? (
@@ -187,6 +204,34 @@ const RemoteVideoTile: React.FC<{
       {isSpeaking && (
         <div className="absolute top-2.5 right-2.5 z-10 px-2 py-0.5 rounded-full bg-emerald-600 text-[10px] font-bold text-white uppercase tracking-wide animate-pulse">
           Đang nói
+        </div>
+      )}
+
+      {!isSpeaking && (peer.connectionStatus === "Disconnected" || peer.connectionStatus === "LeftMatch" || peer.connectionStatus === "Reconnecting") && (
+        <div
+          data-testid={`p2p-peer-status-${peer.userId}`}
+          className={`absolute top-2.5 right-2.5 z-10 inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold text-white ${
+            peer.connectionStatus === "Disconnected"
+              ? "bg-rose-600/90"
+              : peer.connectionStatus === "Reconnecting"
+                ? "bg-blue-600/90"
+                : "bg-amber-600/90"
+          }`}
+        >
+          {peer.connectionStatus === "Disconnected" ? (
+            <WifiOff size={10} aria-hidden="true" />
+          ) : peer.connectionStatus === "Reconnecting" ? (
+            <RefreshCw size={10} className="animate-spin" aria-hidden="true" />
+          ) : (
+            <LogOut size={10} aria-hidden="true" />
+          )}
+          <span>
+            {peer.connectionStatus === "Disconnected"
+              ? "Disconnected"
+              : peer.connectionStatus === "Reconnecting"
+                ? "Reconnecting"
+                : "Left Match"}
+          </span>
         </div>
       )}
     </div>

@@ -241,6 +241,11 @@ export interface SubmitAiArgumentResponse {
   session: DebateSessionResponse;
 }
 
+export type PlayerConnectionStatus = "Connected" | "Disconnected" | "LeftMatch" | "Reconnecting";
+export type PlayerDisconnectReason = "None" | "VoluntaryLeave" | "UnexpectedDisconnect";
+export type AbandonmentConditionType = "None" | "OnePlayerAbsent" | "WholeTeamAbsent" | "BothSidesAbsent";
+export type MatchCompletionReason = "None" | "NormalCompletion" | "Forfeit" | "CancelledDueToAbandonment";
+
 export interface ParticipantDto {
   participantId: number;
   userId?: number;
@@ -250,6 +255,10 @@ export interface ParticipantDto {
   isAI: boolean;
   side: SystemDebateSide | number;
   joinedAt: string;
+  avatarUrl?: string | null;
+  connectionStatus?: PlayerConnectionStatus | string;
+  disconnectReason?: PlayerDisconnectReason | string;
+  absentSinceUtc?: string | null;
 }
 
 export interface TurnDto {
@@ -300,6 +309,15 @@ export interface DebateSessionResponse {
   createdAt: string;
   startedAt?: string;
   endedAt?: string;
+  isPaused?: boolean;
+  pausedAtUtc?: string | null;
+  abandonmentType?: AbandonmentConditionType | string;
+  abandonmentDeadlineUtc?: string | null;
+  abandonmentTargetSide?: "PRO" | "CON" | string | null;
+  completionReason?: MatchCompletionReason | string;
+  winnerSide?: "PRO" | "CON" | string | null;
+  endReason?: string | null;
+  canRejoin?: boolean;
   participants: ParticipantDto[];
   /** The task of each side of the topic (never null from the Backend). */
   proGuide?: string;

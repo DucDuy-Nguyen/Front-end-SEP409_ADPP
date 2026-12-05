@@ -198,10 +198,56 @@ export interface VoteRound3SpeakerResult {
   wasRandom?: boolean;
 }
 
+export interface PlayerConnectionEvent {
+  debateSessionId: number;
+  userId?: number | null;
+  playerName?: string;
+  avatarUrl?: string | null;
+  teamSide?: "PRO" | "CON" | string;
+  connectionStatus?: "Connected" | "Disconnected" | "LeftMatch" | "Reconnecting" | string;
+  disconnectReason?: "None" | "VoluntaryLeave" | "UnexpectedDisconnect" | string;
+  serverTimeUtc?: string;
+  deadlineUtc?: string | null;
+  matchStatus?: string;
+  abandonmentType?: "None" | "OnePlayerAbsent" | "WholeTeamAbsent" | "BothSidesAbsent" | string;
+  abandonmentTargetSide?: "PRO" | "CON" | string | null;
+  isPaused?: boolean;
+  pausedAtUtc?: string | null;
+  message?: string;
+}
+
+export interface RoomHostChangedEvent {
+  debateSessionId: number;
+  previousHostUserId: number;
+  newHostUserId: number;
+  newHostName: string;
+  serverTimeUtc?: string;
+}
+
+export interface MatchOutcomeRealtimeEvent {
+  debateSessionId: number;
+  matchStatus: string;
+  completionReason: string;
+  abandonmentType?: string;
+  forfeitingSide?: "PRO" | "CON" | string;
+  winnerSide?: "PRO" | "CON" | string | null;
+  serverTimeUtc?: string;
+  reason?: string;
+}
+
 export interface DebateHubCallbacks {
   onUserJoined?: (data: UserJoinedEvent) => void;
   onUserLeft?: (data: UserLeftEvent) => void;
   onParticipantKicked?: (data: ParticipantKickedEvent) => void;
+  onPlayerDisconnected?: (data: PlayerConnectionEvent) => void;
+  onPlayerReconnected?: (data: PlayerConnectionEvent) => void;
+  onPlayerLeft?: (data: PlayerConnectionEvent) => void;
+  onRoomHostChanged?: (data: RoomHostChangedEvent) => void;
+  onAbandonmentCountdownUpdated?: (data: PlayerConnectionEvent) => void;
+  onMatchPaused?: (data: PlayerConnectionEvent) => void;
+  onMatchResumed?: (data: PlayerConnectionEvent) => void;
+  onMatchForfeited?: (data: MatchOutcomeRealtimeEvent) => void;
+  onMatchCancelled?: (data: MatchOutcomeRealtimeEvent) => void;
   onSpeakingStatusChanged?: (data: SpeakingStatusEvent) => void;
   onMicStatusChanged?: (data: MicStatusEvent) => void;
   onTeamMicHandedOff?: (data: TeamMicHandedOffEvent) => void;
@@ -591,6 +637,42 @@ export class DebateHubService {
 
     conn.on("SessionStatusChanged", (data: SessionStatusEvent) => {
       this.callbacks.onSessionStatusChanged?.(data);
+    });
+
+    conn.on("PlayerDisconnected", (data: PlayerConnectionEvent) => {
+      this.callbacks.onPlayerDisconnected?.(data);
+    });
+
+    conn.on("PlayerReconnected", (data: PlayerConnectionEvent) => {
+      this.callbacks.onPlayerReconnected?.(data);
+    });
+
+    conn.on("PlayerLeft", (data: PlayerConnectionEvent) => {
+      this.callbacks.onPlayerLeft?.(data);
+    });
+
+    conn.on("RoomHostChanged", (data: RoomHostChangedEvent) => {
+      this.callbacks.onRoomHostChanged?.(data);
+    });
+
+    conn.on("AbandonmentCountdownUpdated", (data: PlayerConnectionEvent) => {
+      this.callbacks.onAbandonmentCountdownUpdated?.(data);
+    });
+
+    conn.on("MatchPaused", (data: PlayerConnectionEvent) => {
+      this.callbacks.onMatchPaused?.(data);
+    });
+
+    conn.on("MatchResumed", (data: PlayerConnectionEvent) => {
+      this.callbacks.onMatchResumed?.(data);
+    });
+
+    conn.on("MatchForfeited", (data: MatchOutcomeRealtimeEvent) => {
+      this.callbacks.onMatchForfeited?.(data);
+    });
+
+    conn.on("MatchCancelled", (data: MatchOutcomeRealtimeEvent) => {
+      this.callbacks.onMatchCancelled?.(data);
     });
 
     conn.on("TeamCallSignal", (data: TeamCallSignalEvent) => {

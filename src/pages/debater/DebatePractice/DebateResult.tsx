@@ -5,7 +5,7 @@ import EvidenceCheckPanel from "../../../components/debate/EvidenceCheckPanel";
 import DeliveryEvaluationPanel from "../../../components/debate/grading/DeliveryEvaluationPanel";
 import IntegritySummaryCard from "../../../components/debate/integrity/IntegritySummaryCard";
 import IntegrityReviewPanel from "../../../components/debate/integrity/IntegrityReviewPanel";
-import type { DebateIntegrityEventDto, DebateIntegritySummaryDto } from "../../../types/debate.types";
+import type { DebateIntegrityEventDto, DebateIntegritySummaryDto, DebateSessionResponse } from "../../../types/debate.types";
 import GradingOverlay from "../../../components/debate/GradingOverlay";
 import { AiDifficultyBadge } from "../../../components/debate/AiDifficulty";
 import { CheckCircle2, AlertCircle, RotateCcw, ArrowRight, FileText, Lightbulb, Layers } from "lucide-react";
@@ -165,6 +165,8 @@ const DebateResult: React.FC = () => {
   const [competitionEnded, setCompetitionEnded] = useState<CompetitionMatchEndedInfo | null>(null);
   // 403 NOT_PARTICIPANT (MSG11): the Backend's message; no report, no "Thử lại"
   const [accessDenied, setAccessDenied] = useState<string | null>(null);
+  // Match cancelled due to abandonment: show a clean cancelled outcome screen instead of an AI evaluation error
+  const [cancelledSession, setCancelledSession] = useState<DebateSessionResponse | null>(null);
 
   // Number of the latest load; 0 once the page is gone. An answer of an older load (or after leaving) is ignored.
   const latestLoadRef = useRef(0);
@@ -189,6 +191,25 @@ const DebateResult: React.FC = () => {
         setIsLoading(false);
         return;
       }
+
+      // If the session was cancelled (e.g. player abandonment), show the clean cancelled screen without calling AI evaluation
+      if (typeof debateApi.getSessionDetails === "function") {
+        const sessionRes = await debateApi.getSessionDetails(numSessionId).catch(() => null);
+        const sess = sessionRes?.success ? sessionRes.data : null;
+        if (
+          sess &&
+          (sess.completionReason === "CancelledDueToAbandonment" ||
+            sess.completionReason === "Forfeit" ||
+            Number(sess.status) === 4)
+        ) {
+          if (load !== latestLoadRef.current) return;
+          setCancelledSession(sess);
+          setLoadError(null);
+          setIsLoading(false);
+          return;
+        }
+      }
+
       const loaded = await loadOfficialResult(numSessionId, currentUserId);
       if (load !== latestLoadRef.current) return;
       setLoadedResult(loaded);
@@ -275,6 +296,84 @@ const DebateResult: React.FC = () => {
           message="Đang tổng hợp kết quả..."
           onBack={() => (sessionId ? navigate(`/debater/debate/${sessionId}`) : navigate(-1))}
         />
+      </div>
+    );
+  }
+
+  if (!result && cancelledSession) {
+    const proPlayers = (cancelledSession.participants ?? []).filter((p) => Number(p.side) === 1);
+    const conPlayers = (cancelledSession.participants ?? []).filter((p) => Number(p.side) === 2);
+
+    return (
+      <div data-testid="cancelled-result-view" className="max-w-3xl mx-auto py-10 px-4 space-y-6">
+        <div className="rounded-3xl border border-slate-200 dark:border-slate-700 bg-slate-50/90 dark:bg-slate-900/70 p-6 sm:p-8 text-center space-y-3 shadow-sm">
+          <div className="w-14 h-14 mx-auto rounded-2xl bg-amber-100 dark:bg-amber-950/60 text-amber-600 dark:text-amber-300 flex items-center justify-center">
+            <AlertCircle size={28} />
+          </div>
+          <h1 className="text-xl sm:text-2xl font-black text-slate-900 dark:text-white">
+            Trận đấu đã bị hủy
+          </h1>
+          <p className="text-xs sm:text-sm font-medium text-slate-600 dark:text-slate-300">
+            Trận đấu đã bị hủy do có người chơi rời trận hoặc mất kết nối quá thời gian chờ. Không ghi nhận phe thắng hoặc phe thua.
+          </p>
+          <p className="text-[11px] text-slate-500 dark:text-slate-400">
+            Hệ thống không tiến hành chấm điểm AI cho trận đấu đã bị hủy.
+          </p>
+        </div>
+
+        {(cancelledSession.motion || cancelledSession.title) && (
+          <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0F1726] p-4">
+            <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Kiến nghị trận đấu</p>
+            <p className="text-sm font-bold text-slate-900 dark:text-slate-100 mt-1">
+              {cancelledSession.motion || cancelledSession.title}
+            </p>
+          </div>
+        )}
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          {[
+            { label: "Phe Ủng hộ (PRO)", list: proPlayers },
+            { label: "Phe Phản đối (CON)", list: conPlayers },
+          ].map((team) => (
+            <div
+              key={team.label}
+              className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0F1726] p-4 space-y-2"
+            >
+              <span className="text-xs font-bold text-slate-800 dark:text-slate-100">{team.label}</span>
+              <ul className="space-y-1">
+                {team.list.map((p) => (
+                  <li key={p.participantId} className="text-xs text-slate-700 dark:text-slate-300 flex items-center justify-between">
+                    <span>
+                      {p.speakerName}
+                      {currentUserId != null && String(p.userId) === String(currentUserId) ? " (Bạn)" : ""}
+                    </span>
+                    {p.connectionStatus && p.connectionStatus !== "Connected" && (
+                      <span className="text-[10px] font-semibold text-rose-600 dark:text-rose-400">
+                        {p.connectionStatus === "Disconnected" ? "Mất kết nối" : "Rời trận"}
+                      </span>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ))}
+        </div>
+
+        <div className="flex items-center justify-center gap-3 pt-2">
+          <Link
+            to="/debater/history"
+            className="inline-flex items-center gap-2 px-5 py-2.5 border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0F1726] hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs font-bold rounded-2xl"
+          >
+            Lịch sử tranh biện
+          </Link>
+          <Link
+            to="/debater/debate"
+            className="inline-flex items-center gap-2 px-5 py-2.5 bg-[#0B5ED7] hover:bg-[#0a4fb4] text-white text-xs font-bold rounded-2xl shadow-xs"
+          >
+            <span>Tạo trận mới</span>
+            <ArrowRight size={14} />
+          </Link>
+        </div>
       </div>
     );
   }
