@@ -11,6 +11,13 @@ import adminApi from "../api/adminApi";
 import type { CompetitionDetail } from "../types";
 import type { CompetitionTopicDto } from "../types/competitionTopic.types";
 
+vi.mock("../hooks/useAuth", () => ({
+  useAuth: () => ({
+    user: { userId: 99, id: 99, fullName: "Organizer Test", role: "Organizer", canJudgeMatches: true },
+    role: "Organizer",
+    isAuthenticated: true,
+  }),
+}));
 vi.mock("../api/competitionApi", () => ({
   default: {
     getTopics: vi.fn(),
