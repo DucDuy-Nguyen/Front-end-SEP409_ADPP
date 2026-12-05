@@ -288,34 +288,34 @@ const PublicDebateRooms: React.FC = () => {
         </div>
       </div>
 
-      {/* Lobby Table (Classic Game Room Browser Style) */}
+      {/* Lobby Browser Container */}
       <div className="overflow-hidden rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0B1220] shadow-sm">
-        <div className="overflow-x-auto">
-          <table className="w-full border-collapse text-left text-xs">
+        <div className="hidden md:block overflow-x-auto">
+          <table className="w-full min-w-[780px] border-collapse text-left text-xs">
             <thead>
               <tr className="bg-slate-100/95 dark:bg-slate-900/95 border-b border-slate-200 dark:border-slate-800 text-[11px] font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300">
-                <th className="py-2.5 px-3 w-16 text-center border-r border-slate-200/70 dark:border-slate-800/80">
+                <th className="py-3 px-3 w-14 text-center whitespace-nowrap border-r border-slate-200/70 dark:border-slate-800/80">
                   No.
                 </th>
-                <th className="py-2.5 px-3.5 border-r border-slate-200/70 dark:border-slate-800/80">
+                <th className="py-3 px-3.5 min-w-[240px] whitespace-nowrap border-r border-slate-200/70 dark:border-slate-800/80">
                   Tên phòng / Chủ đề
                 </th>
-                <th className="py-2.5 px-3 w-28 text-center border-r border-slate-200/70 dark:border-slate-800/80">
+                <th className="py-3 px-3 w-20 text-center whitespace-nowrap border-r border-slate-200/70 dark:border-slate-800/80">
                   Chế độ
                 </th>
-                <th className="py-2.5 px-3 w-36 text-center border-r border-slate-200/70 dark:border-slate-800/80">
+                <th className="py-3 px-3 w-36 text-center whitespace-nowrap border-r border-slate-200/70 dark:border-slate-800/80">
                   Thời gian
                 </th>
-                <th className="py-2.5 px-3 w-36 border-r border-slate-200/70 dark:border-slate-800/80">
+                <th className="py-3 px-3 w-44 whitespace-nowrap border-r border-slate-200/70 dark:border-slate-800/80">
                   Chủ phòng
                 </th>
-                <th className="py-2.5 px-3 w-24 text-center border-r border-slate-200/70 dark:border-slate-800/80">
+                <th className="py-3 px-3 w-24 text-center whitespace-nowrap border-r border-slate-200/70 dark:border-slate-800/80">
                   Số người
                 </th>
-                <th className="py-2.5 px-3 w-28 text-center border-r border-slate-200/70 dark:border-slate-800/80">
+                <th className="py-3 px-3 w-28 text-center whitespace-nowrap border-r border-slate-200/70 dark:border-slate-800/80">
                   Trạng thái
                 </th>
-                <th className="py-2.5 px-3 w-44 text-center">
+                <th className="py-3 px-3 w-32 text-center whitespace-nowrap">
                   Tham gia
                 </th>
               </tr>
@@ -360,25 +360,28 @@ const PublicDebateRooms: React.FC = () => {
                       }`}
                     >
                       {/* No. */}
-                      <td className="py-2.5 px-3 text-center font-mono font-bold text-slate-700 dark:text-slate-300 border-r border-slate-200/50 dark:border-slate-800/60">
+                      <td className="py-2.5 px-3 text-center font-mono font-bold text-slate-700 dark:text-slate-300 whitespace-nowrap border-r border-slate-200/50 dark:border-slate-800/60">
                         {room.sessionId}
                       </td>
 
                       {/* Room Name / Topic */}
                       <td className="py-2.5 px-3.5 border-r border-slate-200/50 dark:border-slate-800/60">
-                        <div className="flex items-center gap-2 min-w-0">
+                        <div className="flex items-start gap-2 min-w-0">
                           <span
                             title="Phòng công khai"
-                            className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-emerald-100 dark:bg-emerald-950/80 text-emerald-700 dark:text-emerald-300"
+                            className="mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-emerald-100 dark:bg-emerald-950/80 text-emerald-700 dark:text-emerald-300"
                           >
                             <Globe size={11} />
                           </span>
-                          <div className="min-w-0">
-                            <p className="truncate font-bold text-slate-900 dark:text-slate-100 max-w-xs sm:max-w-sm">
+                          <div className="min-w-0 flex-1">
+                            <p
+                              title={room.title}
+                              className="line-clamp-2 break-words font-bold leading-snug text-slate-900 dark:text-slate-100"
+                            >
                               {room.title}
                             </p>
                             {room.difficulty && (
-                              <span className="text-[10px] font-medium text-slate-400">
+                              <span className="mt-0.5 block text-[10px] font-medium text-slate-400">
                                 Độ khó: {room.difficulty}
                               </span>
                             )}
@@ -387,44 +390,47 @@ const PublicDebateRooms: React.FC = () => {
                       </td>
 
                       {/* Mode */}
-                      <td className="py-2.5 px-3 text-center border-r border-slate-200/50 dark:border-slate-800/60">
+                      <td className="py-2.5 px-3 text-center whitespace-nowrap border-r border-slate-200/50 dark:border-slate-800/60">
                         <span
-                          className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[11px] font-bold ${
+                          className={`inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-md px-2 py-0.5 text-[11px] font-bold ${
                             room.mode === "2v2"
                               ? "bg-purple-100 text-purple-700 dark:bg-purple-950/70 dark:text-purple-300"
                               : "bg-blue-100 text-blue-700 dark:bg-blue-950/70 dark:text-blue-300"
                           }`}
                         >
                           {room.mode === "2v2" ? <Users size={11} /> : <Swords size={11} />}
-                          <span>{room.mode === "2v2" ? "Đấu 2 vs 2" : "Đấu 1 vs 1"}</span>
+                          <span>{room.mode === "2v2" ? "2v2" : "1v1"}</span>
                         </span>
                       </td>
 
                       {/* Time */}
-                      <td className="py-2.5 px-3 text-center text-slate-600 dark:text-slate-300 border-r border-slate-200/50 dark:border-slate-800/60">
-                        <span className="inline-flex items-center gap-1 font-medium">
-                          <Clock size={11} className="text-slate-400" />
-                          {formatDurationShort(room.roundDurationSeconds, room.turnTimeLimitSeconds)}
+                      <td className="py-2.5 px-3 text-center whitespace-nowrap text-slate-600 dark:text-slate-300 border-r border-slate-200/50 dark:border-slate-800/60">
+                        <span className="inline-flex items-center gap-1 font-medium whitespace-nowrap">
+                          <Clock size={11} className="shrink-0 text-slate-400" />
+                          <span>{formatDurationShort(room.roundDurationSeconds, room.turnTimeLimitSeconds)}</span>
                         </span>
                       </td>
 
                       {/* Host */}
-                      <td className="py-2.5 px-3 font-semibold text-slate-700 dark:text-slate-200 border-r border-slate-200/50 dark:border-slate-800/60">
-                        {/* "Chủ phòng: {hostName} · ID 47TH5" (the column says "Chủ phòng") */}
-                        <span className="flex max-w-[220px] flex-wrap items-center gap-x-1">
-                          <span className="sr-only">Chủ phòng: </span>
-                          <span className="truncate">{room.hostName}</span>
+                      <td className="py-2.5 px-3 max-w-[190px] border-r border-slate-200/50 dark:border-slate-800/60">
+                        <div className="min-w-0">
+                          <p
+                            title={room.hostName}
+                            className="truncate font-semibold text-slate-700 dark:text-slate-200"
+                          >
+                            <span className="sr-only">Chủ phòng: </span>
+                            {room.hostName}
+                          </p>
                           {room.hostUserCode && (
-                            <span className="inline-flex items-center gap-1 text-[11px] font-normal text-slate-500 dark:text-slate-400">
-                              <span aria-hidden="true">·</span>
+                            <div className="mt-0.5 text-[11px] font-normal text-slate-500 dark:text-slate-400">
                               <UserCodeTag code={room.hostUserCode} prefix="ID " copyable />
-                            </span>
+                            </div>
                           )}
-                        </span>
+                        </div>
                       </td>
 
                       {/* Player Count */}
-                      <td className="py-2.5 px-3 text-center border-r border-slate-200/50 dark:border-slate-800/60">
+                      <td className="py-2.5 px-3 text-center whitespace-nowrap border-r border-slate-200/50 dark:border-slate-800/60">
                         <span
                           className={`font-mono text-xs font-black ${
                             isFull
@@ -434,18 +440,18 @@ const PublicDebateRooms: React.FC = () => {
                         >
                           {room.participantCount}/{room.maxParticipants}
                         </span>
-                        <div className="text-[10px] text-slate-400">
+                        <div className="text-[10px] text-slate-400 whitespace-nowrap">
                           P:{room.proCount} · C:{room.conCount}
                         </div>
                       </td>
 
                       {/* Status */}
-                      <td className="py-2.5 px-3 text-center border-r border-slate-200/50 dark:border-slate-800/60">
+                      <td className="py-2.5 px-3 text-center whitespace-nowrap border-r border-slate-200/50 dark:border-slate-800/60">
                         <span
-                          className={`inline-block font-bold ${
+                          className={`inline-flex items-center whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-bold ${
                             isFull
-                              ? "text-rose-600 dark:text-rose-400"
-                              : "text-emerald-600 dark:text-emerald-400"
+                              ? "bg-rose-50 text-rose-600 dark:bg-rose-950/40 dark:text-rose-400"
+                              : "bg-emerald-50 text-emerald-600 dark:bg-emerald-950/40 dark:text-emerald-400"
                           }`}
                         >
                           {isFull ? "Đã đủ người" : "Đang chờ"}
@@ -454,26 +460,28 @@ const PublicDebateRooms: React.FC = () => {
 
                       {/* Actions */}
                       <td
-                        className="py-2 px-3 text-center"
+                        className="py-2 px-3 text-center whitespace-nowrap"
                         onClick={(e) => e.stopPropagation()}
                       >
                         {isHost ? (
                           <button
                             type="button"
                             onClick={() => navigate(`/debater/debate/${room.sessionId}?mode=${room.mode}`)}
-                            className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 px-2.5 py-1.5 text-[11px] font-bold text-white transition-colors cursor-pointer"
+                            className="inline-flex shrink-0 whitespace-nowrap items-center gap-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 px-2.5 py-1.5 text-[11px] font-bold text-white transition-colors cursor-pointer"
                           >
                             <span>Vào lại</span>
                             <ArrowRight size={11} />
                           </button>
                         ) : isFull ? (
-                          <span className="text-[11px] font-semibold text-slate-400">Đầy phòng</span>
+                          <span className="inline-block whitespace-nowrap text-[11px] font-semibold text-slate-400">
+                            Đầy phòng
+                          </span>
                         ) : room.mode === "1v1" ? (
                           <button
                             type="button"
                             disabled={joiningKey !== null}
                             onClick={() => void handleJoin1v1(room)}
-                            className="inline-flex items-center gap-1 rounded-lg bg-[#0B5ED7] hover:bg-[#0a4fb4] px-3 py-1.5 text-[11px] font-bold text-white transition-colors cursor-pointer disabled:opacity-50"
+                            className="inline-flex shrink-0 whitespace-nowrap items-center gap-1 rounded-lg bg-[#0B5ED7] hover:bg-[#0a4fb4] px-3 py-1.5 text-[11px] font-bold text-white transition-colors cursor-pointer disabled:opacity-50"
                           >
                             {joiningKey === `${room.sessionId}_1v1` ? (
                               <Loader2 size={12} className="animate-spin" />
@@ -489,7 +497,7 @@ const PublicDebateRooms: React.FC = () => {
                                 type="button"
                                 disabled={joiningKey !== null}
                                 onClick={() => void handleJoin2v2(room, SystemDebateSide.PRO)}
-                                className="inline-flex items-center gap-1 rounded-lg bg-[#0B5ED7] hover:bg-[#0a4fb4] px-2 py-1 text-[11px] font-bold text-white transition-colors cursor-pointer disabled:opacity-50"
+                                className="inline-flex shrink-0 whitespace-nowrap items-center gap-1 rounded-lg bg-[#0B5ED7] hover:bg-[#0a4fb4] px-2 py-1 text-[11px] font-bold text-white transition-colors cursor-pointer disabled:opacity-50"
                               >
                                 <Shield size={11} />
                                 <span>PRO</span>
@@ -500,7 +508,7 @@ const PublicDebateRooms: React.FC = () => {
                                 type="button"
                                 disabled={joiningKey !== null}
                                 onClick={() => void handleJoin2v2(room, SystemDebateSide.CON)}
-                                className="inline-flex items-center gap-1 rounded-lg bg-rose-600 hover:bg-rose-700 px-2 py-1 text-[11px] font-bold text-white transition-colors cursor-pointer disabled:opacity-50"
+                                className="inline-flex shrink-0 whitespace-nowrap items-center gap-1 rounded-lg bg-rose-600 hover:bg-rose-700 px-2 py-1 text-[11px] font-bold text-white transition-colors cursor-pointer disabled:opacity-50"
                               >
                                 <Flame size={11} />
                                 <span>CON</span>
@@ -515,6 +523,148 @@ const PublicDebateRooms: React.FC = () => {
               )}
             </tbody>
           </table>
+        </div>
+
+        {/* Mobile Responsive Room Cards */}
+        <div className="md:hidden divide-y divide-slate-200/70 dark:divide-slate-800/80">
+          {isLoading ? (
+            <div className="py-12 text-center text-slate-500">
+              <Loader2 size={24} className="mx-auto animate-spin text-[#0B5ED7] mb-2" />
+              <span className="text-xs font-medium">Đang tải danh sách phòng công khai...</span>
+            </div>
+          ) : filteredRooms.length === 0 ? (
+            <div className="px-4 py-12 text-center text-slate-500">
+              <Globe size={24} className="mx-auto text-slate-300 dark:text-slate-600 mb-2" />
+              <p className="text-sm font-bold text-slate-700 dark:text-slate-200">
+                Hiện chưa có phòng công khai nào đang mở
+              </p>
+              <p className="mt-1 text-xs text-slate-400">
+                Hãy tạo phòng 1 vs 1 hoặc 2 vs 2 ở chế độ Công khai (Public) để hiển thị tại đây.
+              </p>
+            </div>
+          ) : (
+            filteredRooms.map((room) => {
+              const isFull = room.participantCount >= room.maxParticipants;
+              const isHost = isSameUserId(room.hostUserId, currentUserId);
+              const proOpen = room.proCount < room.seatsPerSide;
+              const conOpen = room.conCount < room.seatsPerSide;
+
+              return (
+                <article
+                  key={`mobile-${room.sessionId}`}
+                  className="p-4 space-y-3"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <span className="font-mono text-xs font-bold text-slate-500 dark:text-slate-400">
+                        #{room.sessionId}
+                      </span>
+                      <span
+                        className={`inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-md px-2 py-0.5 text-[11px] font-bold ${
+                          room.mode === "2v2"
+                            ? "bg-purple-100 text-purple-700 dark:bg-purple-950/70 dark:text-purple-300"
+                            : "bg-blue-100 text-blue-700 dark:bg-blue-950/70 dark:text-blue-300"
+                        }`}
+                      >
+                        {room.mode === "2v2" ? <Users size={11} /> : <Swords size={11} />}
+                        <span>{room.mode === "2v2" ? "2v2" : "1v1"}</span>
+                      </span>
+                    </div>
+                    <span
+                      className={`inline-flex shrink-0 items-center whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-bold ${
+                        isFull
+                          ? "bg-rose-50 text-rose-600 dark:bg-rose-950/40 dark:text-rose-400"
+                          : "bg-emerald-50 text-emerald-600 dark:bg-emerald-950/40 dark:text-emerald-400"
+                      }`}
+                    >
+                      {isFull ? "Đã đủ người" : "Đang chờ"}
+                    </span>
+                  </div>
+
+                  <div className="min-w-0">
+                    <p title={room.title} className="line-clamp-2 break-words text-sm font-bold text-slate-900 dark:text-slate-100">
+                      {room.title}
+                    </p>
+                    {room.difficulty && (
+                      <span className="mt-0.5 block text-[11px] text-slate-400">Độ khó: {room.difficulty}</span>
+                    )}
+                  </div>
+
+                  <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100 dark:border-slate-800/80 text-xs">
+                    <div className="min-w-0 flex-1">
+                      <p title={room.hostName} className="truncate font-semibold text-slate-700 dark:text-slate-200">
+                        {room.hostName}
+                      </p>
+                      <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-slate-500 dark:text-slate-400">
+                        {room.hostUserCode && <UserCodeTag code={room.hostUserCode} prefix="ID " copyable />}
+                        <span className="inline-flex items-center gap-1 whitespace-nowrap">
+                          <Clock size={10} />
+                          {formatDurationShort(room.roundDurationSeconds, room.turnTimeLimitSeconds)}
+                        </span>
+                        <span className="font-mono font-bold text-[#0B5ED7] dark:text-sky-400 whitespace-nowrap">
+                          {room.participantCount}/{room.maxParticipants}
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="shrink-0">
+                      {isHost ? (
+                        <button
+                          type="button"
+                          onClick={() => navigate(`/debater/debate/${room.sessionId}?mode=${room.mode}`)}
+                          className="inline-flex shrink-0 whitespace-nowrap items-center gap-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 px-3 py-1.5 text-xs font-bold text-white cursor-pointer"
+                        >
+                          <span>Vào lại</span>
+                          <ArrowRight size={12} />
+                        </button>
+                      ) : isFull ? (
+                        <span className="whitespace-nowrap text-xs font-semibold text-slate-400">Đầy phòng</span>
+                      ) : room.mode === "1v1" ? (
+                        <button
+                          type="button"
+                          disabled={joiningKey !== null}
+                          onClick={() => void handleJoin1v1(room)}
+                          className="inline-flex shrink-0 whitespace-nowrap items-center gap-1 rounded-lg bg-[#0B5ED7] hover:bg-[#0a4fb4] px-3 py-1.5 text-xs font-bold text-white cursor-pointer disabled:opacity-50"
+                        >
+                          {joiningKey === `${room.sessionId}_1v1` ? (
+                            <Loader2 size={12} className="animate-spin" />
+                          ) : (
+                            <Swords size={12} />
+                          )}
+                          <span>Vào phòng</span>
+                        </button>
+                      ) : (
+                        <div className="inline-flex items-center gap-1.5">
+                          {proOpen && (
+                            <button
+                              type="button"
+                              disabled={joiningKey !== null}
+                              onClick={() => void handleJoin2v2(room, SystemDebateSide.PRO)}
+                              className="inline-flex shrink-0 whitespace-nowrap items-center gap-1 rounded-lg bg-[#0B5ED7] hover:bg-[#0a4fb4] px-2.5 py-1.5 text-xs font-bold text-white cursor-pointer disabled:opacity-50"
+                            >
+                              <Shield size={11} />
+                              <span>PRO</span>
+                            </button>
+                          )}
+                          {conOpen && (
+                            <button
+                              type="button"
+                              disabled={joiningKey !== null}
+                              onClick={() => void handleJoin2v2(room, SystemDebateSide.CON)}
+                              className="inline-flex shrink-0 whitespace-nowrap items-center gap-1 rounded-lg bg-rose-600 hover:bg-rose-700 px-2.5 py-1.5 text-xs font-bold text-white cursor-pointer disabled:opacity-50"
+                            >
+                              <Flame size={11} />
+                              <span>CON</span>
+                            </button>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                </article>
+              );
+            })
+          )}
         </div>
 
         {/* Bottom Lobby Status Bar */}

@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import {
   Shield,
@@ -12,14 +12,24 @@ import {
   AlertCircle,
   Check,
   X,
+  RefreshCw,
+  Users,
 } from "lucide-react";
 import { useAuth } from "../../../hooks/useAuth";
 import Modal from "../../../components/common/Modal";
 import Input from "../../../components/common/Input";
 import Button from "../../../components/common/Button";
 import TopicSelectCombobox, { SelectedTopicOption } from "../../../components/topic/TopicSelectCombobox";
+import P2pMatchHistoryTable from "../../../components/debate/history/P2pMatchHistoryTable";
 import { debateApi } from "../../../api";
-import { SystemDebateSide } from "../../../types";
+import { creditHub } from "../../../services/creditHub";
+import { debateHubService } from "../../../services/debateHub";
+import { SystemDebateSide, type DebateHistoryItemDto } from "../../../types";
+import {
+  filterP2pHistoryByMode,
+  isActiveP2pSession,
+  resolveHistoryStatusMeta,
+} from "../../../utils/p2pHistoryFilter";
 import { IllustratedPageBanner, AdppMascot } from "../../../components/common";
 import debate2v2Bg from "../../../assets/images/banners/debate-2v2-bg.webp";
 
@@ -76,13 +86,80 @@ const Debate2v2Lobby: React.FC = () => {
   const navigate = useNavigate();
   const { user } = useAuth();
 
+  const [activeTab, setActiveTab] = useState<"create" | "active" | "history">("create");
   const [selectedTopic, setSelectedTopic] = useState<SelectedTopicOption | null>(null);
   const [isUserReady, setIsUserReady] = useState<boolean>(true);
   const [selectedUserRole, setSelectedUserRole] = useState<SlotRole>("PRO1");
   const [failedAvatarUrl, setFailedAvatarUrl] = useState<string | null>(null);
   const [roomTitle, setRoomTitle] = useState<string>("");
-  const timeLimit = 180;
+  const [timeLimit, setTimeLimit] = useState<number>(180);
   const [roomVisibility, setRoomVisibility] = useState<"public" | "private" | null>(null);
+
+  // 2v2 History & Active Rooms State
+  const [historyList, setHistoryList] = useState<DebateHistoryItemDto[]>([]);
+  const [historyLoading, setHistoryLoading] = useState<boolean>(false);
+
+  const fetch2v2History = useCallback(async (opts?: { silent?: boolean }) => {
+    if (typeof debateApi.getUserHistory !== "function") return;
+    if (!opts?.silent) setHistoryLoading(true);
+    try {
+      const res = await debateApi.getUserHistory();
+      if (res?.success && Array.isArray(res.data)) {
+        setHistoryList(res.data);
+      }
+    } catch {
+      // Non-blocking
+    } finally {
+      if (!opts?.silent) setHistoryLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void fetch2v2History();
+  }, [fetch2v2History]);
+
+  // Real-time SignalR refresh when rooms change / cancel / complete or on reconnect
+  useEffect(() => {
+    void creditHub.connect();
+    const unsubReconnect = creditHub.onReconnect(() => {
+      void fetch2v2History({ silent: true });
+    });
+    void debateHubService.connectPublicRoomsLobby(() => {
+      void fetch2v2History({ silent: true });
+    });
+    return () => {
+      unsubReconnect();
+      debateHubService.disconnectPublicRoomsLobby();
+    };
+  }, [fetch2v2History]);
+
+  // Strictly non-Competition P2P 2v2 matches (never includes 1v1, AI Debate, or Competition)
+  const history2v2 = useMemo(() => filterP2pHistoryByMode(historyList, "2v2"), [historyList]);
+  const active2v2Rooms = useMemo(() => history2v2.filter(isActiveP2pSession), [history2v2]);
+
+  const handleRecreate2v2 = useCallback((item: DebateHistoryItemDto) => {
+    if (item.topicId && (item.title || item.topic)) {
+      const titleText = item.title || item.topic;
+      setSelectedTopic({
+        topicId: item.topicId,
+        title: titleText,
+        topicText: titleText,
+      });
+    }
+    setRoomTitle(item.title ? item.title.replace(/^\[2v2\]\s*/i, "") : "");
+    const isCon = item.userSide === 2 || String(item.userSide).toUpperCase() === "CON";
+    setSelectedUserRole(isCon ? "CON1" : "PRO1");
+    setTimeLimit(
+      item.roundDurationSeconds && item.roundDurationSeconds >= 60 && item.roundDurationSeconds <= 360
+        ? item.roundDurationSeconds
+        : 180
+    );
+    setActiveTab("create");
+    setFeedbackMsg({
+      text: "Đã điền sẵn cấu hình từ trận cũ. Chọn chế độ phòng và bấm Tạo phòng 2vs2 ngay.",
+      type: "success",
+    });
+  }, []);
 
   // API Call States
   const [isCreating2v2, setIsCreating2v2] = useState<boolean>(false);
@@ -352,6 +429,165 @@ const Debate2v2Lobby: React.FC = () => {
         foregroundIllustration={<AdppMascot mood="welcome" size="xs" />}
       />
 
+      {/* Tabs đồng nhất với giao diện 1v1 */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div
+          role="tablist"
+          aria-label="Các mục tranh biện 2 vs 2"
+          className="inline-flex max-w-full gap-1 overflow-x-auto rounded-ap-pill bg-canvas-secondary p-1"
+        >
+          {(
+            [
+              { id: "create" as const, label: "Tạo phòng 2v2", count: null, highlight: false },
+              {
+                id: "active" as const,
+                label: "Phòng đang tham gia",
+                count: active2v2Rooms.length,
+                highlight: active2v2Rooms.length > 0,
+              },
+              {
+                id: "history" as const,
+                label: "Lịch sử đối kháng 2v2",
+                count: history2v2.length,
+                highlight: false,
+              },
+            ]
+          ).map((tab) => (
+            <button
+              key={tab.id}
+              id={`d2v2-tab-${tab.id}`}
+              type="button"
+              role="tab"
+              aria-selected={activeTab === tab.id}
+              aria-controls={`d2v2-panel-${tab.id}`}
+              onClick={() => setActiveTab(tab.id)}
+              className={`inline-flex min-h-10 shrink-0 cursor-pointer items-center gap-(--s-2) rounded-ap-pill px-(--s-4) text-(length:--text-callout) font-medium transition-[background-color,box-shadow,color] duration-(--t-base) ease-ap focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-accent/30 ${
+                activeTab === tab.id
+                  ? "bg-elevated text-label shadow-ap-sm"
+                  : "text-label-secondary hover:text-label"
+              }`}
+            >
+              <span>{tab.label}</span>
+              {tab.count !== null && tab.count > 0 && (
+                <span
+                  data-testid={`d2v2-tab-badge-${tab.id}`}
+                  className={`rounded-full px-2 text-(length:--text-caption) ${
+                    tab.highlight ? "bg-accent text-accent-contrast" : "bg-accent-soft text-accent"
+                  }`}
+                >
+                  {tab.count}
+                </span>
+              )}
+            </button>
+          ))}
+        </div>
+
+        <button
+          type="button"
+          onClick={() => void fetch2v2History()}
+          disabled={historyLoading}
+          aria-label="Làm mới danh sách 2v2"
+          title="Làm mới"
+          className="inline-flex h-10 w-10 cursor-pointer items-center justify-center rounded-full text-label-secondary transition-colors hover:bg-canvas-secondary hover:text-label disabled:opacity-60"
+        >
+          <RefreshCw size={16} className={historyLoading ? "animate-spin" : ""} aria-hidden="true" />
+        </button>
+      </div>
+
+      {activeTab === "active" && (
+        <div
+          id="d2v2-panel-active"
+          role="tabpanel"
+          aria-labelledby="d2v2-tab-active"
+          data-testid="d2v2-active-rooms-panel"
+          className="space-y-(--s-4)"
+        >
+          {historyLoading ? (
+            <div role="status" className="rounded-ap-xl bg-elevated shadow-ap-sm space-y-3 px-6 py-8 text-center">
+              <Loader2 size={26} className="mx-auto animate-spin text-accent" aria-hidden="true" />
+              <p className="text-sm font-medium text-label-secondary">Đang tải phòng 2v2 đang tham gia...</p>
+            </div>
+          ) : active2v2Rooms.length === 0 ? (
+            <div className="rounded-ap-xl bg-elevated shadow-ap-sm space-y-3 px-6 py-10 text-center">
+              <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-canvas-secondary text-label-tertiary">
+                <Users size={22} aria-hidden="true" />
+              </div>
+              <p className="text-sm font-semibold text-label">Bạn hiện chưa có phòng 2v2 nào đang hoạt động.</p>
+              <p className="text-xs text-label-secondary">
+                Tạo phòng mới hoặc nhập mã phòng từ đồng đội để tham gia ngay.
+              </p>
+              <div className="flex justify-center gap-2 pt-1">
+                <Button variant="primary" size="sm" onClick={() => setActiveTab("create")}>
+                  Tạo phòng 2v2
+                </Button>
+                <Button variant="secondary" size="sm" onClick={() => setShowJoinModal(true)}>
+                  Nhập mã phòng
+                </Button>
+              </div>
+            </div>
+          ) : (
+            <div className="grid gap-3">
+              {active2v2Rooms.map((room) => {
+                const statusMeta = resolveHistoryStatusMeta(room);
+                return (
+                  <article
+                    key={room.sessionId}
+                    data-testid={`d2v2-active-room-${room.sessionId}`}
+                    className="rounded-ap-xl bg-elevated shadow-ap-sm border border-slate-200/70 dark:border-slate-800 p-5 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between"
+                  >
+                    <div className="min-w-0 flex-1 space-y-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span
+                          title={room.title || room.topic}
+                          className="min-w-0 break-words line-clamp-2 font-bold text-sm text-label"
+                        >
+                          {room.title || room.topic}
+                        </span>
+                        <span className="shrink-0 whitespace-nowrap rounded-full bg-accent-soft px-2.5 py-0.5 text-[11px] font-semibold text-accent">
+                          {statusMeta.label}
+                        </span>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-label-secondary">
+                        <span className="whitespace-nowrap">Mã trận: #{room.sessionId}</span>
+                        {room.roomCode && <span className="whitespace-nowrap">Mã phòng: <strong>{room.roomCode}</strong></span>}
+                        <span className="whitespace-nowrap">Thành viên: {room.participantCount ?? 1}/{room.maxParticipants ?? 4}</span>
+                      </div>
+                    </div>
+                    <Button
+                      variant="primary"
+                      size="sm"
+                      onClick={() => navigate(`/debater/debate/${room.sessionId}?mode=2v2`)}
+                      className="text-xs shrink-0 whitespace-nowrap self-end sm:self-auto"
+                    >
+                      {statusMeta.key === "waiting" ? "Vào phòng" : "Tiếp tục trận đấu"}
+                      <ArrowRight size={13} />
+                    </Button>
+                  </article>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      )}
+
+      {activeTab === "history" && (
+        <div
+          id="d2v2-panel-history"
+          role="tabpanel"
+          aria-labelledby="d2v2-tab-history"
+          className="space-y-(--s-4)"
+        >
+          <P2pMatchHistoryTable
+            mode="2v2"
+            items={history2v2}
+            loading={historyLoading}
+            onRecreate2v2={handleRecreate2v2}
+          />
+        </div>
+      )}
+
+      {activeTab === "create" && (
+      <div id="d2v2-panel-create" role="tabpanel" aria-labelledby="d2v2-tab-create" className="space-y-(--s-7)">
       <section className="space-y-(--s-5)">
         {/* How it goes: three quiet steps */}
         <ol className="grid grid-cols-1 gap-(--s-4) rounded-ap-xl bg-canvas-secondary p-(--s-5) sm:grid-cols-3" aria-label="Quy trình phòng 2 vs 2">
@@ -597,6 +833,8 @@ const Debate2v2Lobby: React.FC = () => {
           </button>
         </div>
       </div>
+      </div>
+      )}
 
       {/* Modal: Tham gia phòng 2v2 bằng ID */}
       <Modal

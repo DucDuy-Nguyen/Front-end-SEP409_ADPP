@@ -27,10 +27,19 @@ const DebateRoomEntry: React.FC = () => {
     const id = Number(sessionId);
     if (inRoom || !Number.isInteger(id) || id <= 0 || typeof debateApi.getSessionDetails !== "function") return;
     let cancelled = false;
-    Promise.resolve(debateApi.getSessionDetails(id)).catch((err) => {
-      const info = getCompetitionMatchEnded(err);
-      if (info && !cancelled) setEnded({ sessionId, info });
-    });
+    Promise.resolve(debateApi.getSessionDetails(id))
+      .then((res) => {
+        if (cancelled) return;
+        const st = res?.data?.status;
+        if (st === 4 || String(st) === "Cancelled") {
+          // Skip device check for already-cancelled rooms so DebateRoom immediately shows the cancelled screen
+          setJoinedSession(sessionId);
+        }
+      })
+      .catch((err) => {
+        const info = getCompetitionMatchEnded(err);
+        if (info && !cancelled) setEnded({ sessionId, info });
+      });
     return () => {
       cancelled = true;
     };

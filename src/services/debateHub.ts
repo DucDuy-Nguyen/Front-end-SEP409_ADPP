@@ -518,6 +518,7 @@ export class DebateHubService {
     conn.on("IntegrityEventRecorded", (data: DebateIntegrityEventDto) => {
       this.callbacks.onIntegrityEventRecorded?.(data);
     });
+    conn.on("ChallengeUpdated", () => {});
 
     const onBalanceUpdate = (data: unknown) => {
       if (typeof window !== "undefined") {
@@ -579,6 +580,7 @@ export class DebateHubService {
       }
     });
     conn.on("IntegrityEventRecorded", () => {});
+    conn.on("ChallengeUpdated", () => {});
 
     conn.onreconnecting(() => {
       if (this.publicLobbyConn === conn) onConnectedChange?.(false);

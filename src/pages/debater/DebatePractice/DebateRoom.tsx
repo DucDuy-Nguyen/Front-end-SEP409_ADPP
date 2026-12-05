@@ -2677,10 +2677,21 @@ const DebateRoom: React.FC = () => {
             type: "warning",
           });
         } else {
+          const leaverParticipant = sessionDetails?.participants?.find((p) => isSameUserId(p.userId, data.userId));
+          const myParticipant = sessionDetails?.participants?.find((p) => isSameUserId(p.userId, currentUserId));
+          const is2v2Room = Boolean(
+            sessionDetails && sessionDetails.participants.length > 2
+          );
+          const rolePrefix =
+            is2v2Room && leaverParticipant?.side && myParticipant?.side
+              ? leaverParticipant.side === myParticipant.side
+                ? "Đồng đội "
+                : "Đối thủ "
+              : "";
           setRoomFeedback({
             text: isWaitingInLobby
-              ? `${data.fullName} đã rời phòng chờ. Phòng đang chờ đối thủ mới tham gia.`
-              : `${data.fullName} đã rời phòng tranh biện.`,
+              ? `${rolePrefix}${data.fullName} đã rời phòng chờ. Phòng đang chờ người chơi khác tham gia.`
+              : `${rolePrefix}${data.fullName} đã rời phòng tranh biện.`,
             type: "warning",
           });
         }
@@ -5273,6 +5284,15 @@ const DebateRoom: React.FC = () => {
 
   if (roomUnavailableMessage || isOpenedAlreadyCancelled) {
     const isActuallyCancelled = isOpenedAlreadyCancelled || roomUnavailableKind === "cancelled";
+    const opponentForRematch =
+      isActuallyCancelled && isP2pOr2v2 && !is2v2 && !isCompetition && userRoleInRoom === "Debater"
+        ? sessionDetails?.participants?.find(
+            (p) => !p.isAI && p.userId != null && !isSameUserId(p.userId, currentUserId)
+          )
+        : null;
+    const canRematchFromRoom = Boolean(opponentForRematch);
+    const matchesBackPath = is2v2 ? matchesTabPath("2v2") : matchesTabPath("1v1");
+
     return (
       <div
         data-testid="room-unavailable"
@@ -5289,25 +5309,52 @@ const DebateRoom: React.FC = () => {
             <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
               {roomUnavailableMessage ||
                 (isActuallyCancelled
-                  ? "Phiên tranh biện này đã bị hủy trước đó nên không thể tiếp tục."
+                  ? "Phiên tranh biện đã bị hủy và không thể tiếp tục."
                   : "Không tìm thấy phiên tranh biện này hoặc đường dẫn không hợp lệ.")}
             </p>
           </div>
           <div className="flex flex-col sm:flex-row items-center gap-2 pt-1">
             <button
               type="button"
-              onClick={() => navigate("/debater/dashboard")}
+              data-testid="cancelled-back-to-matches-btn"
+              onClick={() => navigate(matchesBackPath, { replace: true })}
               className="w-full sm:flex-1 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 hover:bg-slate-100 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs sm:text-sm font-bold transition-colors cursor-pointer"
             >
-              Quay về trang chủ
+              Quay về danh sách trận đấu
             </button>
-            <button
-              type="button"
-              onClick={() => navigate(matchesTabPath("rooms"))}
-              className="w-full sm:flex-1 py-2.5 rounded-xl bg-[#0B5ED7] hover:bg-[#0a4fb4] text-white text-xs sm:text-sm font-bold transition-colors cursor-pointer"
-            >
-              Danh sách trận đấu
-            </button>
+            {canRematchFromRoom ? (
+              <button
+                type="button"
+                data-testid="cancelled-rematch-btn"
+                onClick={() =>
+                  navigate(matchesTabPath("1v1"), {
+                    replace: true,
+                    state: {
+                      rematch: {
+                        opponentUserCode: (opponentForRematch as { userCode?: string | null })?.userCode ?? null,
+                        topicId: (sessionDetails as { topicId?: number | null } | null)?.topicId ?? null,
+                        topicTitle: sessionDetails?.topic || sessionDetails?.title || motionText || null,
+                        preferredSide:
+                          myParticipant?.side === 2 || String(myParticipant?.side) === "CON" ? 2 : 1,
+                        turnTimeLimitSeconds:
+                          (sessionDetails as { roundDurationSeconds?: number | null } | null)?.roundDurationSeconds ?? 180,
+                      },
+                    },
+                  })
+                }
+                className="w-full sm:flex-1 py-2.5 rounded-xl bg-[#0B5ED7] hover:bg-[#0a4fb4] text-white text-xs sm:text-sm font-bold transition-colors cursor-pointer"
+              >
+                Thách đấu lại
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => navigate("/debater/dashboard", { replace: true })}
+                className="w-full sm:flex-1 py-2.5 rounded-xl bg-[#0B5ED7] hover:bg-[#0a4fb4] text-white text-xs sm:text-sm font-bold transition-colors cursor-pointer"
+              >
+                Quay về trang chủ
+              </button>
+            )}
           </div>
         </div>
       </div>
