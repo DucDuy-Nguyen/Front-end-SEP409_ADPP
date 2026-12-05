@@ -121,8 +121,7 @@ const DashboardHeader: React.FC<DashboardHeaderProps> = ({
   useEffect(() => {
     if (!resourceOpen || isOrganizerWorkspace || isAdminWorkspace) return;
     let cancelled = false;
-    paymentApi
-      .getRewardStatus()
+    Promise.resolve(paymentApi.getRewardStatus?.())
       .then((res) => {
         if (!cancelled && res?.success && res.data) {
           setRewardStatus(res.data);
@@ -448,16 +447,11 @@ const DashboardHeader: React.FC<DashboardHeaderProps> = ({
                       </div>
 
                       {/* Nhóm 2: Reward Points */}
-                      <div className="rounded-ap-lg bg-ap-success/10 p-3">
+                      <div className="space-y-2.5 rounded-ap-lg border border-ap-success/20 bg-ap-success/10 p-3.5">
                         <div className="flex items-center justify-between gap-2">
                           <div className="flex items-center gap-2">
-                            <Coins size={15} className="text-ap-success" />
+                            <Coins size={15} className="shrink-0 text-ap-success" />
                             <span className="font-semibold text-label">Điểm thưởng</span>
-                            {rewardStatus && (rewardStatus.currentStreak ?? 0) > 0 && (
-                              <span className="rounded-full bg-ap-warning/15 px-2 py-0.5 text-[11px] font-semibold text-ap-warning">
-                                Chuỗi {rewardStatus.currentStreak} ngày
-                              </span>
-                            )}
                           </div>
                           {walletLoading && rewardPoints === null ? (
                             <Loader2 size={14} className="animate-spin text-ap-success" />
@@ -470,53 +464,71 @@ const DashboardHeader: React.FC<DashboardHeaderProps> = ({
                               <AlertCircle size={12} /> Không tải được • Thử lại
                             </button>
                           ) : (
-                            <span className="text-(length:--text-callout) font-semibold tabular-nums text-ap-success">
+                            <span className="whitespace-nowrap text-(length:--text-callout) font-bold tabular-nums text-ap-success">
                               {rewardPoints !== null ? `${rewardPoints.toLocaleString("vi-VN")} điểm khả dụng` : "Không tải được"}
                             </span>
                           )}
                         </div>
-                        {rewardPoints !== null && (
-                          <p className="mt-1 text-(length:--text-caption) text-label-secondary">
-                            Quy đổi: <strong>{redeemPassCost} điểm = 1 lượt Tranh biện AI</strong> • Đổi được{" "}
-                            <strong>{(redeemablePasses ?? 0).toLocaleString("vi-VN")} lượt</strong>
+
+                        <div className="flex flex-wrap items-center justify-between gap-1.5 text-(length:--text-caption) text-label-secondary">
+                          {rewardPoints !== null && (
+                            <span>
+                              <strong>{redeemPassCost} điểm</strong> = 1 lượt AI (đổi được{" "}
+                              <strong>{(redeemablePasses ?? 0).toLocaleString("vi-VN")} lượt</strong>)
+                            </span>
+                          )}
+                          {rewardStatus && (rewardStatus.currentStreak ?? 0) > 0 && (
+                            <span className="inline-flex items-center whitespace-nowrap rounded-full bg-ap-warning/15 px-2 py-0.5 text-[11px] font-semibold text-ap-warning">
+                              Chuỗi {rewardStatus.currentStreak} ngày
+                            </span>
+                          )}
+                        </div>
+
+                        <div className="rounded-ap-md bg-elevated/75 px-2.5 py-2 text-[11px] leading-relaxed text-label-secondary">
+                          <p>
+                            <strong className="text-label">Điểm danh:</strong> Ngày 1{" "}
+                            <strong className="text-ap-success">+100đ</strong> • Ngày 2+ liên tiếp{" "}
+                            <strong className="text-ap-success">+200đ/ngày</strong>
                           </p>
-                        )}
-                        <p className="mt-0.5 text-[11px] text-label-tertiary">
-                          Điểm danh: Ngày 1 (+100đ) • Ngày 2+ liên tiếp (+200đ/ngày, bỏ lỡ sẽ quay về 100đ).
-                        </p>
+                          <p className="text-label-tertiary">
+                            Bỏ lỡ 1 ngày sẽ đặt lại chuỗi về mốc ngày 1.
+                          </p>
+                        </div>
+
                         {redeemFeedback && (
                           <p
                             role="status"
-                            className={`mt-1.5 text-(length:--text-caption) font-medium ${
+                            className={`text-(length:--text-caption) font-medium ${
                               redeemFeedback.type === "success" ? "text-ap-success" : "text-ap-danger"
                             }`}
                           >
                             {redeemFeedback.text}
                           </p>
                         )}
-                        <div className="mt-2.5 flex flex-wrap items-center gap-2">
+
+                        <div className={`grid gap-2 ${rewardStatus ? "grid-cols-2" : "grid-cols-1"}`}>
                           {rewardStatus && (
                             <button
                               type="button"
                               disabled={claimingDaily || !rewardStatus.canClaimDailyLogin}
                               onClick={() => void handleQuickClaimDaily()}
-                              className={`inline-flex min-h-8 items-center gap-1.5 rounded-ap-pill px-3 py-1 text-(length:--text-caption) font-semibold transition-opacity ${
+                              className={`inline-flex min-h-9 w-full items-center justify-center gap-1.5 whitespace-nowrap rounded-ap-pill px-2.5 py-1.5 text-(length:--text-caption) font-semibold transition-opacity ${
                                 rewardStatus.canClaimDailyLogin
                                   ? "cursor-pointer bg-accent text-accent-contrast hover:opacity-90"
                                   : "cursor-default bg-canvas-secondary text-label-secondary"
                               } disabled:opacity-60`}
                             >
                               {claimingDaily ? (
-                                <Loader2 size={12} className="animate-spin" />
+                                <Loader2 size={12} className="shrink-0 animate-spin" />
                               ) : (
-                                <Gift size={12} />
+                                <Gift size={12} className="shrink-0" />
                               )}
-                              <span>
+                              <span className="truncate">
                                 {claimingDaily
                                   ? "Đang nhận..."
                                   : rewardStatus.canClaimDailyLogin
-                                    ? `Điểm danh +${rewardStatus.dailyLoginAmount} điểm`
-                                    : "Đã điểm danh hôm nay"}
+                                    ? `Điểm danh +${rewardStatus.dailyLoginAmount}đ`
+                                    : "Đã điểm danh"}
                               </span>
                             </button>
                           )}
@@ -524,23 +536,24 @@ const DashboardHeader: React.FC<DashboardHeaderProps> = ({
                             type="button"
                             disabled={redeemingPass || (rewardPoints ?? 0) < redeemPassCost}
                             onClick={() => void handleQuickRedeemPass()}
-                            className="inline-flex min-h-8 cursor-pointer items-center gap-1.5 rounded-ap-pill bg-ap-success px-3 py-1 text-(length:--text-caption) font-semibold text-white transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
+                            className="inline-flex min-h-9 w-full cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-ap-pill bg-ap-success px-2.5 py-1.5 text-(length:--text-caption) font-semibold text-white transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
                           >
                             {redeemingPass ? (
-                              <Loader2 size={12} className="animate-spin" />
+                              <Loader2 size={12} className="shrink-0 animate-spin" />
                             ) : (
-                              <Swords size={12} />
+                              <Swords size={12} className="shrink-0" />
                             )}
-                            <span>
-                              {redeemingPass ? "Đang đổi..." : `Đổi ${redeemPassCost} điểm → 1 lượt`}
+                            <span className="truncate">
+                              {redeemingPass ? "Đang đổi..." : `Đổi ${redeemPassCost}đ → 1 lượt`}
                             </span>
                           </button>
                         </div>
-                        <div className="mt-2">
+
+                        <div className="flex justify-end border-t border-ap-success/15 pt-1.5">
                           <Link
                             to="/debater/payments?tab=rewards"
                             onClick={() => setResourceOpen(false)}
-                            className="inline-flex min-h-8 items-center gap-1 text-(length:--text-caption) font-medium text-ap-success hover:underline"
+                            className="inline-flex min-h-7 items-center gap-1 text-(length:--text-caption) font-medium text-ap-success hover:underline"
                           >
                             <History size={12} />
                             <span>Xem lịch sử điểm thưởng</span>

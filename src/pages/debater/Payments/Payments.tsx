@@ -800,27 +800,32 @@ const Payments: React.FC<PaymentsProps> = ({ workspace = "debater" }) => {
 
       {/* Daily Login Reward Quick Banner (Debater workspace only) */}
       {!isOrganizer && rewardStatus?.canClaimDailyLogin && (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-emerald-200/80 bg-emerald-50/75 px-4 py-3 dark:border-emerald-800/50 dark:bg-emerald-950/30">
-          <div className="flex items-center gap-2.5 text-xs sm:text-sm font-medium text-emerald-900 dark:text-emerald-200">
-            <Gift className="h-5 w-5 text-emerald-600 dark:text-emerald-400" />
-            <span>
-              {(rewardStatus.currentStreak ?? 0) > 0 ? (
-                <>
-                  Chuỗi <strong>{rewardStatus.currentStreak} ngày</strong> liên tiếp — nhận{" "}
-                  <strong>+{rewardStatus.dailyLoginAmount} điểm thưởng</strong> điểm danh hôm nay (đủ {redeemCost} điểm đổi 1 lượt Tranh biện AI).
-                </>
-              ) : (
-                <>
-                  Bắt đầu chuỗi điểm danh hôm nay để nhận <strong>+{rewardStatus.dailyLoginAmount} điểm thưởng</strong> (từ ngày 2 liên tiếp nhận <strong>+200 điểm/ngày</strong>).
-                </>
-              )}
-            </span>
+        <div className="flex flex-col gap-3 rounded-2xl border border-emerald-200/80 bg-emerald-50/75 px-4 py-3.5 sm:flex-row sm:items-center sm:justify-between dark:border-emerald-800/50 dark:bg-emerald-950/30">
+          <div className="flex items-start gap-3">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-emerald-600/15 text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-300">
+              <Gift className="h-5 w-5" />
+            </div>
+            <div className="min-w-0 space-y-0.5">
+              <div className="flex flex-wrap items-center gap-2">
+                <p className="text-sm font-semibold text-emerald-950 dark:text-emerald-100">
+                  Điểm danh hôm nay nhận +{rewardStatus.dailyLoginAmount} điểm thưởng
+                </p>
+                {(rewardStatus.currentStreak ?? 0) > 0 && (
+                  <span className="inline-flex items-center rounded-full bg-amber-100 px-2.5 py-0.5 text-[11px] font-bold text-amber-800 dark:bg-amber-900/50 dark:text-amber-300">
+                    Chuỗi {rewardStatus.currentStreak} ngày
+                  </span>
+                )}
+              </div>
+              <p className="text-xs text-emerald-800/80 dark:text-emerald-300/80">
+                Đủ <strong>{redeemCost} điểm</strong> đổi 1 lượt Tranh biện AI • Từ ngày thứ 2 liên tiếp nhận <strong>+200 điểm/ngày</strong>.
+              </p>
+            </div>
           </div>
           <button
             type="button"
             disabled={claimingReward}
             onClick={handleClaimReward}
-            className="inline-flex items-center gap-1.5 rounded-full bg-emerald-600 px-4 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700 disabled:opacity-60"
+            className="inline-flex shrink-0 cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-full bg-emerald-600 px-4 py-2 text-xs font-semibold text-white shadow-xs transition-colors hover:bg-emerald-700 disabled:opacity-60"
           >
             <Gift className="h-3.5 w-3.5" />
             {claimingReward ? "Đang nhận..." : `Nhận +${rewardStatus.dailyLoginAmount} điểm`}
@@ -1509,95 +1514,183 @@ const Payments: React.FC<PaymentsProps> = ({ workspace = "debater" }) => {
 
       {/* TAB 6: REWARD POINTS & LEGACY WALLET HISTORY */}
       {activeTab === "rewards" && (
-        <div className="rounded-3xl border border-slate-200/90 bg-white p-6 shadow-xs dark:border-slate-800 dark:bg-slate-900">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <h3 className="text-base sm:text-lg font-semibold text-slate-900 dark:text-white">
-                Biến động Điểm thưởng
-              </h3>
-              <p className="text-xs text-slate-500 dark:text-slate-400">
-                Số dư hiện tại:{" "}
-                <strong className="text-emerald-700 dark:text-emerald-400">
-                  {balance !== null ? balance.toLocaleString("vi-VN") : "0"} điểm
-                </strong>
-                . Tích lũy đủ <strong>{redeemCost} điểm thưởng</strong> để quy đổi thành <strong>1 lượt Tranh biện AI</strong>.
-              </p>
+        <div className="space-y-5">
+          {/* Block 1: Balance Summary & Pass Redemption */}
+          <div className="grid grid-cols-1 gap-4 rounded-3xl border border-slate-200/90 bg-white p-5 sm:p-6 shadow-xs lg:grid-cols-12 lg:items-center dark:border-slate-800 dark:bg-slate-900">
+            <div className="space-y-3 lg:col-span-7">
+              <div className="flex items-center gap-2">
+                <span className="inline-flex h-9 w-9 items-center justify-center rounded-2xl bg-emerald-50 text-emerald-600 dark:bg-emerald-950/50 dark:text-emerald-400">
+                  <Coins className="h-5 w-5" />
+                </span>
+                <div>
+                  <h3 className="text-base sm:text-lg font-semibold text-slate-900 dark:text-white">
+                    Ví Điểm thưởng
+                  </h3>
+                  <p className="text-xs text-slate-500 dark:text-slate-400">
+                    Tích lũy qua điểm danh hàng ngày để đổi lượt Tranh biện AI miễn phí
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-baseline gap-2">
+                <span className="text-3xl sm:text-4xl font-bold tabular-nums text-emerald-700 dark:text-emerald-400">
+                  {balance !== null ? balance.toLocaleString("vi-VN") : "0"}
+                </span>
+                <span className="text-sm font-medium text-slate-500 dark:text-slate-400">
+                  điểm khả dụng
+                </span>
+              </div>
+
+              {!isOrganizer && (
+                <div className="max-w-md space-y-1.5">
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="font-medium text-slate-600 dark:text-slate-300">
+                      {(balance ?? 0) >= redeemCost
+                        ? "Đã đủ điểm quy đổi 1 lượt Tranh biện AI"
+                        : `Còn thiếu ${Math.max(0, redeemCost - (balance ?? 0)).toLocaleString("vi-VN")} điểm để đổi 1 lượt`}
+                    </span>
+                    <span className="font-semibold tabular-nums text-emerald-700 dark:text-emerald-400">
+                      {Math.min(balance ?? 0, redeemCost).toLocaleString("vi-VN")}/{redeemCost.toLocaleString("vi-VN")}
+                    </span>
+                  </div>
+                  <div className="h-2 w-full overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
+                    <div
+                      className="h-full rounded-full bg-emerald-500 transition-[width] duration-300"
+                      style={{ width: `${Math.min(100, Math.round(((balance ?? 0) / Math.max(1, redeemCost)) * 100))}%` }}
+                    />
+                  </div>
+                </div>
+              )}
             </div>
+
             {!isOrganizer && (
-              <button
-                type="button"
-                disabled={redeemingPass || (balance ?? 0) < redeemCost}
-                onClick={() => void handleRedeemDebatePass()}
-                className="inline-flex items-center gap-2 rounded-full bg-emerald-600 px-4 py-2 text-xs font-semibold text-white shadow-xs transition-colors hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-50"
-              >
-                <Sparkles className="h-3.5 w-3.5" />
-                {redeemingPass
-                  ? "Đang quy đổi..."
-                  : `Đổi ${redeemCost} điểm → 1 lượt Tranh biện AI`}
-              </button>
+              <div className="flex flex-col justify-between gap-3 rounded-2xl border border-emerald-200/80 bg-emerald-50/60 p-4 lg:col-span-5 dark:border-emerald-800/50 dark:bg-emerald-950/25">
+                <div className="space-y-1">
+                  <p className="text-xs font-semibold uppercase tracking-wide text-emerald-800 dark:text-emerald-300">
+                    Quy đổi điểm thưởng
+                  </p>
+                  <p className="text-sm font-semibold text-slate-900 dark:text-white">
+                    {redeemCost.toLocaleString("vi-VN")} điểm = 1 lượt Tranh biện AI
+                  </p>
+                  <p className="text-xs text-slate-600 dark:text-slate-400">
+                    Lượt đổi được cộng trực tiếp vào tài khoản và dùng ngay trong phòng luyện tập.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  disabled={redeemingPass || (balance ?? 0) < redeemCost}
+                  onClick={() => void handleRedeemDebatePass()}
+                  className="inline-flex w-full cursor-pointer items-center justify-center gap-2 rounded-full bg-emerald-600 px-4 py-2.5 text-xs sm:text-sm font-semibold text-white shadow-xs transition-colors hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  <Sparkles className="h-4 w-4 shrink-0" />
+                  {redeemingPass
+                    ? "Đang quy đổi..."
+                    : `Đổi ${redeemCost} điểm → 1 lượt Tranh biện AI`}
+                </button>
+              </div>
             )}
           </div>
 
-          {/* Weekly 7-day Daily Login Streak Strip */}
+          {/* Block 2: Weekly 7-day Daily Login Streak */}
           {!isOrganizer && rewardStatus && (rewardStatus.weeklySteps?.length ?? 0) > 0 && (
-            <div className="mt-4 rounded-2xl border border-emerald-200/80 bg-emerald-50/50 p-4 dark:border-emerald-800/50 dark:bg-emerald-950/20">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div>
+            <div className="rounded-3xl border border-slate-200/90 bg-white p-5 sm:p-6 shadow-xs dark:border-slate-800 dark:bg-slate-900">
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                <div className="space-y-1">
                   <div className="flex flex-wrap items-center gap-2">
-                    <h4 className="text-sm font-bold text-slate-900 dark:text-white">
+                    <h4 className="text-base font-semibold text-slate-900 dark:text-white">
                       Chuỗi điểm danh tuần
                     </h4>
-                    <span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-[11px] font-bold text-amber-800 dark:bg-amber-900/50 dark:text-amber-300">
+                    <span className="inline-flex items-center rounded-full bg-amber-100 px-2.5 py-0.5 text-[11px] font-bold text-amber-800 dark:bg-amber-900/50 dark:text-amber-300">
                       Chuỗi hiện tại: {rewardStatus.currentStreak ?? 0} ngày
                     </span>
                   </div>
-                  <p className="mt-0.5 text-xs text-slate-600 dark:text-slate-400">
-                    Ngày đầu nhận <strong>100 điểm</strong>, từ ngày thứ 2 liên tiếp nhận <strong>200 điểm/ngày</strong>. Bỏ lỡ 1 ngày sẽ mất chuỗi và quay về 100 điểm.
-                  </p>
                 </div>
+
                 {rewardStatus.canClaimDailyLogin ? (
                   <button
                     type="button"
                     disabled={claimingReward}
                     onClick={handleClaimReward}
-                    className="inline-flex items-center gap-1.5 rounded-full bg-emerald-600 px-4 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700 disabled:opacity-60"
+                    className="inline-flex shrink-0 cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-full bg-emerald-600 px-4 py-2 text-xs font-semibold text-white shadow-xs transition-colors hover:bg-emerald-700 disabled:opacity-60"
                   >
                     <Gift className="h-3.5 w-3.5" />
                     {claimingReward ? "Đang nhận..." : `Điểm danh +${rewardStatus.dailyLoginAmount} điểm`}
                   </button>
                 ) : (
-                  <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-3 py-1 text-xs font-semibold text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300">
+                  <span className="inline-flex shrink-0 items-center gap-1.5 self-start rounded-full border border-emerald-200 bg-emerald-50 px-3.5 py-1.5 text-xs font-semibold text-emerald-700 sm:self-auto dark:border-emerald-800/60 dark:bg-emerald-950/40 dark:text-emerald-300">
                     ✓ Đã điểm danh hôm nay
                   </span>
                 )}
               </div>
 
-              <div className="mt-3 grid grid-cols-7 gap-2">
+              {/* Clean, scannable daily check-in rules */}
+              <div className="mt-3 flex flex-wrap gap-2">
+                <span className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200/80 bg-slate-50 px-3 py-1.5 text-xs text-slate-700 dark:border-slate-800 dark:bg-slate-800/60 dark:text-slate-300">
+                  <span className="h-2 w-2 rounded-full bg-emerald-500" />
+                  Ngày 1: <strong className="text-slate-900 dark:text-white">+100 điểm</strong>
+                </span>
+                <span className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200/80 bg-slate-50 px-3 py-1.5 text-xs text-slate-700 dark:border-slate-800 dark:bg-slate-800/60 dark:text-slate-300">
+                  <span className="h-2 w-2 rounded-full bg-blue-500" />
+                  Từ ngày 2 liên tiếp: <strong className="text-slate-900 dark:text-white">+200 điểm/ngày</strong>
+                </span>
+                <span className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200/80 bg-slate-50 px-3 py-1.5 text-xs text-slate-600 dark:border-slate-800 dark:bg-slate-800/60 dark:text-slate-400">
+                  <span className="h-2 w-2 rounded-full bg-amber-500" />
+                  Bỏ lỡ 1 ngày sẽ đặt lại chuỗi về ngày 1
+                </span>
+              </div>
+
+              <div className="mt-4 grid grid-cols-2 gap-2.5 sm:grid-cols-4 lg:grid-cols-7">
                 {rewardStatus.weeklySteps!.map((step) => (
                   <div
                     key={step.day}
-                    className={`flex flex-col items-center justify-center rounded-xl border px-1.5 py-2.5 text-center transition-all ${
+                    className={`flex flex-col items-center justify-between rounded-2xl border px-2.5 py-3 text-center transition-all ${
                       step.claimed
-                        ? "border-emerald-300 bg-emerald-100/80 text-emerald-900 dark:border-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-200"
+                        ? "border-emerald-200 bg-emerald-50/80 text-emerald-900 dark:border-emerald-800/60 dark:bg-emerald-950/35 dark:text-emerald-200"
                         : step.isToday
-                          ? "border-blue-400 bg-white ring-2 ring-blue-500/20 dark:border-blue-500 dark:bg-slate-900"
-                          : "border-slate-200/80 bg-white/70 text-slate-500 dark:border-slate-800 dark:bg-slate-900/60 dark:text-slate-400"
+                          ? "border-blue-400 bg-blue-50/50 text-blue-950 ring-2 ring-blue-500/20 dark:border-blue-500 dark:bg-blue-950/30 dark:text-blue-100"
+                          : "border-slate-200/80 bg-slate-50/70 text-slate-500 dark:border-slate-800 dark:bg-slate-900/60 dark:text-slate-400"
                     }`}
                   >
-                    <span className="text-[10px] font-semibold uppercase tracking-wide">
+                    <span className="text-[11px] font-semibold uppercase tracking-wide opacity-80">
                       Ngày {step.day}
                     </span>
-                    <span className="mt-1 text-xs font-black tabular-nums">
+                    <span className="my-1.5 text-base font-extrabold tabular-nums">
                       +{step.amount}
                     </span>
-                    <span className="mt-0.5 text-[10px] font-medium">
-                      {step.claimed ? "✓ Đã nhận" : step.isToday ? "Hôm nay" : "—"}
+                    <span
+                      className={`inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                        step.claimed
+                          ? "bg-emerald-600/15 text-emerald-700 dark:bg-emerald-400/15 dark:text-emerald-300"
+                          : step.isToday
+                            ? "bg-blue-600/15 text-blue-700 dark:bg-blue-400/20 dark:text-blue-300"
+                            : "text-slate-400 dark:text-slate-500"
+                      }`}
+                    >
+                      {step.claimed ? "✓ Đã nhận" : step.isToday ? "Hôm nay" : "Chưa mở"}
                     </span>
                   </div>
                 ))}
               </div>
             </div>
           )}
+
+          {/* Block 3: Reward Points History */}
+          <div className="rounded-3xl border border-slate-200/90 bg-white p-5 sm:p-6 shadow-xs dark:border-slate-800 dark:bg-slate-900">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3 dark:border-slate-800">
+              <div>
+                <h4 className="text-base font-semibold text-slate-900 dark:text-white">
+                  Lịch sử biến động điểm thưởng
+                </h4>
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                  Theo dõi các lần điểm danh, quy đổi lượt và hoàn điểm
+                </p>
+              </div>
+              {walletTransactions.length > 0 && (
+                <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold tabular-nums text-slate-600 dark:bg-slate-800 dark:text-slate-300">
+                  {walletTransactions.length} giao dịch
+                </span>
+              )}
+            </div>
 
           {walletTxError ? (
             <div className="mt-4 flex items-center justify-between rounded-2xl border border-rose-200 bg-rose-50 p-4 text-xs text-rose-700 dark:border-rose-800/60 dark:bg-rose-950/30 dark:text-rose-300">
@@ -1685,6 +1778,7 @@ const Payments: React.FC<PaymentsProps> = ({ workspace = "debater" }) => {
               })}
             </ul>
           )}
+          </div>
         </div>
       )}
 

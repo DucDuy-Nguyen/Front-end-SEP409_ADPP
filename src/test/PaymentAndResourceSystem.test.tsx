@@ -224,7 +224,7 @@ describe("Header & AccountResourceOverview synchronization", () => {
     expect(popover).toHaveTextContent("Đã mua: 15");
     expect(popover).toHaveTextContent("Đã sử dụng: 6");
     expect(popover).toHaveTextContent("195 điểm khả dụng");
-    expect(popover).toHaveTextContent("Gợi ý AI: 5 điểm/lần");
+    expect(popover).toHaveTextContent("200 điểm = 1 lượt AI");
     expect(popover).not.toHaveTextContent("Nhỏ: 1");
   });
 
