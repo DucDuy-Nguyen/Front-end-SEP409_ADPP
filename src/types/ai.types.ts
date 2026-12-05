@@ -373,6 +373,7 @@ export interface EmotionSample {
   dominant: string;
   scores: Record<string, number>;
   face_detected: boolean;
+  eye_contact?: boolean;
 }
 
 export interface FaceRegion {
@@ -398,6 +399,7 @@ export interface FrameAnalysisResult {
   emotion_scores: Record<string, number>;
   face_confidence: number;
   region: FaceRegion | null;
+  eye_contact?: boolean;
   composure_instant: number;
   timestamp?: number | null;
 }

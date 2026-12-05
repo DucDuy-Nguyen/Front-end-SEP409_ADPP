@@ -3812,6 +3812,7 @@ const DebateRoom: React.FC = () => {
               dominant: res.dominant_emotion,
               scores: res.emotion_scores,
               face_detected: true,
+              eye_contact: typeof res.eye_contact === "boolean" ? res.eye_contact : undefined,
             });
           }
         }
