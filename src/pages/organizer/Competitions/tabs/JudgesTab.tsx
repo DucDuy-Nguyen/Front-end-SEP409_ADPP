@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { CheckCircle2, Loader2, Trash2, UserPlus } from "lucide-react";
+import { CheckCircle2, Loader2, ShieldCheck, Trash2, UserPlus } from "lucide-react";
 import organizerApi from "../../../../api/organizerApi";
 import { CompetitionJudge } from "../../../../types";
 import { formatDateTime } from "../../../../utils/formatDate";
@@ -59,7 +59,11 @@ const JudgesTab: React.FC<Props> = ({ competitionId, judges, onChanged }) => {
 
   return (
     <div className="space-y-(--s-4)">
-      <div className="flex justify-end">
+      <div className="flex flex-wrap items-center justify-between gap-(--s-3)">
+        <p className="inline-flex items-center gap-(--s-2) text-(length:--text-caption) text-label-secondary">
+          <ShieldCheck size={15} className="shrink-0 text-accent" aria-hidden="true" />
+          Chỉ các tài khoản Organizer đã xác minh <strong className="text-label">Bậc 2 (Giám khảo)</strong> mới có thể được mời chấm giải.
+        </p>
         <button
           type="button"
           onClick={() => {
@@ -104,7 +108,13 @@ const JudgesTab: React.FC<Props> = ({ competitionId, judges, onChanged }) => {
             {judges.map((j) => (
               <li key={j.userId} className="flex items-center justify-between gap-(--s-3) px-(--s-5) py-(--s-3)">
                 <div className="min-w-0">
-                  <p className="truncate font-medium">{j.fullName}</p>
+                  <div className="flex flex-wrap items-center gap-(--s-2)">
+                    <p className="truncate font-medium">{j.fullName}</p>
+                    <span className="inline-flex items-center gap-1 rounded-full bg-accent-soft px-2 py-0.5 text-[11px] font-medium text-accent">
+                      <ShieldCheck size={12} aria-hidden="true" />
+                      Giám khảo Bậc 2
+                    </span>
+                  </div>
                   <p className="truncate text-(length:--text-caption) text-label-secondary">
                     <UserCodeTag code={j.userCode} />
                     {j.userCode ? " · " : ""}

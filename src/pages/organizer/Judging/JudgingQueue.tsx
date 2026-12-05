@@ -8,6 +8,7 @@ import { reviewPath, useFromHere } from "../shared/organizerNav";
 import { DECISION_LABEL } from "../Review/reviewLogic";
 import { MatchStatusBadge } from "../../../components/competition/bracket/BracketMatchCard";
 import { useMyMatchEvents } from "../../../hooks/useCompetitionStarted";
+import { useNotificationCreated } from "../../../hooks/useNotificationCreated";
 import { formatMatchTime } from "../../../utils/competitionTime";
 import { parseApiDate } from "../../../utils/formatDate";
 import AppToast from "../../../components/common/AppToast";
@@ -117,6 +118,21 @@ const JudgingQueue: React.FC = () => {
       }
     },
     onForfeited: () => void load(true),
+  });
+
+  // Realtime SignalR when invited as Tier-2 judge, assigned a match, or AI finishes grading
+  useNotificationCreated((n) => {
+    if (
+      n.type === "COMPETITION_JUDGE_ADDED" ||
+      n.type === "COMPETITION_MATCH_JUDGE_ASSIGNED" ||
+      n.type === "COMPETITION_MATCH_AI_REVIEW_READY"
+    ) {
+      void load(true);
+      organizerApi
+        .getMyCompetitions()
+        .then((res) => setCompetitions(res?.success && Array.isArray(res.data) ? res.data : []))
+        .catch(() => {});
+    }
   });
 
   // Waiting longest first; history newest first

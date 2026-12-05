@@ -53,6 +53,8 @@ const SPECS: Record<string, IconSpec> = {
   COMPETITION_REGISTRATION_WITHDRAWN: { Icon: UserMinus, tone: "warning" },
   TEAM_REGISTRATION_SUBMITTED: { Icon: Users, tone: "accent" },
   COMPETITION_MATCH_AI_REVIEW_READY: { Icon: Sparkles, tone: "accent" },
+  COMPETITION_JUDGE_ADDED: { Icon: UserCheck, tone: "accent" },
+  COMPETITION_MATCH_JUDGE_ASSIGNED: { Icon: ClipboardCheck, tone: "accent" },
   // Approval of a competition
   COMPETITION_REVIEW_SUBMITTED: { Icon: FileClock, tone: "warning" },
   COMPETITION_APPROVED: { Icon: FileCheck2, tone: "success" },

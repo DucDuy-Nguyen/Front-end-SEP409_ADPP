@@ -1,6 +1,8 @@
 import React, { useEffect, useRef, useState } from "react";
-import { Loader2, X } from "lucide-react";
+import { Link } from "react-router-dom";
+import { AlertTriangle, Loader2, X } from "lucide-react";
 import competitionApi from "../../../api/competitionApi";
+import { useAuth } from "../../../hooks/useAuth";
 import CompetitionTopicPicker from "../../../components/competition/match/CompetitionTopicPicker";
 import MatchTimingSection from "../../../components/competition/match/MatchTimingSection";
 import DialogError from "./DialogError";
@@ -17,12 +19,21 @@ interface Props {
   defaultPrepSeconds?: number | null;
   defaultTurnSeconds?: number | null;
   defaultTurnPrepSeconds?: number | null;
+  /** True when this match already has an external Tier-2 judge assigned. */
+  hasExternalJudge?: boolean;
   onDone: (message: string) => void;
   onClose: () => void;
 }
 
 /** Pick a topic, then POST /api/competitions/matches/{matchId}/prepare-debate. Errors stay in the sheet. */
-const PrepareSessionSheet: React.FC<Props> = ({ competitionId, roundNumber, matchId, title, defaultPrepSeconds, defaultTurnSeconds, defaultTurnPrepSeconds, onDone, onClose }) => {
+const PrepareSessionSheet: React.FC<Props> = ({ competitionId, roundNumber, matchId, title, defaultPrepSeconds, defaultTurnSeconds, defaultTurnPrepSeconds, hasExternalJudge = false, onDone, onClose }) => {
+  const { user } = useAuth();
+  const isAdmin = Boolean(
+    user &&
+      (["admin", "administrator"].includes((user.role || "").toLowerCase()) ||
+        user.roles?.some((r) => ["admin", "administrator"].includes(r.toLowerCase())))
+  );
+  const showTier1Warning = Boolean(user && !user.canJudgeMatches && !isAdmin && !hasExternalJudge);
   const [choice, setChoice] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -80,6 +91,36 @@ const PrepareSessionSheet: React.FC<Props> = ({ competitionId, roundNumber, matc
             <X size={16} aria-hidden="true" />
           </button>
         </div>
+        {showTier1Warning && (
+          <div
+            role="note"
+            className="flex items-start gap-(--s-3) rounded-ap-md bg-ap-warning/15 p-(--s-3) text-(length:--text-caption) leading-(--leading-body) text-label"
+          >
+            <AlertTriangle size={16} className="mt-0.5 shrink-0 text-ap-warning" aria-hidden="true" />
+            <div className="space-y-1">
+              <p>
+                Tài khoản của bạn đang ở <strong>Bậc 1</strong> (chỉ được chốt theo điểm AI). Khuyến nghị mời thêm{" "}
+                <strong>Giám khảo Bậc 2</strong> trước khi bắt đầu để phòng trường hợp AI chấm hòa (≤ 0,5 điểm) hoặc cần chấm lại thủ công.
+              </p>
+              <div className="flex flex-wrap gap-x-(--s-3) gap-y-1 pt-0.5">
+                <Link
+                  to={`/organizer/competitions/${competitionId}?tab=judges`}
+                  onClick={() => close.current()}
+                  className="font-semibold text-accent hover:underline"
+                >
+                  Mời Giám khảo Bậc 2 →
+                </Link>
+                <Link
+                  to="/organizer/verification"
+                  onClick={() => close.current()}
+                  className="font-medium text-label-secondary hover:text-accent hover:underline"
+                >
+                  Đăng ký xác minh Bậc 2
+                </Link>
+              </div>
+            </div>
+          </div>
+        )}
         <CompetitionTopicPicker
           id="prepare-session-topic"
           competitionId={competitionId}

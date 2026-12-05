@@ -1,6 +1,8 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { AlertCircle, RefreshCw } from "lucide-react";
+import { Link } from "react-router-dom";
+import { AlertCircle, AlertTriangle, RefreshCw } from "lucide-react";
 import organizerApi from "../../../api/organizerApi";
+import { useAuth } from "../../../hooks/useAuth";
 import { parseApiDate } from "../../../utils/formatDate";
 import type { CompetitionSessionsBoard, MatchSession } from "../../../types";
 import { creditHub } from "../../../services/creditHub";
@@ -30,6 +32,12 @@ const startTarget = (m: MatchSession): StartMatchTarget | null =>
 
 /** Live board of a competition's match sessions: presence, "ready", start, forfeit. */
 const SessionsBoard: React.FC<Props> = ({ competitionId, embedded = false }) => {
+  const { user: currentUser } = useAuth();
+  const isAdmin = Boolean(
+    currentUser &&
+      (["admin", "administrator"].includes((currentUser.role || "").toLowerCase()) ||
+        currentUser.roles?.some((r) => ["admin", "administrator"].includes(r.toLowerCase())))
+  );
   const [board, setBoard] = useState<CompetitionSessionsBoard | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -217,6 +225,35 @@ const SessionsBoard: React.FC<Props> = ({ competitionId, embedded = false }) => 
             {error}
           </div>
         )}
+
+        {currentUser &&
+          !currentUser.canJudgeMatches &&
+          !isAdmin &&
+          board.myRole === "Owner" &&
+          !board.matches.some((m) => m.assignedJudgeUserId != null && Number(m.assignedJudgeUserId) !== Number(currentUser.userId)) && (
+            <div
+              role="note"
+              className="flex flex-wrap items-center justify-between gap-(--s-3) rounded-ap-md bg-ap-warning/15 p-(--s-3) text-(length:--text-callout) text-label"
+            >
+              <div className="flex min-w-0 flex-1 items-start gap-(--s-2)">
+                <AlertTriangle size={16} className="mt-0.5 shrink-0 text-ap-warning" aria-hidden="true" />
+                <p className="leading-(--leading-body)">
+                  Tài khoản <strong>Bậc 1</strong> chỉ chốt được theo điểm AI. Nên mời thêm <strong>Giám khảo Bậc 2</strong> trước khi mở phiên để xử lý khi AI chấm hòa (≤ 0,5 điểm).
+                </p>
+              </div>
+              <div className="flex shrink-0 flex-wrap items-center gap-(--s-3) text-(length:--text-caption)">
+                <Link
+                  to={`/organizer/competitions/${board.competitionId}?tab=judges`}
+                  className="font-semibold text-accent hover:underline"
+                >
+                  Mời Giám khảo Bậc 2
+                </Link>
+                <Link to="/organizer/verification" className="font-medium text-label-secondary hover:text-accent hover:underline">
+                  Đăng ký Bậc 2
+                </Link>
+              </div>
+            </div>
+          )}
       </div>
 
       {rounds.length === 0 ? (
@@ -252,6 +289,10 @@ const SessionsBoard: React.FC<Props> = ({ competitionId, embedded = false }) => 
           roundNumber={preparing.roundNumber}
           matchId={preparing.matchId}
           title={`Trận ${preparing.bracketPosition}`}
+          hasExternalJudge={Boolean(
+            preparing.assignedJudgeUserId != null &&
+              Number(preparing.assignedJudgeUserId) !== Number(currentUser?.userId)
+          )}
           onDone={(message) => {
             setPreparing(null);
             setToast({ message });

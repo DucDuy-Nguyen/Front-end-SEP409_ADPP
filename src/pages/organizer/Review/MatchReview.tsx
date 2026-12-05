@@ -480,9 +480,17 @@ const MatchReview: React.FC = () => {
                     <AlertTriangle size={18} className="shrink-0 text-ap-warning" aria-hidden="true" />
                     <p className="min-w-0 flex-1 leading-(--leading-body)">
                       Kết quả AI: <span className="font-semibold tabular-nums text-accent">PRO {formatScore(review.acceptScorePro)}</span> –{" "}
-                      <span className="font-semibold tabular-nums text-ap-danger">CON {formatScore(review.acceptScoreCon)}</span>. {closeText}
+                      <span className="font-semibold tabular-nums text-ap-danger">CON {formatScore(review.acceptScoreCon)}</span>.{" "}
+                      {canManualJudge ? (
+                        closeText
+                      ) : (
+                        <>
+                          Hai bên chênh nhau không quá {margin.toLocaleString("vi-VN")} điểm nên không thể chốt tự động theo AI. Vì tài khoản chưa có xác minh{" "}
+                          <strong>Bậc 2 (Giám khảo)</strong>, vui lòng mời & phân công <strong>Giám khảo Bậc 2</strong> chấm phân định trận này hoặc đăng ký xác minh Bậc 2.
+                        </>
+                      )}
                     </p>
-                    {canManualJudge && (
+                    {canManualJudge ? (
                       <button
                         type="button"
                         onClick={goOverride}
@@ -490,6 +498,21 @@ const MatchReview: React.FC = () => {
                       >
                         Chấm lại
                       </button>
+                    ) : (
+                      <div className="flex shrink-0 flex-wrap items-center gap-(--s-2)">
+                        <Link
+                          to={`/organizer/competitions/${id}?tab=judges`}
+                          className="inline-flex min-h-11 shrink-0 items-center justify-center rounded-ap-pill bg-elevated px-(--s-4) text-(length:--text-callout) font-medium text-accent shadow-ap-sm hover:bg-canvas-secondary"
+                        >
+                          Mời Giám khảo Bậc 2
+                        </Link>
+                        <Link
+                          to="/organizer/verification"
+                          className="inline-flex min-h-11 shrink-0 items-center justify-center rounded-ap-pill bg-canvas-secondary px-(--s-4) text-(length:--text-callout) font-medium text-label hover:text-accent"
+                        >
+                          Đăng ký Bậc 2
+                        </Link>
+                      </div>
                     )}
                   </div>
                 )}
