@@ -55,14 +55,30 @@ export interface ServicePackageResponse {
   isActive: boolean;
 }
 
+export type PaymentProvider = "PayOS" | "SePay";
+
+export interface PaymentProviderStatusDto {
+  enabled: boolean;
+  bankCode?: string | null;
+}
+
+export interface PaymentProvidersResponse {
+  payOS?: PaymentProviderStatusDto;
+  payos?: PaymentProviderStatusDto;
+  sePay?: PaymentProviderStatusDto;
+  sepay?: PaymentProviderStatusDto;
+}
+
 export interface PackagePurchaseRequest {
   packageCode: string;
   frontendOrigin?: string;
+  provider?: PaymentProvider;
 }
 
 export interface CustomDebatePassesRequest {
   amountVnd: number;
   frontendOrigin?: string;
+  provider?: PaymentProvider;
 }
 
 export interface CustomDebatePassesQuoteResponse {
@@ -150,14 +166,25 @@ export interface PaymentLinkResponse {
   paymentId: number;
   providerOrderCode: number;
   amount: number;
+  priceVndSnapshot?: number;
   currency: string;
   creditAmount?: number;
   grantedUses?: number;
+  purchasedUses?: number;
+  packageCode?: string;
+  packageName?: string;
   provider: string;
   status: string;
-  checkoutUrl?: string;
-  paymentUrl?: string;
-  qrCode?: string;
+  checkoutUrl?: string | null;
+  paymentUrl?: string | null;
+  qrCode?: string | null;
+  paymentCode?: string | null;
+  bankCode?: string | null;
+  accountNumber?: string | null;
+  accountName?: string | null;
+  transferContent?: string | null;
+  expiredAt?: string | null;
+  expirationMinutes?: number | null;
 }
 
 export interface PaymentStatusResponse {
