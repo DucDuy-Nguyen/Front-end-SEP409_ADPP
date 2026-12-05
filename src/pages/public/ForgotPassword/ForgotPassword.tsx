@@ -2,6 +2,7 @@ import React, { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import AuthLayout from "../../../components/auth/AuthLayout";
 import authApi from "../../../api/authApi";
+import { localizeApiMessage } from "../../../utils/localizedMessages";
 import { ArrowLeft, Mail, CheckCircle2, AlertCircle, KeyRound } from "lucide-react";
 
 const ForgotPassword: React.FC = () => {
@@ -27,16 +28,32 @@ const ForgotPassword: React.FC = () => {
       const res = await authApi.forgotPassword(email.trim());
 
       if (res && res.success) {
-        setSuccessMsg(res.message || "Mã OTP đặt lại mật khẩu đã được gửi đến email của bạn.");
+        setSuccessMsg(
+          localizeApiMessage(res.message, {
+            fallback: "Đã gửi mã OTP thành công. Vui lòng kiểm tra hộp thư email của bạn.",
+          })
+        );
         setTimeout(() => {
           navigate("/reset-password", { state: { email: email.trim() } });
         }, 1500);
       } else {
-        setError(res?.message || "Không thể gửi mã OTP. Vui lòng kiểm tra lại email.");
+        setError(
+          localizeApiMessage(res?.message, {
+            status: 400,
+            fallback: "Không thể gửi mã OTP. Vui lòng kiểm tra lại email.",
+          })
+        );
       }
     } catch (err: unknown) {
-      const errorObj = err as { message?: string };
-      setError(errorObj?.message || "Không thể kết nối đến máy chủ xác thực.");
+      const errorObj = err as { message?: string; status?: number; isNetworkError?: boolean; isTimeout?: boolean };
+      setError(
+        localizeApiMessage(errorObj?.message, {
+          status: errorObj?.status,
+          isNetworkError: errorObj?.isNetworkError,
+          isTimeout: errorObj?.isTimeout,
+          fallback: "Không thể kết nối đến hệ thống. Vui lòng kiểm tra kết nối mạng.",
+        })
+      );
     } finally {
       setLoading(false);
     }
@@ -77,8 +94,11 @@ const ForgotPassword: React.FC = () => {
       )}
 
       {successMsg && (
-        <div className="p-3.5 mb-4 text-xs sm:text-sm rounded-xl bg-blue-50 dark:bg-[rgba(59,130,246,0.12)] border border-blue-200 dark:border-[rgba(59,130,246,0.25)] text-blue-700 dark:text-[#60A5FA] font-medium animate-fade-in flex items-center gap-2.5">
-          <CheckCircle2 size={18} className="text-blue-600 dark:text-[#60A5FA] shrink-0" />
+        <div
+          data-testid="forgot-password-success"
+          className="p-3.5 mb-4 text-xs sm:text-sm rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800/50 text-emerald-700 dark:text-emerald-300 font-medium animate-fade-in flex items-center gap-2.5"
+        >
+          <CheckCircle2 size={18} className="text-emerald-600 dark:text-emerald-400 shrink-0" />
           <span>{successMsg}</span>
         </div>
       )}

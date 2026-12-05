@@ -6,6 +6,7 @@ import {
   setRefreshToken,
   clearAuthStorage,
 } from "../utils/token";
+import { extractErrorCode, localizeApiMessage } from "../utils/localizedMessages";
 
 const baseURL = import.meta.env.VITE_API_BASE_URL || "/api";
 
@@ -47,10 +48,22 @@ const processQueue = (error: unknown, token: string | null = null) => {
   failedQueue = [];
 };
 
-// Response interceptor: unwrap response data and handle errors
+// Response interceptor: unwrap response data and localize user-facing API messages into Vietnamese
 axiosClient.interceptors.response.use(
   (response) => {
-    return response.data;
+    const payload = response.data;
+    if (payload && typeof payload === "object" && typeof (payload as { message?: unknown }).message === "string") {
+      const code = extractErrorCode(payload);
+      const isFailure = (payload as { success?: unknown }).success === false;
+      const localized = localizeApiMessage((payload as { message: string }).message, {
+        code,
+        status: isFailure ? (response.status >= 400 ? response.status : 400) : response.status,
+      });
+      if (localized) {
+        return { ...payload, message: localized };
+      }
+    }
+    return payload;
   },
   async (error: AxiosError) => {
     const originalRequest = error.config as InternalAxiosRequestConfig & { _retry?: boolean };
@@ -134,19 +147,37 @@ axiosClient.interceptors.response.use(
       const data = error.response.data;
 
       if (data && typeof data === "object") {
+        const code = extractErrorCode(data);
+        const rawMsg = typeof (data as { message?: unknown }).message === "string"
+          ? (data as { message: string }).message
+          : error.message;
+        const localizedMessage = localizeApiMessage(rawMsg, { code, status });
         return Promise.reject({
           ...data,
+          message: localizedMessage,
           status: (data as { status?: number }).status ?? status,
           statusCode: (data as { statusCode?: number }).statusCode ?? status,
         });
       }
 
+      const rawText = typeof data === "string" && data.trim() ? data : error.message;
       return Promise.reject({
         success: false,
         status,
         statusCode: status,
-        message: typeof data === "string" && data.trim() ? data : error.message,
+        message: localizeApiMessage(rawText, { status }),
         data,
+      });
+    }
+
+    // Timeout error
+    if (error.code === "ECONNABORTED" || /timeout/i.test(error.message || "")) {
+      return Promise.reject({
+        success: false,
+        status: 0,
+        statusCode: 0,
+        isTimeout: true,
+        message: localizeApiMessage(error.message, { isTimeout: true }),
       });
     }
 
@@ -157,7 +188,7 @@ axiosClient.interceptors.response.use(
         status: 0,
         statusCode: 0,
         isNetworkError: true,
-        message: "Không thể kết nối đến máy chủ. Vui lòng kiểm tra lại kết nối mạng.",
+        message: localizeApiMessage(error.message, { isNetworkError: true }),
       });
     }
 

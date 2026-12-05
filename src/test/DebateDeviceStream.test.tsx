@@ -228,7 +228,7 @@ describe("DebateRoom: the microphone is opened once, before the session starts, 
       await new Promise((r) => setTimeout(r, 0));
     });
     await waitFor(() => expect(screen.queryByTestId("room-loading-panel")).not.toBeInTheDocument());
-    expect(await screen.findByRole("button", { name: /Bắt đầu nói/i })).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: /Bắt đầu ghi âm/i })).toBeInTheDocument();
   });
 
   it("a refused microphone shows why and lets the learner go on without it, which starts the session", async () => {
@@ -360,10 +360,17 @@ describe("DebateRoom: the microphone is opened once, before the session starts, 
         await new Promise((r) => setTimeout(r, 0));
       });
       await act(async () => {
-        fireEvent.click(screen.getByLabelText("Dừng ghi âm"));
+        fireEvent.click(screen.getByTestId("stop-recording-btn"));
+      });
+      // Manual stop NEVER auto-submits: wait for transcript to appear in REVIEWING, then click Send
+      await waitFor(() =>
+        expect((screen.getByLabelText("Lập luận của bạn") as HTMLTextAreaElement).value).toBe("Bài nói.")
+      );
+      expect(mockGenerateOpponentTurn).not.toHaveBeenCalled();
+      await act(async () => {
+        fireEvent.click(screen.getByLabelText("Gửi lập luận"));
       });
       await waitFor(() => expect(mockGenerateOpponentTurn).toHaveBeenCalled());
-      await waitFor(() => expect(screen.queryByText(/xong sẽ tự gửi lượt nói/)).not.toBeInTheDocument());
     };
 
     it("round 2 reuses the stream of round 1: no new getUserMedia, a new STT client, tracks kept until unmount", async () => {
