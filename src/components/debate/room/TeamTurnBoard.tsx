@@ -26,6 +26,8 @@ export interface TeamTurnBoardProps {
   isCurrentUserRecording?: boolean;
   expectedSpeakerUserId?: number | null;
   expectedSpeakerName?: string | null;
+  round3ProSpeaker?: { userId: number; name?: string | null } | null;
+  round3ConSpeaker?: { userId: number; name?: string | null } | null;
   isMicHandedOff?: boolean;
   canPassMic?: boolean;
   isPassingMic?: boolean;
@@ -59,6 +61,8 @@ const TeamTurnBoard: React.FC<TeamTurnBoardProps> = ({
   isCurrentUserRecording = false,
   expectedSpeakerUserId = null,
   expectedSpeakerName = null,
+  round3ProSpeaker = null,
+  round3ConSpeaker = null,
   isMicHandedOff = false,
   canPassMic = false,
   isPassingMic = false,
@@ -111,6 +115,16 @@ const TeamTurnBoard: React.FC<TeamTurnBoardProps> = ({
     const nextPool = nextSideIsPro ? proParticipants : conParticipants;
     const nextR1Id = nextSideIsPro ? proR1UserId : conR1UserId;
 
+    const proR3OverrideId = currentRound === 3 ? (round3ProSpeaker?.userId ?? (currentIsPro ? expectedSpeakerUserId : null)) : (currentIsPro ? expectedSpeakerUserId : null);
+    const proR3OverrideName = currentRound === 3 ? (round3ProSpeaker?.name ?? (currentIsPro ? expectedSpeakerName : null)) : (currentIsPro ? expectedSpeakerName : null);
+    const conR3OverrideId = currentRound === 3 ? (round3ConSpeaker?.userId ?? (!currentIsPro ? expectedSpeakerUserId : null)) : (!currentIsPro ? expectedSpeakerUserId : null);
+    const conR3OverrideName = currentRound === 3 ? (round3ConSpeaker?.name ?? (!currentIsPro ? expectedSpeakerName : null)) : (!currentIsPro ? expectedSpeakerName : null);
+
+    const activeOverrideId = currentIsPro ? proR3OverrideId : conR3OverrideId;
+    const activeOverrideName = currentIsPro ? proR3OverrideName : conR3OverrideName;
+    const nextOverrideId = nextSideIsPro ? proR3OverrideId : conR3OverrideId;
+    const nextOverrideName = nextSideIsPro ? proR3OverrideName : conR3OverrideName;
+
     // Active presenter label
     const activeRecorder =
       remoteSpeakingUser &&
@@ -118,8 +132,8 @@ const TeamTurnBoard: React.FC<TeamTurnBoardProps> = ({
     const selfInCurrent = currentPool.find((p) => isSameUserId(p.userId, currentUserId));
 
     const currentLabel =
-      expectedSpeakerUserId != null
-        ? formatForRound(currentPool, currentR1Id, currentRound, expectedSpeakerUserId, expectedSpeakerName)
+      activeOverrideId != null
+        ? formatForRound(currentPool, currentR1Id, currentRound, activeOverrideId, activeOverrideName)
         : activeRecorder
         ? `${activeRecorder.speakerName || remoteSpeakingUser.fullName}`
         : isCurrentUserRecording && selfInCurrent
@@ -127,8 +141,8 @@ const TeamTurnBoard: React.FC<TeamTurnBoardProps> = ({
         : formatForRound(currentPool, currentR1Id, currentRound);
 
     const isMyTurnNow =
-      expectedSpeakerUserId != null
-        ? isSameUserId(expectedSpeakerUserId, currentUserId)
+      activeOverrideId != null
+        ? isSameUserId(activeOverrideId, currentUserId)
         : Boolean(selfInCurrent);
 
     // 2 turns per round (PRO -> CON in all 3 rounds = 6 turns total)
@@ -152,11 +166,14 @@ const TeamTurnBoard: React.FC<TeamTurnBoardProps> = ({
         : proParticipants.some((p) => isSameUserId(p.userId, currentUserId));
     } else {
       const nextDesignated = resolveMemberForRound(nextPool, nextR1Id, currentRound);
-      nextLabel = formatForRound(nextPool, nextR1Id, currentRound);
+      nextLabel = formatForRound(nextPool, nextR1Id, currentRound, nextOverrideId, nextOverrideName);
       nextSideTag = nextSideIsPro ? "PRO" : "CON";
-      isMeUpNext = nextDesignated
-        ? isSameUserId(nextDesignated.userId, currentUserId)
-        : nextPool.some((p) => isSameUserId(p.userId, currentUserId));
+      isMeUpNext =
+        nextOverrideId != null
+          ? isSameUserId(nextOverrideId, currentUserId)
+          : nextDesignated
+          ? isSameUserId(nextDesignated.userId, currentUserId)
+          : nextPool.some((p) => isSameUserId(p.userId, currentUserId));
     }
 
     // Build 2-turn schedule for the current round modal (PRO -> CON)
@@ -168,8 +185,8 @@ const TeamTurnBoard: React.FC<TeamTurnBoardProps> = ({
           proParticipants,
           proR1UserId,
           currentRound,
-          currentIsPro ? expectedSpeakerUserId : null,
-          currentIsPro ? expectedSpeakerName : null
+          proR3OverrideId,
+          proR3OverrideName
         ),
         done: proSpoken,
       },
@@ -180,8 +197,8 @@ const TeamTurnBoard: React.FC<TeamTurnBoardProps> = ({
           conParticipants,
           conR1UserId,
           currentRound,
-          !currentIsPro ? expectedSpeakerUserId : null,
-          !currentIsPro ? expectedSpeakerName : null
+          conR3OverrideId,
+          conR3OverrideName
         ),
         done: conSpoken,
       },
@@ -213,6 +230,8 @@ const TeamTurnBoard: React.FC<TeamTurnBoardProps> = ({
     isCurrentUserRecording,
     expectedSpeakerUserId,
     expectedSpeakerName,
+    round3ProSpeaker,
+    round3ConSpeaker,
   ]);
 
   return (

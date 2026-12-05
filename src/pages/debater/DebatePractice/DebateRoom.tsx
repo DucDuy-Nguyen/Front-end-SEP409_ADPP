@@ -1119,6 +1119,10 @@ const DebateRoom: React.FC = () => {
     selectedSpeakerName: string | null;
     wasRandom: boolean;
   }>({ votes: {}, selectedSpeakerUserId: null, selectedSpeakerName: null, wasRandom: false });
+  const [round3SelectedBySide, setRound3SelectedBySide] = useState<{
+    PRO?: { userId: number; name?: string | null };
+    CON?: { userId: number; name?: string | null };
+  }>({});
   const [isVotingRound3, setIsVotingRound3] = useState(false);
   const randomR3NotifiedRef = useRef(false);
   const [remoteTypingUser, setRemoteTypingUser] = useState<{
@@ -1521,6 +1525,18 @@ const DebateRoom: React.FC = () => {
     if (!is2v2 || currentRound !== 3) return;
     const turn = sessionDetails?.currentTurn;
     if (!turn) return;
+    if (turn.round3ProSpeakerUserId != null || turn.round3ConSpeakerUserId != null) {
+      setRound3SelectedBySide((prev) => ({
+        PRO:
+          turn.round3ProSpeakerUserId != null
+            ? { userId: turn.round3ProSpeakerUserId, name: turn.round3ProSpeakerName }
+            : prev.PRO,
+        CON:
+          turn.round3ConSpeakerUserId != null
+            ? { userId: turn.round3ConSpeakerUserId, name: turn.round3ConSpeakerName }
+            : prev.CON,
+      }));
+    }
     if (turn.round3Votes) {
       setRound3VotesBySide((prev) => ({
         ...prev,
@@ -2902,7 +2918,14 @@ const DebateRoom: React.FC = () => {
       if (numSessionId) void loadBackendSession(numSessionId);
     },
     onTeamRound3VoteUpdated: (data) => {
-      if (sideLabelOf(data.side) === mySideLabel) {
+      const normalizedSide = sideLabelOf(data.side);
+      if (data.selectedSpeakerUserId != null && (normalizedSide === "PRO" || normalizedSide === "CON")) {
+        setRound3SelectedBySide((prev) => ({
+          ...prev,
+          [normalizedSide]: { userId: data.selectedSpeakerUserId!, name: data.selectedSpeakerName },
+        }));
+      }
+      if (normalizedSide === mySideLabel) {
         setRound3VotesBySide({
           votes: data.votes ?? {},
           selectedSpeakerUserId: data.selectedSpeakerUserId ?? null,
@@ -2911,8 +2934,10 @@ const DebateRoom: React.FC = () => {
         });
         if (data.selectedSpeakerName) {
           setRoomFeedback({
-            text: `Đội bạn đã thống nhất chọn ${data.selectedSpeakerName} phát biểu Vòng 3 (Kết luận)!`,
-            type: "success",
+            text: data.wasRandom
+              ? `Hệ thống đã chọn ngẫu nhiên ${data.selectedSpeakerName} phát biểu Vòng 3 (Kết luận) cho đội bạn.`
+              : `Đội bạn đã thống nhất chọn ${data.selectedSpeakerName} phát biểu Vòng 3 (Kết luận)!`,
+            type: data.wasRandom ? "info" : "success",
           });
         }
       }
@@ -5741,13 +5766,18 @@ const DebateRoom: React.FC = () => {
             isP2pOr2v2 && userRoleInRoom === "Debater" && myNumericUserId !== null
               ? (() => {
                   const isInitialPrep = currentRound === 1 && messages.length === 0;
+                  const isRound3OpeningPrep =
+                    is2v2 &&
+                    currentRound === 3 &&
+                    messages.filter((m) => m.roundNumber === 3 && !m.pending && Boolean(m.content?.trim())).length === 0;
+                  const requiresAllPlayers = isInitialPrep || isRound3OpeningPrep;
                   return {
                     isReady: prepReadyUserIds.includes(myNumericUserId),
                     isSubmitting: isMarkingPrepReady,
                     readyCount: prepReadyUserIds.length,
-                    totalCount: isInitialPrep ? Math.max(2, p2pPeers.length + 1) : 1,
-                    requiresBothSides: isInitialPrep,
-                    canClickReady: isInitialPrep || isMyP2pTurn,
+                    totalCount: requiresAllPlayers ? Math.max(2, p2pPeers.length + 1) : 1,
+                    requiresBothSides: requiresAllPlayers,
+                    canClickReady: requiresAllPlayers || isMyP2pTurn,
                     onReady: () => void handleMarkPreparationReady(),
                   };
                 })()
@@ -6318,6 +6348,8 @@ const DebateRoom: React.FC = () => {
                 isCurrentUserRecording={isRecording}
                 expectedSpeakerUserId={effectiveExpectedSpeakerUserId}
                 expectedSpeakerName={effectiveExpectedSpeakerName}
+                round3ProSpeaker={round3SelectedBySide.PRO ?? null}
+                round3ConSpeaker={round3SelectedBySide.CON ?? null}
                 isMicHandedOff={effectiveIsMicHandedOff}
                 canPassMic={canPassMicToTeammate}
                 isPassingMic={isPassingMic}
@@ -6469,6 +6501,7 @@ const DebateRoom: React.FC = () => {
             {is2v2 &&
               isPreparing &&
               currentRound === 3 &&
+              messages.filter((m) => m.roundNumber === 3 && !m.pending && Boolean(m.content?.trim())).length === 0 &&
               userRoleInRoom === "Debater" &&
               myTeamMembers.length >= 2 && (
                 <div

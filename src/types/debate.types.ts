@@ -272,6 +272,10 @@ export interface TurnDto {
   /** In 2v2 Round 3 preparation: votes by voterUserId -> candidateUserId for current user's side. */
   round3Votes?: Record<string, number> | null;
   round3SpeakerWasRandom?: boolean;
+  round3ProSpeakerUserId?: number | null;
+  round3ProSpeakerName?: string | null;
+  round3ConSpeakerUserId?: number | null;
+  round3ConSpeakerName?: string | null;
 }
 
 export interface DebateSessionResponse {
