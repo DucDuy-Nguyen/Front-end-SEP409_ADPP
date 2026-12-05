@@ -3541,20 +3541,13 @@ const DebateRoom: React.FC = () => {
     }
   }, [isSubmitting, recordingState]);
 
-  // Stop media streams & frame intervals cleanly (mutes mic input immediately while keeping shared stream reusable across turns)
+  // Stop media streams & frame intervals cleanly (stops STT streaming immediately while keeping persistent mic pipeline & shared stream alive across turns)
   const stopMediaCaptureResources = useCallback(() => {
     isSttStreamingRef.current = false;
     try {
       micPipelineRef.current?.workletNode?.port.postMessage({ type: "active", active: false });
     } catch {
       // Ignore postMessage errors
-    }
-    try {
-      if (micPipelineRef.current?.audioCtx && micPipelineRef.current.audioCtx.state === "running") {
-        void micPipelineRef.current.audioCtx.suspend().catch(() => {});
-      }
-    } catch {
-      // Ignore suspend errors
     }
     if (frameIntervalRef.current) {
       window.clearInterval(frameIntervalRef.current);
@@ -3568,14 +3561,7 @@ const DebateRoom: React.FC = () => {
       clonedAudioTrackRef.current.stop();
       clonedAudioTrackRef.current = null;
     }
-    if (mutedAudioTrackRef.current) {
-      try {
-        mutedAudioTrackRef.current.enabled = false;
-      } catch {
-        // Ignore track mute errors
-      }
-      mutedAudioTrackRef.current = null;
-    }
+    mutedAudioTrackRef.current = null;
     if (videoPreviewRef.current) {
       try {
         videoPreviewRef.current.srcObject = null;
@@ -4082,7 +4068,7 @@ const DebateRoom: React.FC = () => {
             };
             micPipelineRef.current = pipeline;
           } else if (pipeline.audioCtx.state === "suspended") {
-            void pipeline.audioCtx.resume().catch(() => {});
+            await pipeline.audioCtx.resume().catch(() => {});
           }
 
           const analyser = pipeline.analyser;
