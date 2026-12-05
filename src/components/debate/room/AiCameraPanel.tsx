@@ -1,5 +1,5 @@
 import React from "react";
-import { Camera, Loader2, Mic, MicOff, RotateCcw, Square, Video } from "lucide-react";
+import { Camera, Loader2, Mic, MicOff, Square, Video } from "lucide-react";
 import type { FrameAnalysisResult } from "../../../types";
 
 export type VoiceRecordingState =
@@ -65,9 +65,7 @@ const AiCameraPanel: React.FC<AiCameraPanelProps> = ({
   micLabel,
   videoPreviewRef,
   overlayCanvasRef,
-  canReRecord = false,
   onToggleRecording,
-  onReRecord,
 }) => {
   const isFinalizing = recordingState === "STOPPING" || recordingState === "FINALIZING_TRANSCRIPT";
   const isStarting = recordingState === "STARTING";
@@ -253,7 +251,7 @@ const AiCameraPanel: React.FC<AiCameraPanelProps> = ({
               </div>
             )}
 
-            {canStartRecording && !isReviewing && (
+            {canStartRecording && (
               <button
                 type="button"
                 data-testid="start-recording-btn"
@@ -261,19 +259,7 @@ const AiCameraPanel: React.FC<AiCameraPanelProps> = ({
                 className="mt-1 inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#0B5ED7] hover:bg-[#0a4fb4] text-white text-xs font-bold shadow-md shadow-blue-950/40 transition-colors cursor-pointer"
               >
                 <Mic size={15} />
-                <span>Bắt đầu ghi âm</span>
-              </button>
-            )}
-
-            {isReviewing && canReRecord && onReRecord && (
-              <button
-                type="button"
-                data-testid="rerecord-btn"
-                onClick={onReRecord}
-                className="mt-1 inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-700 bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold transition-colors cursor-pointer"
-              >
-                <RotateCcw size={13} />
-                <span>Ghi âm lại</span>
+                <span>{isReviewing ? "Tiếp tục ghi âm" : "Bắt đầu ghi âm"}</span>
               </button>
             )}
           </div>
