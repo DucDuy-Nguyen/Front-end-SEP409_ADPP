@@ -299,14 +299,14 @@ const AdminCompetitionManagement: React.FC = () => {
           <table className="w-full min-w-[1100px] text-left text-(length:--text-callout)">
             <thead className="border-b border-separator text-(length:--text-caption) text-label-secondary">
               <tr>
-                <th scope="col" className={th}>Giải</th>
-                <th scope="col" className={th}>Ban tổ chức</th>
-                <th scope="col" className={th}>Trạng thái giải</th>
-                <th scope="col" className={th}>Duyệt</th>
-                <th scope="col" className={th}>Hiển thị</th>
-                <th scope="col" className={`${th} text-right`}>Người tham gia</th>
-                <th scope="col" className={th}>Ngày bắt đầu</th>
-                <th scope="col" className={`${th} text-right`}>Hành động</th>
+                <th scope="col" className={`${th} whitespace-nowrap`}>Giải</th>
+                <th scope="col" className={`${th} whitespace-nowrap`}>Ban tổ chức</th>
+                <th scope="col" className={`${th} whitespace-nowrap`}>Trạng thái giải</th>
+                <th scope="col" className={`${th} whitespace-nowrap`}>Duyệt</th>
+                <th scope="col" className={`${th} whitespace-nowrap`}>Hiển thị</th>
+                <th scope="col" className={`${th} whitespace-nowrap text-right`}>Người tham gia</th>
+                <th scope="col" className={`${th} whitespace-nowrap`}>Ngày bắt đầu</th>
+                <th scope="col" className={`${th} whitespace-nowrap text-right`}>Hành động</th>
               </tr>
             </thead>
             <tbody className={`divide-y divide-separator ${loading ? "opacity-60" : ""}`}>
@@ -327,23 +327,23 @@ const AdminCompetitionManagement: React.FC = () => {
                     <p className="font-medium">{c.organizerName}</p>
                     <p className="text-(length:--text-caption) text-label-secondary">{c.organizerEmail || "—"}</p>
                   </td>
-                  <td className="px-(--s-4) py-(--s-3)">
+                  <td className="px-(--s-4) py-(--s-3) whitespace-nowrap">
                     <CompetitionStatusBadge status={c.status} />
                   </td>
-                  <td className="px-(--s-4) py-(--s-3)">
-                    <span className={`${badge} ${approvalTone(c.approvalStatus)}`}>{approvalLabel(c.approvalStatus)}</span>
+                  <td className="px-(--s-4) py-(--s-3) whitespace-nowrap">
+                    <span className={`${badge} whitespace-nowrap ${approvalTone(c.approvalStatus)}`}>{approvalLabel(c.approvalStatus)}</span>
                     {c.approvalStatus === "Pending" && c.expectedReviewBy && (
-                      <p className="mt-1 text-(length:--text-caption) text-label-secondary">hạn {formatLocalDateTime(c.expectedReviewBy)}</p>
+                      <p className="mt-1 whitespace-nowrap text-(length:--text-caption) text-label-secondary">hạn {formatLocalDateTime(c.expectedReviewBy)}</p>
                     )}
                   </td>
-                  <td className="px-(--s-4) py-(--s-3)">
+                  <td className="px-(--s-4) py-(--s-3) whitespace-nowrap">
                     <VisibilityBadge isBlocked={c.isBlocked} isHidden={c.isHidden} />
                   </td>
-                  <td className="px-(--s-4) py-(--s-3) text-right tabular-nums">
+                  <td className="px-(--s-4) py-(--s-3) whitespace-nowrap text-right tabular-nums">
                     {c.participants}
                     {c.maxParticipants != null && <span className="text-label-secondary">/{c.maxParticipants}</span>}
                   </td>
-                  <td className="px-(--s-4) py-(--s-3) text-label-secondary">{formatLocalDateTime(c.startDate) || "—"}</td>
+                  <td className="px-(--s-4) py-(--s-3) whitespace-nowrap text-label-secondary">{formatLocalDateTime(c.startDate) || "—"}</td>
                   <td className="px-(--s-4) py-(--s-3)">
                     <div className="flex items-center justify-end gap-(--s-2)">
                       <Link to={`/admin/competitions/${c.competitionId}`} className={secondaryBtn}>

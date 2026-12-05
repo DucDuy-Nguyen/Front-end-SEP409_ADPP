@@ -697,14 +697,14 @@ const OrganizerVerificationPage: React.FC = () => {
         <div className="bg-white dark:bg-[#0F1726] rounded-3xl border border-slate-200/80 dark:border-slate-800 p-6 space-y-4 shadow-xs text-xs">
           <h2 className="text-base font-black text-slate-900 dark:text-slate-100">Lịch sử nộp hồ sơ</h2>
           <div className="space-y-3">
-            {overview.history.map((item) => (
+            {overview.history.map((item, idx) => (
               <div
                 key={item.requestId}
                 className="p-4 rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-slate-50/60 dark:bg-[#090E19] space-y-2"
               >
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="font-bold text-slate-800 dark:text-slate-200">
-                    Hồ sơ #{item.requestId} — {ORG_TYPE_LABELS[item.organizationType] ?? item.organizationType}
+                    Lần nộp {overview.history.length - idx} — {ORG_TYPE_LABELS[item.organizationType] ?? item.organizationType}
                     {item.organizationName ? ` (${item.organizationName})` : ""}
                   </div>
                   <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-200">

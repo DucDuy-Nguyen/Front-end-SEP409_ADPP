@@ -316,7 +316,7 @@ const AdminOrganizerVerifications: React.FC = () => {
                   <tr key={item.requestId} className="hover:bg-slate-50/70 dark:hover:bg-slate-900/40">
                     <td className="px-4 py-3">
                       <div className="font-bold text-slate-900 dark:text-slate-100">
-                        #{item.requestId} • {item.representativeName}
+                        {item.representativeName}
                       </div>
                       <div className="text-[11px] text-slate-500">{item.userEmail}</div>
                     </td>
@@ -371,7 +371,7 @@ const AdminOrganizerVerifications: React.FC = () => {
           <div className="bg-white dark:bg-[#0F1726] w-full max-w-2xl max-h-[90vh] overflow-y-auto rounded-3xl border border-slate-200 dark:border-slate-800 shadow-2xl p-6 space-y-4 text-xs">
             <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800">
               <h3 className="text-base font-black text-slate-900 dark:text-slate-100">
-                Thẩm định hồ sơ #{selected.requestId} — {selected.representativeName}
+                Thẩm định hồ sơ — {selected.representativeName}
               </h3>
               <button type="button" onClick={() => setSelected(null)} className="p-1 text-slate-400 hover:text-slate-600">
                 <X size={18} />
