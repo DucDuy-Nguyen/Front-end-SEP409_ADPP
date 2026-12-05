@@ -142,7 +142,16 @@ const DashboardHeader: React.FC<DashboardHeaderProps> = ({
       const res = await paymentApi.claimDailyLoginReward();
       if (res?.success && res.data) {
         await refreshBalance();
-        setRewardStatus((prev) => (prev ? { ...prev, canClaimDailyLogin: false } : prev));
+        const refreshed = await paymentApi.getRewardStatus().catch(() => null);
+        if (refreshed?.success && refreshed.data) {
+          setRewardStatus(refreshed.data);
+        } else {
+          setRewardStatus((prev) =>
+            prev
+              ? { ...prev, canClaimDailyLogin: false, currentStreak: (prev.currentStreak ?? 0) + 1 }
+              : prev
+          );
+        }
         setRedeemFeedback({
           type: "success",
           text: `Đã nhận +${(res.data.creditAmount ?? rewardStatus.dailyLoginAmount).toLocaleString("vi-VN")} điểm thưởng điểm danh hôm nay!`,
@@ -444,6 +453,11 @@ const DashboardHeader: React.FC<DashboardHeaderProps> = ({
                           <div className="flex items-center gap-2">
                             <Coins size={15} className="text-ap-success" />
                             <span className="font-semibold text-label">Điểm thưởng</span>
+                            {rewardStatus && (rewardStatus.currentStreak ?? 0) > 0 && (
+                              <span className="rounded-full bg-ap-warning/15 px-2 py-0.5 text-[11px] font-semibold text-ap-warning">
+                                Chuỗi {rewardStatus.currentStreak} ngày
+                              </span>
+                            )}
                           </div>
                           {walletLoading && rewardPoints === null ? (
                             <Loader2 size={14} className="animate-spin text-ap-success" />
@@ -467,6 +481,9 @@ const DashboardHeader: React.FC<DashboardHeaderProps> = ({
                             <strong>{(redeemablePasses ?? 0).toLocaleString("vi-VN")} lượt</strong>
                           </p>
                         )}
+                        <p className="mt-0.5 text-[11px] text-label-tertiary">
+                          Điểm danh: Ngày 1 (+100đ) • Ngày 2+ liên tiếp (+200đ/ngày, bỏ lỡ sẽ quay về 100đ).
+                        </p>
                         {redeemFeedback && (
                           <p
                             role="status"

@@ -804,7 +804,16 @@ const Payments: React.FC<PaymentsProps> = ({ workspace = "debater" }) => {
           <div className="flex items-center gap-2.5 text-xs sm:text-sm font-medium text-emerald-900 dark:text-emerald-200">
             <Gift className="h-5 w-5 text-emerald-600 dark:text-emerald-400" />
             <span>
-              Bạn có thể nhận <strong>+{rewardStatus.dailyLoginAmount} điểm thưởng</strong> điểm danh hôm nay (đủ {redeemCost} điểm đổi 1 lượt Tranh biện AI).
+              {(rewardStatus.currentStreak ?? 0) > 0 ? (
+                <>
+                  Chuỗi <strong>{rewardStatus.currentStreak} ngày</strong> liên tiếp — nhận{" "}
+                  <strong>+{rewardStatus.dailyLoginAmount} điểm thưởng</strong> điểm danh hôm nay (đủ {redeemCost} điểm đổi 1 lượt Tranh biện AI).
+                </>
+              ) : (
+                <>
+                  Bắt đầu chuỗi điểm danh hôm nay để nhận <strong>+{rewardStatus.dailyLoginAmount} điểm thưởng</strong> (từ ngày 2 liên tiếp nhận <strong>+200 điểm/ngày</strong>).
+                </>
+              )}
             </span>
           </div>
           <button
@@ -1528,6 +1537,67 @@ const Payments: React.FC<PaymentsProps> = ({ workspace = "debater" }) => {
               </button>
             )}
           </div>
+
+          {/* Weekly 7-day Daily Login Streak Strip */}
+          {!isOrganizer && rewardStatus && (rewardStatus.weeklySteps?.length ?? 0) > 0 && (
+            <div className="mt-4 rounded-2xl border border-emerald-200/80 bg-emerald-50/50 p-4 dark:border-emerald-800/50 dark:bg-emerald-950/20">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h4 className="text-sm font-bold text-slate-900 dark:text-white">
+                      Chuỗi điểm danh tuần
+                    </h4>
+                    <span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-[11px] font-bold text-amber-800 dark:bg-amber-900/50 dark:text-amber-300">
+                      Chuỗi hiện tại: {rewardStatus.currentStreak ?? 0} ngày
+                    </span>
+                  </div>
+                  <p className="mt-0.5 text-xs text-slate-600 dark:text-slate-400">
+                    Ngày đầu nhận <strong>100 điểm</strong>, từ ngày thứ 2 liên tiếp nhận <strong>200 điểm/ngày</strong>. Bỏ lỡ 1 ngày sẽ mất chuỗi và quay về 100 điểm.
+                  </p>
+                </div>
+                {rewardStatus.canClaimDailyLogin ? (
+                  <button
+                    type="button"
+                    disabled={claimingReward}
+                    onClick={handleClaimReward}
+                    className="inline-flex items-center gap-1.5 rounded-full bg-emerald-600 px-4 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700 disabled:opacity-60"
+                  >
+                    <Gift className="h-3.5 w-3.5" />
+                    {claimingReward ? "Đang nhận..." : `Điểm danh +${rewardStatus.dailyLoginAmount} điểm`}
+                  </button>
+                ) : (
+                  <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-3 py-1 text-xs font-semibold text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300">
+                    ✓ Đã điểm danh hôm nay
+                  </span>
+                )}
+              </div>
+
+              <div className="mt-3 grid grid-cols-7 gap-2">
+                {rewardStatus.weeklySteps!.map((step) => (
+                  <div
+                    key={step.day}
+                    className={`flex flex-col items-center justify-center rounded-xl border px-1.5 py-2.5 text-center transition-all ${
+                      step.claimed
+                        ? "border-emerald-300 bg-emerald-100/80 text-emerald-900 dark:border-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-200"
+                        : step.isToday
+                          ? "border-blue-400 bg-white ring-2 ring-blue-500/20 dark:border-blue-500 dark:bg-slate-900"
+                          : "border-slate-200/80 bg-white/70 text-slate-500 dark:border-slate-800 dark:bg-slate-900/60 dark:text-slate-400"
+                    }`}
+                  >
+                    <span className="text-[10px] font-semibold uppercase tracking-wide">
+                      Ngày {step.day}
+                    </span>
+                    <span className="mt-1 text-xs font-black tabular-nums">
+                      +{step.amount}
+                    </span>
+                    <span className="mt-0.5 text-[10px] font-medium">
+                      {step.claimed ? "✓ Đã nhận" : step.isToday ? "Hôm nay" : "—"}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
 
           {walletTxError ? (
             <div className="mt-4 flex items-center justify-between rounded-2xl border border-rose-200 bg-rose-50 p-4 text-xs text-rose-700 dark:border-rose-800/60 dark:bg-rose-950/30 dark:text-rose-300">

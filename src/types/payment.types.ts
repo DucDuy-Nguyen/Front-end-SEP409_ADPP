@@ -231,12 +231,22 @@ export interface PaymentHistoryFilterParams {
   workspace?: "debater" | "organizer";
 }
 
+export interface DailyRewardStep {
+  day: number;
+  amount: number;
+  claimed: boolean;
+  isToday: boolean;
+}
+
 export interface RewardStatusResponse {
   canClaimDailyLogin: boolean;
   dailyLoginAmount: number;
   canClaimFirstLogin: boolean;
   firstLoginAmount: number;
   redeemDebatePassCost?: number;
+  currentStreak?: number;
+  streakDayInWeek?: number;
+  weeklySteps?: DailyRewardStep[];
 }
 
 export interface RedeemDebatePassResponse {
