@@ -545,7 +545,7 @@ const CreateSourceModal: React.FC<CreateSourceModalProps> = ({
                 className="accent-[#008A64] w-4 h-4"
               />
               <span className="text-xs font-semibold text-slate-800 dark:text-slate-200">
-                Tự động duyệt ngay tất cả dữ kiện tạo ra (chỉ Admin)
+                Tự động duyệt ngay tất cả dữ kiện tạo ra
               </span>
             </label>
           )}
