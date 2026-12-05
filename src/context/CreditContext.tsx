@@ -258,8 +258,31 @@ export const CreditProvider: React.FC<{ children: ReactNode }> = ({ children }) 
       }
     });
 
-    const unsubEntitlement = creditHub.onEntitlementUpdated((_ev: EntitlementUpdatedEvent) => {
-      void refreshEntitlements();
+    let entitlementSyncTimer: number | null = null;
+    const scheduleEntitlementRefresh = () => {
+      if (entitlementSyncTimer !== null) {
+        window.clearTimeout(entitlementSyncTimer);
+      }
+      entitlementSyncTimer = window.setTimeout(() => {
+        entitlementSyncTimer = null;
+        void refreshEntitlements();
+      }, 150);
+    };
+
+    const unsubEntitlement = creditHub.onEntitlementUpdated((ev: EntitlementUpdatedEvent) => {
+      // Optimistically apply pass count if provided by SignalR, then sync authoritative state from BE
+      if (typeof ev?.totalRemainingPasses === "number") {
+        setDebatePasses((prev) =>
+          prev
+            ? {
+                ...prev,
+                totalRemainingPasses: ev.totalRemainingPasses!,
+                canStartAiDebate: ev.totalRemainingPasses! > 0,
+              }
+            : prev
+        );
+      }
+      scheduleEntitlementRefresh();
     });
 
     const unsubReconnect = creditHub.onReconnect(() => {
@@ -269,18 +292,36 @@ export const CreditProvider: React.FC<{ children: ReactNode }> = ({ children }) 
 
     const handleLegacyWalletUpdate = () => {
       void refreshBalance();
-      void refreshEntitlements();
+      scheduleEntitlementRefresh();
+    };
+    const handleEntitlementEvent = (e: Event) => {
+      const detail = (e as CustomEvent<EntitlementUpdatedEvent | undefined>)?.detail;
+      if (typeof detail?.totalRemainingPasses === "number") {
+        setDebatePasses((prev) =>
+          prev
+            ? {
+                ...prev,
+                totalRemainingPasses: detail.totalRemainingPasses!,
+                canStartAiDebate: detail.totalRemainingPasses! > 0,
+              }
+            : prev
+        );
+      }
+      scheduleEntitlementRefresh();
     };
     window.addEventListener("wallet_updated", handleLegacyWalletUpdate);
-    window.addEventListener("entitlements_updated", handleLegacyWalletUpdate);
+    window.addEventListener("entitlements_updated", handleEntitlementEvent);
 
     return () => {
+      if (entitlementSyncTimer !== null) {
+        window.clearTimeout(entitlementSyncTimer);
+      }
       unsubBalance();
       unsubTx();
       unsubEntitlement();
       unsubReconnect();
       window.removeEventListener("wallet_updated", handleLegacyWalletUpdate);
-      window.removeEventListener("entitlements_updated", handleLegacyWalletUpdate);
+      window.removeEventListener("entitlements_updated", handleEntitlementEvent);
     };
   }, [isAuthenticated, user, refreshBalance, refreshEntitlements]);
 

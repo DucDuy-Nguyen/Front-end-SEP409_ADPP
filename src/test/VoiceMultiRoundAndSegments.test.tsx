@@ -3,7 +3,15 @@ import { render, screen, fireEvent, act, waitFor } from "@testing-library/react"
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import DebateRoom from "../pages/debater/DebatePractice/DebateRoom";
 import type { RealtimeSttCallbacks } from "../services/realtimeStt";
-import { joinTranscriptSegments, mergeMultimodalSegments } from "../utils/voiceRecordingSegments";
+import {
+  joinTranscriptSegments,
+  mergeMultimodalSegments,
+  MULTIMODAL_METRICS_AUTO_TIMEOUT_MS,
+  MULTIMODAL_METRICS_TIMEOUT_MS,
+  resolveAnalyzeTurnTimeoutMs,
+  WHISPER_AUTO_SUBMIT_TIMEOUT_MS,
+  WHISPER_STT_FALLBACK_TIMEOUT_MS,
+} from "../utils/voiceRecordingSegments";
 import type { MultimodalTurnResult } from "../types";
 
 window.HTMLElement.prototype.scrollIntoView = vi.fn();
@@ -132,6 +140,14 @@ class FakeAudioContext {
 }
 
 describe("voiceRecordingSegments helpers", () => {
+  it("selects dedicated 90s/45s timeout for Whisper fallback and 15s/7s for metrics-only without touching global Axios", () => {
+    expect(resolveAnalyzeTurnTimeoutMs(true, false, false)).toBe(WHISPER_STT_FALLBACK_TIMEOUT_MS);
+    expect(resolveAnalyzeTurnTimeoutMs(true, false, true)).toBe(90_000);
+    expect(resolveAnalyzeTurnTimeoutMs(true, true, false)).toBe(WHISPER_AUTO_SUBMIT_TIMEOUT_MS);
+    expect(resolveAnalyzeTurnTimeoutMs(false, false, false)).toBe(MULTIMODAL_METRICS_TIMEOUT_MS);
+    expect(resolveAnalyzeTurnTimeoutMs(false, true, false)).toBe(MULTIMODAL_METRICS_AUTO_TIMEOUT_MS);
+  });
+
   it("joins edited transcript prefix and new segment cleanly without double spaces", () => {
     expect(
       joinTranscriptSegments(
@@ -315,13 +331,13 @@ describe("DebateRoom multi-segment continuous recording & Round 2 mic recovery",
     });
     expect(textarea.value).toBe("Điện thoại khiến học sinh mất tập trung.");
 
-    // Stop Segment 1 -> track disabled & AudioContext suspended
+    // Stop Segment 1 -> track disabled & AudioContext cleanly closed (no Chrome suspend stall!)
     await act(async () => {
       fireEvent.click(screen.getByTestId("stop-recording-btn"));
     });
     await waitFor(() => expect(screen.getByTestId("continue-recording-btn")).toBeTruthy());
     expect(track.enabled).toBe(false);
-    expect(FakeAudioContext.instances[0].state).toBe("suspended");
+    expect(FakeAudioContext.instances[0].state).toBe("closed");
 
     // User edits Segment 1
     fireEvent.change(textarea, {
@@ -346,8 +362,8 @@ describe("DebateRoom multi-segment continuous recording & Round 2 mic recovery",
     await waitFor(() => expect(screen.getByTestId("stop-recording-btn")).toBeTruthy());
     expect(confirmSpy).not.toHaveBeenCalled();
     expect(track.enabled).toBe(true);
-    expect(FakeAudioContext.instances[0].resumeCalls).toBeGreaterThanOrEqual(1);
-    expect(FakeAudioContext.instances[0].state).toBe("running");
+    expect(FakeAudioContext.instances.length).toBeGreaterThanOrEqual(2);
+    expect(FakeAudioContext.instances[FakeAudioContext.instances.length - 1].state).toBe("running");
     expect(sttInstances).toHaveLength(2);
     expect(textarea.value).toBe("Điện thoại thông minh khiến học sinh mất tập trung.");
 
@@ -376,7 +392,7 @@ describe("DebateRoom multi-segment continuous recording & Round 2 mic recovery",
     await waitFor(() => expect(screen.getByTestId("stop-recording-btn")).toBeTruthy());
     expect(sttInstances).toHaveLength(3);
     expect(track.enabled).toBe(true);
-    expect(FakeAudioContext.instances[0].state).toBe("running");
+    expect(FakeAudioContext.instances[FakeAudioContext.instances.length - 1].state).toBe("running");
 
     await act(async () => {
       sttInstances[2].callbacks.onTranscript?.({
@@ -449,5 +465,69 @@ describe("DebateRoom multi-segment continuous recording & Round 2 mic recovery",
       });
     });
     expect(textarea.value).toBe("Lập luận phản biện vòng hai hoạt động bình thường.");
+  });
+
+  it("preserves recorded audio on Whisper timeout (90s) and recovers transcript via 'Thử lại nhận diện' without re-speaking", async () => {
+    mockAnalyzeTurn
+      .mockRejectedValueOnce(new Error("timeout of 90000ms exceeded"))
+      .mockRejectedValueOnce(new Error("timeout of 90000ms exceeded"))
+      .mockResolvedValueOnce({
+        overall_demeanor_score: 84,
+        voice: {
+          transcript_text: "Nội dung đã được Whisper khôi phục khi thử lại.",
+          duration_seconds: 6,
+          word_count: 10,
+          wpm: 100,
+          pace_evaluation: "Tốt",
+          pace_score: 85,
+          filler_count: 0,
+          filler_words_found: {},
+          fluency_score: 85,
+        },
+        facial: {
+          total_frames_analyzed: 0,
+          face_detected_frames: 0,
+          eye_contact_rate: 0,
+          dominant_emotion: "neutral",
+          composure_score: 80,
+          emotion_counts: {},
+          emotion_pct: {},
+        },
+        delivery_analytics: {} as MultimodalTurnResult["delivery_analytics"],
+      });
+
+    renderRoom();
+    const startBtn = await screen.findByTestId("start-recording-btn");
+    const textarea = screen.getByLabelText("Lập luận của bạn") as HTMLTextAreaElement;
+
+    await act(async () => {
+      fireEvent.click(startBtn);
+    });
+    await waitFor(() => expect(screen.getByTestId("stop-recording-btn")).toBeTruthy());
+
+    // Simulate Deepgram 401/403 auth error -> triggers Whisper fallback on Stop
+    await act(async () => {
+      sttInstances[0].callbacks.onStatusChange?.("error");
+    });
+
+    await act(async () => {
+      fireEvent.click(screen.getByTestId("stop-recording-btn"));
+    });
+
+    // Verify 90s timeout was passed to analyzeTurn, no empty auto-submit, and Retry button appears
+    const retryBtn = await screen.findByTestId("retry-whisper-btn");
+    expect(mockAnalyzeTurn).toHaveBeenCalledWith(expect.objectContaining({ audio_base64: expect.any(String) }), 90_000);
+    expect(mockSubmitArgument).not.toHaveBeenCalled();
+
+    // Click "Thử lại nhận diện" -> reuses preserved audio blob without starting mic again
+    const recorderCountBeforeRetry = FakeMediaRecorder.instances.length;
+    await act(async () => {
+      fireEvent.click(retryBtn);
+    });
+
+    await waitFor(() =>
+      expect(textarea.value).toBe("Nội dung đã được Whisper khôi phục khi thử lại.")
+    );
+    expect(FakeMediaRecorder.instances.length).toBe(recorderCountBeforeRetry);
   });
 });

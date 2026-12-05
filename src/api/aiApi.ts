@@ -269,6 +269,12 @@ const aiApi = {
   ): Promise<FrameAnalysisResult> =>
     aiMultimodalClient.post("/analyze-frame", data),
 
+  // 1b. POST /multimodal/count-faces - Lightweight YuNet-only face counting for continuous camera integrity monitoring
+  countFaces: (
+    data: FrameAnalysisRequest
+  ): Promise<FrameAnalysisResult> =>
+    aiMultimodalClient.post("/count-faces", data),
+
   // 2. POST /multimodal/analyze-turn - End-of-turn STT (Faster-Whisper) + facial metrics + chart PNG
   analyzeTurn: (
     data: MultimodalTurnRequest,

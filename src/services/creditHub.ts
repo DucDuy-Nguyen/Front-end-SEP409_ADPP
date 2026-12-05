@@ -231,6 +231,7 @@ class CreditHubService {
     // Room-scoped events broadcast to user_{id} group; handled by debateHubService
     conn.on("RoomVideoSignal", () => {});
     conn.on("PreparationReadyUpdated", () => {});
+    conn.on("IntegrityEventRecorded", () => {});
 
     conn.on("CompetitionStarted", (data: CompetitionStartedEvent) => this.emitCompetitionStarted(data));
     conn.on("CompetitionMatchReady", (data: CompetitionMatchReadyEvent) => this.emitMatchReady(data));

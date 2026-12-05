@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from "react";
 import { Loader2, Mic, MicOff, RefreshCw, User, Video, VideoOff, Volume2 } from "lucide-react";
 import type { FrameAnalysisResult } from "../../../types";
 import type { P2pVideoCallState } from "../../../services/p2pVideoCall";
+import type { CameraIntegritySnapshot } from "../../../utils/cameraIntegrityMonitor";
 
 export interface P2pPeerInfo {
   userId: number;
@@ -26,6 +27,7 @@ export interface P2pCameraPanelProps {
   hasActiveCamera: boolean;
   remoteSpeakingUserId: number | null;
   liveFrameAnalysis: FrameAnalysisResult | null;
+  cameraIntegrity?: CameraIntegritySnapshot | null;
   liveInterimTranscript: string;
   liveSttStatus: "idle" | "connecting" | "connected" | "closed" | "error";
   micLevel: number;
@@ -205,6 +207,7 @@ const P2pCameraPanel: React.FC<P2pCameraPanelProps> = ({
   hasActiveCamera,
   remoteSpeakingUserId,
   liveFrameAnalysis,
+  cameraIntegrity = null,
   liveInterimTranscript,
   liveSttStatus,
   micLevel,
@@ -403,15 +406,34 @@ const P2pCameraPanel: React.FC<P2pCameraPanelProps> = ({
           </div>
         )}
 
-        {/* Only show no-face warning; emotion/composure runs silently for final evaluation */}
-        {showRecordingVideo && liveFrameAnalysis && !liveFrameAnalysis.face_detected && (
+        {/* Single-person camera integrity warning for this participant's personal camera */}
+        {showRecordingVideo && cameraIntegrity?.warningMessage ? (
+          <div
+            role="alert"
+            data-testid="p2p-camera-integrity-warning"
+            className={`absolute bottom-2.5 left-2.5 right-2.5 px-3 py-1.5 rounded-xl border backdrop-blur-xs text-[11px] font-medium text-center ${
+              cameraIntegrity.status === "MULTIPLE_FACES" || cameraIntegrity.status === "CAMERA_DISCONNECTED"
+                ? "bg-rose-950/90 border-rose-400/60 text-rose-100"
+                : "bg-amber-950/90 border-amber-400/50 text-amber-200"
+            }`}
+          >
+            {cameraIntegrity.warningMessage}
+          </div>
+        ) : showRecordingVideo && cameraIntegrity?.recoveryMessage ? (
+          <div
+            role="status"
+            className="absolute bottom-2.5 left-2.5 right-2.5 px-3 py-1.5 rounded-xl bg-emerald-950/90 border border-emerald-400/50 backdrop-blur-xs text-[11px] font-medium text-emerald-200 text-center"
+          >
+            {cameraIntegrity.recoveryMessage}
+          </div>
+        ) : showRecordingVideo && liveFrameAnalysis && !liveFrameAnalysis.face_detected ? (
           <div
             role="status"
             className="absolute bottom-2.5 left-2.5 right-2.5 px-3 py-1.5 rounded-xl bg-amber-950/90 border border-amber-400/50 backdrop-blur-xs text-[11px] font-medium text-amber-200 text-center"
           >
             Không nhận diện được khuôn mặt — vui lòng di chuyển vào giữa khung hình.
           </div>
-        )}
+        ) : null}
         </div>
 
         {/* Teammate camera tile(s) beside you in 2v2 */}

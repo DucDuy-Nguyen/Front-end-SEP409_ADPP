@@ -1,7 +1,7 @@
 import * as signalR from "@microsoft/signalr";
 import { getToken } from "../utils/token";
 import { resolveHubUrl } from "../utils/apiOrigin";
-import type { RoundStartedEvent } from "../types/debate.types";
+import type { DebateIntegrityEventDto, RoundStartedEvent } from "../types/debate.types";
 
 export interface UserJoinedEvent {
   sessionId: number;
@@ -172,6 +172,7 @@ export interface DebateHubCallbacks {
   onTeamCallEnded?: (data: TeamCallEndedEvent) => void;
   onRoomVideoSignal?: (data: RoomVideoSignalEvent) => void;
   onPreparationReadyUpdated?: (data: PreparationReadyEvent) => void;
+  onIntegrityEventRecorded?: (data: DebateIntegrityEventDto) => void;
   onReconnecting?: () => void;
   onReconnected?: () => void;
   onDisconnected?: () => void;
@@ -514,6 +515,10 @@ export class DebateHubService {
       this.callbacks.onPreparationReadyUpdated?.(data);
     });
 
+    conn.on("IntegrityEventRecorded", (data: DebateIntegrityEventDto) => {
+      this.callbacks.onIntegrityEventRecorded?.(data);
+    });
+
     const onBalanceUpdate = (data: unknown) => {
       if (typeof window !== "undefined") {
         window.dispatchEvent(new CustomEvent("wallet_updated", { detail: data }));
@@ -527,6 +532,13 @@ export class DebateHubService {
       }
     };
     conn.on("CreditTransactionCreated", onTxCreated);
+
+    const onEntitlementUpdated = (data: unknown) => {
+      if (typeof window !== "undefined") {
+        window.dispatchEvent(new CustomEvent("entitlements_updated", { detail: data }));
+      }
+    };
+    conn.on("EntitlementUpdated", onEntitlementUpdated);
   }
 
   public async connectPublicRoomsLobby(
@@ -549,6 +561,24 @@ export class DebateHubService {
     conn.on("PublicRoomsChanged", (data: PublicRoomsChangedEvent) => {
       onChanged(data);
     });
+
+    // User-scoped entitlement/wallet events are also broadcast to every /hubs/debate connection of this user
+    conn.on("EntitlementUpdated", (data: unknown) => {
+      if (typeof window !== "undefined") {
+        window.dispatchEvent(new CustomEvent("entitlements_updated", { detail: data }));
+      }
+    });
+    conn.on("CreditBalanceUpdated", (data: unknown) => {
+      if (typeof window !== "undefined") {
+        window.dispatchEvent(new CustomEvent("wallet_updated", { detail: data }));
+      }
+    });
+    conn.on("CreditTransactionCreated", (data: unknown) => {
+      if (typeof window !== "undefined") {
+        window.dispatchEvent(new CustomEvent("wallet_tx_created", { detail: data }));
+      }
+    });
+    conn.on("IntegrityEventRecorded", () => {});
 
     conn.onreconnecting(() => {
       if (this.publicLobbyConn === conn) onConnectedChange?.(false);
