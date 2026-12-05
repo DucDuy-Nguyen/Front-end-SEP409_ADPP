@@ -56,25 +56,15 @@ const TeamTurnBoard: React.FC<TeamTurnBoardProps> = ({
 
   const turnInfo = useMemo(() => {
     const roundMsgs = messages.filter((m) => m.roundNumber === currentRound);
-
-    const hasSpoken = (p: TeamTurnParticipant) =>
-      roundMsgs.some(
-        (m) =>
-          (p.userId != null && m.speakerUserId != null && isSameUserId(p.userId, m.speakerUserId)) ||
-          (p.speakerName && m.speakerName && m.speakerName.trim() === p.speakerName.trim())
-      );
-
-    const proSpoken = proParticipants.filter(hasSpoken);
-    const proRemaining = proParticipants.filter((p) => !hasSpoken(p));
-    const conSpoken = conParticipants.filter(hasSpoken);
-    const conRemaining = conParticipants.filter((p) => !hasSpoken(p));
+    const proSpoken = roundMsgs.some((m) => isSidePro(m.side));
+    const conSpoken = roundMsgs.some((m) => !isSidePro(m.side));
 
     const currentIsPro = isSidePro(currentTurnSide);
-    const currentPool = currentIsPro ? proRemaining : conRemaining;
+    const currentPool = currentIsPro ? proParticipants : conParticipants;
     const nextSideIsPro = !currentIsPro;
-    const nextPool = nextSideIsPro ? proRemaining : conRemaining;
+    const nextPool = nextSideIsPro ? proParticipants : conParticipants;
 
-    // Active presenter label (prioritize whoever is currently recording live)
+    // Active presenter label (prioritize whoever is currently recording live in the active team)
     const activeRecorder =
       remoteSpeakingUser &&
       currentPool.find((p) => isSameUserId(p.userId, remoteSpeakingUser.userId));
@@ -88,9 +78,8 @@ const TeamTurnBoard: React.FC<TeamTurnBoardProps> = ({
 
     const isMyTurnNow = Boolean(selfInCurrent);
 
-    // Next presenter label
-    const totalSpokenInRound = roundMsgs.length;
-    const isLastTurnOfRound = totalSpokenInRound >= 3;
+    // 2 turns per round (same as 1v1): Round 1 & 2 are PRO -> CON; Round 3 (Closing) is CON -> PRO
+    const isLastTurnOfRound = roundMsgs.length >= 1;
     const isLastTurnOfDebate = currentRound >= 3 && isLastTurnOfRound;
 
     let nextLabel: string;
@@ -101,56 +90,37 @@ const TeamTurnBoard: React.FC<TeamTurnBoardProps> = ({
       nextLabel = "Kết thúc & Chấm điểm";
       nextSideTag = "END";
     } else if (isLastTurnOfRound) {
-      nextLabel = `Vòng ${currentRound + 1} · ${formatNames(proParticipants, currentUserId)}`;
-      nextSideTag = "PRO";
-      isMeUpNext = proParticipants.some((p) => isSameUserId(p.userId, currentUserId));
+      const nextRoundFirstIsPro = currentRound + 1 !== 3;
+      const nextRoundPool = nextRoundFirstIsPro ? proParticipants : conParticipants;
+      nextLabel = `Vòng ${currentRound + 1} · ${formatNames(nextRoundPool, currentUserId)}`;
+      nextSideTag = nextRoundFirstIsPro ? "PRO" : "CON";
+      isMeUpNext = nextRoundPool.some((p) => isSameUserId(p.userId, currentUserId));
     } else {
       nextLabel = formatNames(nextPool, currentUserId);
       nextSideTag = nextSideIsPro ? "PRO" : "CON";
       isMeUpNext = nextPool.some((p) => isSameUserId(p.userId, currentUserId));
     }
 
-    // Build 4-turn schedule for the current round modal
+    // Build 2-turn schedule for the current round modal (2 teammates share 1 turn per side)
+    const isClosingRound = currentRound === 3;
+    const firstSide = isClosingRound ? ("CON" as const) : ("PRO" as const);
+    const secondSide = isClosingRound ? ("PRO" as const) : ("CON" as const);
     const slots = [
       {
         order: 1,
-        side: "PRO" as const,
-        speaker: proSpoken[0]
-          ? formatNames([proSpoken[0]], currentUserId)
-          : formatNames(proRemaining, currentUserId),
-        done: proSpoken.length >= 1,
+        side: firstSide,
+        speaker: formatNames(firstSide === "PRO" ? proParticipants : conParticipants, currentUserId),
+        done: firstSide === "PRO" ? proSpoken : conSpoken,
       },
       {
         order: 2,
-        side: "CON" as const,
-        speaker: conSpoken[0]
-          ? formatNames([conSpoken[0]], currentUserId)
-          : formatNames(conRemaining, currentUserId),
-        done: conSpoken.length >= 1,
-      },
-      {
-        order: 3,
-        side: "PRO" as const,
-        speaker: proSpoken[1]
-          ? formatNames([proSpoken[1]], currentUserId)
-          : proRemaining.length === 1
-          ? formatNames([proRemaining[0]], currentUserId)
-          : formatNames(proRemaining, currentUserId),
-        done: proSpoken.length >= 2,
-      },
-      {
-        order: 4,
-        side: "CON" as const,
-        speaker: conSpoken[1]
-          ? formatNames([conSpoken[1]], currentUserId)
-          : conRemaining.length === 1
-          ? formatNames([conRemaining[0]], currentUserId)
-          : formatNames(conRemaining, currentUserId),
-        done: conSpoken.length >= 2,
+        side: secondSide,
+        speaker: formatNames(secondSide === "PRO" ? proParticipants : conParticipants, currentUserId),
+        done: secondSide === "PRO" ? proSpoken : conSpoken,
       },
     ];
 
-    const activeSlotOrder = slots.find((s) => !s.done)?.order ?? 4;
+    const activeSlotOrder = slots.find((s) => !s.done)?.order ?? 2;
 
     return {
       currentIsPro,

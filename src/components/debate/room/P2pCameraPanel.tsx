@@ -21,6 +21,7 @@ export interface P2pCameraPanelProps {
   cameraEnabled: boolean;
   micEnabled: boolean;
   isMicLockedByTurn?: boolean;
+  micLockReason?: "opponent" | "teammate" | null;
   cameraError: string | null;
   isRecording: boolean;
   isAnalyzingMultimodal: boolean;
@@ -96,12 +97,18 @@ const RemoteVideoTile: React.FC<{
   return (
     <div
       data-testid={`p2p-remote-camera-${peer.userId}`}
-      className={`relative w-full h-full min-h-0 rounded-2xl overflow-hidden bg-slate-950 border transition-all flex items-center justify-center ${
+      className={`relative w-full aspect-[4/3] min-h-0 rounded-2xl overflow-hidden bg-slate-950 border transition-all flex items-center justify-center ${
         isSpeaking
-          ? "border-[#0B5ED7] ring-2 ring-[#0B5ED7]/40 shadow-md"
+          ? "border-emerald-400 ring-2 ring-emerald-400/70 shadow-lg shadow-emerald-500/20"
           : "border-slate-800"
       }`}
     >
+      {isSpeaking && (
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 z-10 rounded-2xl ring-2 ring-emerald-400 animate-pulse"
+        />
+      )}
       {/* Dedicated audio element (never display:none) so remote voice plays even if opponent has no webcam */}
       <audio ref={audioRef} autoPlay playsInline className="sr-only" />
 
@@ -113,7 +120,7 @@ const RemoteVideoTile: React.FC<{
         muted
         onLoadedData={() => setHasVideoFrame(true)}
         onPlaying={() => setHasVideoFrame(true)}
-        className={`w-full h-full object-cover ${showRemoteVideo ? "block" : "hidden"}`}
+        className={`w-full h-full object-cover object-top ${showRemoteVideo ? "block" : "hidden"}`}
       />
 
       {!showRemoteVideo && (
@@ -178,7 +185,7 @@ const RemoteVideoTile: React.FC<{
       </div>
 
       {isSpeaking && (
-        <div className="absolute top-2.5 right-2.5 px-2 py-0.5 rounded-full bg-[#0B5ED7] text-[10px] font-bold text-white uppercase tracking-wide">
+        <div className="absolute top-2.5 right-2.5 z-10 px-2 py-0.5 rounded-full bg-emerald-600 text-[10px] font-bold text-white uppercase tracking-wide animate-pulse">
           Đang nói
         </div>
       )}
@@ -201,6 +208,7 @@ const P2pCameraPanel: React.FC<P2pCameraPanelProps> = ({
   cameraEnabled,
   micEnabled,
   isMicLockedByTurn = false,
+  micLockReason = null,
   cameraError,
   isRecording,
   isAnalyzingMultimodal,
@@ -238,13 +246,15 @@ const P2pCameraPanel: React.FC<P2pCameraPanelProps> = ({
   );
   const showLocalMirror = !showRecordingVideo && hasLiveLocalStream;
   const effectiveMicOn = micEnabled && !isMicLockedByTurn;
+  const micLockLabel =
+    micLockReason === "teammate" ? "Tắt mic (lượt đồng đội)" : "Tắt mic (lượt đối thủ)";
   const opponents = peers.filter((p) => p.isOpponent);
   const teammates = peers.filter((p) => !p.isOpponent);
 
   return (
     <aside
       data-testid="p2p-camera-panel"
-      className="w-full lg:w-[32%] lg:max-w-[380px] lg:min-w-[260px] shrink-0 border-b lg:border-b-0 lg:border-r border-slate-200/80 dark:border-slate-800 bg-slate-50/80 dark:bg-[#0A1322] p-3 sm:p-3.5 flex flex-col gap-2.5 lg:h-full lg:overflow-hidden"
+      className="w-full lg:w-[32%] lg:max-w-[380px] lg:min-w-[260px] shrink-0 border-b lg:border-b-0 lg:border-r border-slate-200/80 dark:border-slate-800 bg-slate-50/80 dark:bg-[#0A1322] p-3 sm:p-3.5 flex flex-col gap-2.5 lg:h-full lg:overflow-y-auto"
     >
       {/* Header */}
       <div className="flex items-center justify-between gap-2 shrink-0">
@@ -257,7 +267,7 @@ const P2pCameraPanel: React.FC<P2pCameraPanelProps> = ({
               Camera Trực Tiếp 2 Bên
             </h2>
             <p className="text-[11px] text-slate-500 dark:text-slate-400">
-              {isMicLockedByTurn ? "Đang tắt mic (lượt đối thủ)" : "Kết nối WebRTC thời gian thực"}
+              {isMicLockedByTurn ? micLockLabel : "Kết nối WebRTC thời gian thực"}
             </p>
           </div>
         </div>
@@ -282,14 +292,14 @@ const P2pCameraPanel: React.FC<P2pCameraPanelProps> = ({
             disabled={isMicLockedByTurn}
             aria-label={
               isMicLockedByTurn
-                ? "Micro tự động tắt khi đến lượt đối thủ"
+                ? micLockLabel
                 : effectiveMicOn
                 ? "Tắt micro gọi trực tiếp"
                 : "Bật micro gọi trực tiếp"
             }
             title={
               isMicLockedByTurn
-                ? "Micro tự động tắt khi đối thủ đang nói / đến lượt đối thủ"
+                ? micLockLabel
                 : effectiveMicOn
                 ? "Tắt tiếng gửi sang đối thủ"
                 : "Bật tiếng gửi sang đối thủ"
@@ -308,15 +318,15 @@ const P2pCameraPanel: React.FC<P2pCameraPanelProps> = ({
       </div>
 
       {/* EQUAL 50/50 SPLIT: Top = Opponents (1 in 1v1, 2 side-by-side in 2v2), Bottom = Your Team (You + Teammate in 2v2) */}
-      <div className="flex-1 min-h-[380px] lg:min-h-0 grid grid-rows-2 gap-2.5">
-        {/* TOP HALF (50%): Opponents */}
+      <div className="flex flex-col gap-2.5">
+        {/* TOP HALF: Opponents */}
         <div
-          className={`min-h-0 h-full ${
+          className={`min-h-0 ${
             opponents.length > 1 ? "grid grid-cols-2 gap-2" : "flex"
           }`}
         >
           {opponents.length === 0 ? (
-            <div className="w-full h-full min-h-0 rounded-2xl bg-slate-950 border border-slate-800 flex flex-col items-center justify-center gap-2 p-4 text-center">
+            <div className="w-full aspect-[4/3] min-h-0 rounded-2xl bg-slate-950 border border-slate-800 flex flex-col items-center justify-center gap-2 p-4 text-center">
               <User size={24} className="text-slate-500" />
               <p className="text-xs font-semibold text-slate-300">Đang chờ đối thủ vào phòng...</p>
             </div>
@@ -334,27 +344,33 @@ const P2pCameraPanel: React.FC<P2pCameraPanelProps> = ({
           )}
         </div>
 
-        {/* BOTTOM HALF (50%): My Camera (+ Teammate side-by-side in 2v2) */}
+        {/* BOTTOM HALF: My Camera (+ Teammate side-by-side in 2v2) */}
         <div
-          className={`min-h-0 h-full ${
+          className={`min-h-0 ${
             teammates.length > 0 ? "grid grid-cols-2 gap-2" : "flex"
           }`}
         >
         <div
           data-testid="p2p-local-camera"
-          className={`relative w-full h-full min-h-0 rounded-2xl overflow-hidden bg-slate-950 border transition-all flex items-center justify-center ${
+          className={`relative w-full aspect-[4/3] min-h-0 rounded-2xl overflow-hidden bg-slate-950 border transition-all flex items-center justify-center ${
             isRecording
-              ? "border-rose-500/80 ring-2 ring-rose-500/30"
+              ? "border-emerald-400 ring-2 ring-emerald-400/70 shadow-lg shadow-emerald-500/20"
               : "border-slate-800"
           }`}
         >
+        {isRecording && (
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 z-10 rounded-2xl ring-2 ring-emerald-400 animate-pulse"
+          />
+        )}
         {/* Recording video + YuNet bounding-box canvas (always mounted so refs stay valid) */}
         <video
           ref={videoPreviewRef}
           autoPlay
           playsInline
           muted
-          className={`w-full h-full object-cover ${showRecordingVideo ? "block" : "hidden"}`}
+          className={`w-full h-full object-cover object-top ${showRecordingVideo ? "block" : "hidden"}`}
         />
         <canvas
           ref={overlayCanvasRef}
@@ -369,7 +385,7 @@ const P2pCameraPanel: React.FC<P2pCameraPanelProps> = ({
           autoPlay
           playsInline
           muted
-          className={`w-full h-full object-cover ${showLocalMirror ? "block" : "hidden"}`}
+          className={`w-full h-full object-cover object-top ${showLocalMirror ? "block" : "hidden"}`}
         />
 
         {/* Placeholder when camera is off or unavailable */}
@@ -398,11 +414,16 @@ const P2pCameraPanel: React.FC<P2pCameraPanelProps> = ({
           <span className="text-[10px] text-slate-300 shrink-0">· {mySideLabel}</span>
         </div>
 
-        {/* Top-right auto-mute badge when it's opponent's turn */}
+        {/* Top-right auto-mute badge when locked by turn/teammate */}
         {!effectiveMicOn && (
-          <div className="absolute top-2.5 right-2.5 inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-slate-900/85 border border-rose-400/40 text-[10px] font-semibold text-rose-300">
+          <div className="absolute top-2.5 right-2.5 z-10 inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-slate-900/85 border border-rose-400/40 text-[10px] font-semibold text-rose-300">
             <MicOff size={10} />
-            <span>{isMicLockedByTurn ? "Tắt mic (lượt đối thủ)" : "Mic tắt"}</span>
+            <span>{isMicLockedByTurn ? micLockLabel : "Mic tắt"}</span>
+          </div>
+        )}
+        {isRecording && (
+          <div className="absolute bottom-2.5 right-2.5 z-10 px-2 py-0.5 rounded-full bg-emerald-600 text-[10px] font-bold text-white uppercase tracking-wide animate-pulse">
+            Đang nói
           </div>
         )}
 

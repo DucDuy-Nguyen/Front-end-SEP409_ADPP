@@ -1434,12 +1434,28 @@ const DebateRoom: React.FC = () => {
     !pendingTurnEvaluation &&
     !hasDebaterSpokenInCurrentRound;
 
+  const mySideLabel = sideLabelOf(myParticipant?.side);
+  const isTeammateSpeaking = Boolean(
+    is2v2 &&
+    isMyP2pTurn &&
+    remoteSpeakingUser !== null &&
+    !isSameUserId(remoteSpeakingUser.userId, currentUserId) &&
+    sideLabelOf(sessionDetails?.participants?.find((p) => isSameUserId(p.userId, remoteSpeakingUser.userId))?.side) === mySideLabel
+  );
+  const micLockReason: "opponent" | "teammate" | null = !isP2pOr2v2
+    ? null
+    : !isMyP2pTurn
+      ? "opponent"
+      : isTeammateSpeaking
+        ? "teammate"
+        : null;
+
   const canSpeak =
     userRoleInRoom === "Debater" &&
     !isAiDeviceSetup &&
     !isPreparing &&
     (isP2pOr2v2
-      ? isMyP2pTurn && !isSubmitting && !EffectiveDebateCompleted && !EffectiveExpired
+      ? isMyP2pTurn && !isTeammateSpeaking && !isSubmitting && !EffectiveDebateCompleted && !EffectiveExpired
       : isDebaterTurnInAiMode);
 
   const cannotSpeakReason = userRoleInRoom === "Judge"
@@ -1480,9 +1496,11 @@ const DebateRoom: React.FC = () => {
                                 : currentRound < 3
                                   ? `Đã hết thời gian phát biểu (00:00). Nhấn "Sang Vòng ${currentRound + 1}" ở trên để tiếp tục.`
                                   : "Đã hết thời gian phát biểu (00:00). Phiên tranh biện đã hoàn tất."
-                              : !isMyP2pTurn
-                                ? "Đang chờ lượt phát biểu của đối thủ..."
-                                : undefined;
+                              : isTeammateSpeaking
+                                ? "Tắt mic (lượt đồng đội) — Vui lòng chờ đồng đội nói xong và tắt mic."
+                                : !isMyP2pTurn
+                                  ? "Tắt mic (lượt đối thủ) — Đang chờ lượt phát biểu của đối thủ..."
+                                  : undefined;
 
   /** Takes the server clock offset and the start of Round 1 from a session response. */
   const syncServerClock = useCallback((data: DebateSessionResponse) => {
@@ -1835,16 +1853,8 @@ const DebateRoom: React.FC = () => {
       handledTimeoutKeyRef.current = turnKey;
 
       // Time is up: auto-submit either what the speaker wrote, or a default timeout notice if empty (for AI, P2P, 2v2, Challenge, Competition)
-      const alreadySpokenByMeIn2v2Round =
-        is2v2 &&
-        messages.some(
-          (m) =>
-            m.roundNumber === currentRound &&
-            (m.isCurrentUser ||
-              (currentUserId != null && m.speakerUserId != null && isSameUserId(m.speakerUserId, currentUserId)))
-        );
       const isMyTurnToSpeak =
-        (!isP2pOr2v2 || (isMyP2pTurn && !alreadySpokenByMeIn2v2Round)) && userRoleInRoom === "Debater";
+        (!isP2pOr2v2 || isMyP2pTurn) && userRoleInRoom === "Debater";
       if (isMyTurnToSpeak) {
         const hasWritten = Boolean(argumentTextRef.current.trim());
         const fallbackText = hasWritten ? undefined : "(Thí sinh không đưa ra phát biểu - Hết thời gian)";
@@ -2077,7 +2087,7 @@ const DebateRoom: React.FC = () => {
   // Auto-mute outbound WebRTC mic whenever it is NOT my turn or another player is speaking
   const isP2pMicMutedByTurn =
     isP2pOr2v2 &&
-    (!isMyP2pTurn || (remoteSpeakingUser !== null && !isSameUserId(remoteSpeakingUser.userId, currentUserId)));
+    (!isMyP2pTurn || isTeammateSpeaking || (remoteSpeakingUser !== null && !isSameUserId(remoteSpeakingUser.userId, currentUserId)));
   // P2P mutual preparation ready state (when all human debaters click ready, Backend starts the round immediately)
   const [prepReadyUserIds, setPrepReadyUserIds] = useState<number[]>([]);
   const [isMarkingPrepReady, setIsMarkingPrepReady] = useState(false);
@@ -2554,7 +2564,7 @@ const DebateRoom: React.FC = () => {
     [roomVideo.states]
   );
 
-  const mySideLabel = sideLabelOf(myParticipant?.side);
+  const mySideLabelForTiles = sideLabelOf(myParticipant?.side);
   const videoTiles: RoomVideoTile[] = (sessionDetails?.participants ?? [])
     .filter((p) => !p.isAI && p.userId != null)
     .filter((p) => userRoleInRoom === "Debater" || !isSameUserId(p.userId, currentUserId))
@@ -2567,7 +2577,7 @@ const DebateRoom: React.FC = () => {
         side,
         stream: isMe ? devices.stream : roomVideo.streams[Number(p.userId)] ?? null,
         isMe,
-        isTeammate: !isMe && userRoleInRoom === "Debater" && side !== null && side === mySideLabel,
+        isTeammate: !isMe && userRoleInRoom === "Debater" && side !== null && side === mySideLabelForTiles,
         speaking: isMe ? isRecording : remoteSpeakingUser != null && isSameUserId(remoteSpeakingUser.userId, p.userId),
       };
     });
@@ -2745,6 +2755,13 @@ const DebateRoom: React.FC = () => {
     },
     onLiveTranscriptUpdated: (data) => {
       if (!isSameUserId(data.userId, currentUserId)) {
+        if (is2v2 && isMyP2pTurn && data.isFinal && data.text.trim()) {
+          const sender = sessionDetails?.participants?.find((p) => isSameUserId(p.userId, data.userId));
+          if (sender && sideLabelOf(sender.side) === mySideLabel) {
+            committedTranscriptRef.current = joinTranscriptSegments(committedTranscriptRef.current, data.text.trim());
+            setArgumentText(joinTranscriptSegments(committedTranscriptRef.current, currentSegmentFinalRef.current));
+          }
+        }
         setRemoteLiveTranscript((prev) => {
           const sameUser = prev && prev.userId === data.userId;
           const baseConfirmed = sameUser ? prev.confirmedText : "";
@@ -2772,11 +2789,25 @@ const DebateRoom: React.FC = () => {
       setRemoteSpeakingUser(null);
       setRemoteTypingUser(null);
       setRemoteLiveTranscript(null);
+      const isTeammateSubmit =
+        is2v2 &&
+        !isSameUserId(data.argument.userId, currentUserId) &&
+        sideLabelOf(data.argument.side) === mySideLabel;
+      if (isTeammateSubmit) {
+        committedTranscriptRef.current = "";
+        currentSegmentFinalRef.current = "";
+        liveSpokenTextRef.current = "";
+        setArgumentText("");
+        setLiveInterimTranscript("");
+        setIsRecording(false);
+      }
       loadBackendTranscript(numSessionId);
       loadBackendSession(numSessionId);
       if (!isSameUserId(data.argument.userId, currentUserId)) {
         setRoomFeedback({
-          text: `${data.argument.speakerName || "Đối thủ"} vừa gửi bài tranh biện.`,
+          text: isTeammateSubmit
+            ? `Đồng đội ${data.argument.speakerName || ""} đã gửi lượt phát biểu của đội.`
+            : `${data.argument.speakerName || "Đối thủ"} vừa gửi bài tranh biện.`,
           type: "info",
         });
       }
@@ -4185,6 +4216,15 @@ const DebateRoom: React.FC = () => {
     if (isStoppingRecordingRef.current || recordingState === "STARTING" || recordingState === "STOPPING" || recordingState === "FINALIZING_TRANSCRIPT") {
       return;
     }
+    if (isP2pOr2v2 && (!isMyP2pTurn || isTeammateSpeaking)) {
+      setRoomFeedback({
+        text: isTeammateSpeaking
+          ? "Tắt mic (lượt đồng đội) — Vui lòng chờ đồng đội tắt mic rồi bạn mới được mở mic."
+          : "Tắt mic (lượt đối thủ).",
+        type: "info",
+      });
+      return;
+    }
 
     // Start or continue recording (Webcam + Microphone, fallback to Microphone-only if camera unavailable)
     // The AI must not keep talking into the learner's microphone
@@ -4804,6 +4844,16 @@ const DebateRoom: React.FC = () => {
           return;
         }
         console.error("Error submitting argument:", submitErr);
+        const errCode = (submitErr as { error?: { code?: string }; code?: string })?.error?.code
+          ?? (submitErr as { code?: string })?.code;
+        if (is2v2 && (errCode === "NOT_YOUR_TURN" || errCode === "CONCURRENT_SUBMISSION")) {
+          setIsSubmitting(false);
+          isSubmittingRef.current = false;
+          setRoomFeedback({ text: "Đồng đội đã nộp lượt phát biểu của đội.", type: "info" });
+          void loadBackendSession(numSessionId);
+          void loadBackendTranscript(numSessionId);
+          return;
+        }
         abortSubmission(getDebateErrorMessage(submitErr, "Lỗi khi nộp bài tranh biện. Vui lòng thử lại."));
         return;
       }
@@ -6042,6 +6092,7 @@ const DebateRoom: React.FC = () => {
               cameraEnabled={roomVideo.cameraOn}
               micEnabled={roomVideo.micOn}
               isMicLockedByTurn={isP2pMicMutedByTurn}
+              micLockReason={micLockReason}
               cameraError={devices.cameraError}
               isRecording={isRecording}
               isAnalyzingMultimodal={isAnalyzingMultimodal}

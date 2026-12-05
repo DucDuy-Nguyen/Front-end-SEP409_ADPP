@@ -68,16 +68,22 @@ const VideoTile: React.FC<{
       data-testid={`video-tile-${tile.userId}`}
       aria-label={`${label}${showVideo ? "" : ", camera đang tắt"}${tile.speaking ? ", đang nói" : ""}`}
       className={`relative m-0 overflow-hidden rounded-ap-lg bg-[#1c1c1e] shadow-ap-sm transition-[box-shadow] duration-(--t-base) ease-ap ${
-        tile.speaking ? "ring-2 ring-ap-danger" : ""
-      } aspect-video`}
+        tile.speaking ? "ring-2 ring-emerald-400" : ""
+      } aspect-[4/3]`}
     >
+      {tile.speaking && (
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 z-10 rounded-ap-lg ring-2 ring-emerald-400 animate-pulse"
+        />
+      )}
       {showVideo ? (
         <video
           ref={ref}
           autoPlay
           playsInline
           muted={muted}
-          className={`h-full w-full object-cover ${tile.isMe ? "-scale-x-100" : ""}`}
+          className={`h-full w-full object-cover object-top ${tile.isMe ? "-scale-x-100" : ""}`}
         />
       ) : (
         <div className="flex h-full w-full flex-col items-center justify-center gap-(--s-2) text-white/80">
