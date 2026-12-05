@@ -12,6 +12,7 @@ import {
   WalletInfo,
   WalletTransactionItem,
   PaymentLinkResponse,
+  PaymentProvidersResponse,
   PaymentStatusResponse,
   PagedPaymentHistoryResponse,
   PaymentHistoryFilterParams,
@@ -23,6 +24,13 @@ import {
 } from "../types";
 
 const paymentApi = {
+  /**
+   * GET /api/payments/providers
+   * Trả về danh sách cổng thanh toán đang kích hoạt (PayOS, SePay)
+   */
+  getProviders: (): Promise<ApiResponse<PaymentProvidersResponse>> =>
+    axiosClient.get("/payments/providers"),
+
   /**
    * GET /api/service-packages?type=DEBATER|ORGANIZER
    * Lấy danh sách các gói dịch vụ đang mở bán từ Backend

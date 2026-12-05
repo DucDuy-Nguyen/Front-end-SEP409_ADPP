@@ -35,6 +35,8 @@ import {
   OrganizationType,
   PackageUsageHistoryItemDto,
   PaymentHistoryItemDto,
+  PaymentLinkResponse,
+  PaymentProvider,
   RewardStatusResponse,
   ServicePackageResponse,
   WalletTransactionItem,
@@ -42,6 +44,8 @@ import {
 import { AppPageHeader, AdppMascot } from "../../../components/common";
 import AccountResourceOverview from "../../../components/payment/AccountResourceOverview";
 import PaymentDetailModal from "../../../components/payment/PaymentDetailModal";
+import PaymentProviderModal from "../../../components/payment/PaymentProviderModal";
+import SePayQrModal from "../../../components/payment/SePayQrModal";
 import { getAvailableWorkspaces } from "../../../utils/roleRedirect";
 import {
   formatPackageUsageItem,
@@ -248,7 +252,16 @@ const Payments: React.FC<PaymentsProps> = ({ workspace = "debater" }) => {
   const [claimingReward, setClaimingReward] = useState(false);
   const [redeemingPass, setRedeemingPass] = useState(false);
 
-  // PayOS Payment states
+  // PayOS & SePay Payment states
+  const [sePayEnabled, setSePayEnabled] = useState(false);
+  const [sePayBankCode, setSePayBankCode] = useState<string | null>(null);
+  const [pendingCheckoutTarget, setPendingCheckoutTarget] = useState<
+    | { kind: "package"; pkg: ServicePackageResponse }
+    | { kind: "custom"; amountVnd: number; titleLabel: string }
+    | null
+  >(null);
+  const [selectingProvider, setSelectingProvider] = useState<PaymentProvider | null>(null);
+  const [activeSePayOrder, setActiveSePayOrder] = useState<PaymentLinkResponse | null>(null);
   const [buyingCode, setBuyingCode] = useState<string | null>(null);
   const [customSubmitting, setCustomSubmitting] = useState(false);
   const [paymentError, setPaymentError] = useState("");
@@ -379,6 +392,25 @@ const Payments: React.FC<PaymentsProps> = ({ workspace = "debater" }) => {
   useEffect(() => {
     void loadAllData();
   }, [loadAllData]);
+
+  useEffect(() => {
+    let active = true;
+    void (async () => {
+      try {
+        const res = await paymentApi.getProviders?.();
+        const sePay = res?.data?.sePay ?? res?.data?.sepay;
+        if (active && sePay) {
+          setSePayEnabled(Boolean(sePay.enabled));
+          setSePayBankCode(sePay.bankCode ?? null);
+        }
+      } catch {
+        // Default to PayOS-only if providers endpoint is unavailable
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, []);
 
   useEffect(() => {
     if (activeTab === "payment-history") {
@@ -535,7 +567,10 @@ const Payments: React.FC<PaymentsProps> = ({ workspace = "debater" }) => {
     setSearchParams(next, { replace: true });
   };
 
-  const handlePurchasePackage = async (pkg: ServicePackageResponse) => {
+  const executePackagePurchase = async (
+    pkg: ServicePackageResponse,
+    provider?: PaymentProvider
+  ) => {
     clearPaymentAlerts();
     setBuyingCode(pkg.packageCode);
     try {
@@ -544,29 +579,43 @@ const Payments: React.FC<PaymentsProps> = ({ workspace = "debater" }) => {
       } catch {
         // Ignore storage errors
       }
-      const res = await paymentApi.purchasePackage({
-        packageCode: pkg.packageCode,
-        frontendOrigin: window.location.origin,
-      });
+      const res = await paymentApi.purchasePackage(
+        provider
+          ? {
+              packageCode: pkg.packageCode,
+              frontendOrigin: window.location.origin,
+              provider,
+            }
+          : {
+              packageCode: pkg.packageCode,
+              frontendOrigin: window.location.origin,
+            }
+      );
+      if (res?.success && res.data?.provider === "SePay") {
+        setPendingCheckoutTarget(null);
+        setActiveSePayOrder(res.data);
+        void loadPaymentHistory();
+        return;
+      }
       const checkoutUrl = res?.data?.checkoutUrl || res?.data?.paymentUrl;
       if (res?.success && checkoutUrl) {
         window.location.href = checkoutUrl;
         return;
       }
-      setPaymentError(res?.message || "Không thể tạo liên kết thanh toán PayOS.");
+      setPaymentError(res?.message || "Không thể tạo liên kết thanh toán.");
     } catch (err: unknown) {
       const e = err as { message?: string };
-      setPaymentError(e?.message || "Không thể khởi tạo thanh toán PayOS.");
+      setPaymentError(e?.message || "Không thể khởi tạo thanh toán.");
     } finally {
       setBuyingCode(null);
     }
   };
 
-  const handleCustomPassesSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const executeCustomPassesPurchase = async (
+    amountVnd: number,
+    provider?: PaymentProvider
+  ) => {
     clearPaymentAlerts();
-    if (!amountValidation.isValid || amountValidation.value === null) return;
-
     setCustomSubmitting(true);
     try {
       try {
@@ -574,10 +623,24 @@ const Payments: React.FC<PaymentsProps> = ({ workspace = "debater" }) => {
       } catch {
         // Ignore storage errors
       }
-      const res = await paymentApi.createCustomDebatePasses({
-        amountVnd: amountValidation.value,
-        frontendOrigin: window.location.origin,
-      });
+      const res = await paymentApi.createCustomDebatePasses(
+        provider
+          ? {
+              amountVnd,
+              frontendOrigin: window.location.origin,
+              provider,
+            }
+          : {
+              amountVnd,
+              frontendOrigin: window.location.origin,
+            }
+      );
+      if (res?.success && res.data?.provider === "SePay") {
+        setPendingCheckoutTarget(null);
+        setActiveSePayOrder(res.data);
+        void loadPaymentHistory();
+        return;
+      }
       const checkoutUrl = res?.data?.checkoutUrl || res?.data?.paymentUrl;
       if (res?.success && checkoutUrl) {
         window.location.href = checkoutUrl;
@@ -586,9 +649,48 @@ const Payments: React.FC<PaymentsProps> = ({ workspace = "debater" }) => {
       setPaymentError(res?.message || "Không thể tạo thanh toán mua lượt tự do.");
     } catch (err: unknown) {
       const e = err as { message?: string };
-      setPaymentError(e?.message || "Không thể khởi tạo thanh toán PayOS.");
+      setPaymentError(e?.message || "Không thể khởi tạo thanh toán.");
     } finally {
       setCustomSubmitting(false);
+    }
+  };
+
+  const handlePurchasePackage = async (pkg: ServicePackageResponse) => {
+    if (sePayEnabled) {
+      clearPaymentAlerts();
+      setPendingCheckoutTarget({ kind: "package", pkg });
+      return;
+    }
+    await executePackagePurchase(pkg);
+  };
+
+  const handleCustomPassesSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    clearPaymentAlerts();
+    if (!amountValidation.isValid || amountValidation.value === null) return;
+    if (sePayEnabled) {
+      const passes = customQuote?.grantedPasses ?? Math.floor(amountValidation.value / PASS_UNIT_PRICE_VND);
+      setPendingCheckoutTarget({
+        kind: "custom",
+        amountVnd: amountValidation.value,
+        titleLabel: `Mua ${passes} lượt AI Debate tự do`,
+      });
+      return;
+    }
+    await executeCustomPassesPurchase(amountValidation.value);
+  };
+
+  const handleProviderSelected = async (provider: PaymentProvider) => {
+    if (!pendingCheckoutTarget) return;
+    setSelectingProvider(provider);
+    try {
+      if (pendingCheckoutTarget.kind === "package") {
+        await executePackagePurchase(pendingCheckoutTarget.pkg, provider);
+      } else {
+        await executeCustomPassesPurchase(pendingCheckoutTarget.amountVnd, provider);
+      }
+    } finally {
+      setSelectingProvider(null);
     }
   };
 
@@ -1294,7 +1396,16 @@ const Payments: React.FC<PaymentsProps> = ({ workspace = "debater" }) => {
                           className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40"
                         >
                           <td className="py-3 pr-3 font-mono font-semibold text-slate-900 dark:text-white">
-                            #{item.providerOrderCode}
+                            <span>#{item.providerOrderCode}</span>
+                            <span
+                              className={`ml-1.5 inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-bold font-sans ${
+                                item.provider === "SePay"
+                                  ? "bg-blue-100 text-blue-700 dark:bg-blue-950/70 dark:text-blue-300"
+                                  : "bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300"
+                              }`}
+                            >
+                              {item.provider || "PayOS"}
+                            </span>
                           </td>
                           <td className="py-3 pr-3">
                             <p className="font-semibold text-slate-900 dark:text-white">
@@ -1355,7 +1466,16 @@ const Payments: React.FC<PaymentsProps> = ({ workspace = "debater" }) => {
                       <div className="flex items-start justify-between gap-2">
                         <div>
                           <p className="font-mono text-[11px] font-semibold text-slate-500">
-                            #{item.providerOrderCode}
+                            #{item.providerOrderCode}{" "}
+                            <span
+                              className={`ml-1 inline-flex rounded-full px-1.5 py-0.5 text-[10px] font-bold font-sans ${
+                                item.provider === "SePay"
+                                  ? "bg-blue-100 text-blue-700 dark:bg-blue-950/70 dark:text-blue-300"
+                                  : "bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300"
+                              }`}
+                            >
+                              {item.provider || "PayOS"}
+                            </span>
                           </p>
                           <p className="text-xs font-bold text-slate-900 dark:text-white">
                             {formatPaymentPurposeLabel(item)}
@@ -1931,6 +2051,42 @@ const Payments: React.FC<PaymentsProps> = ({ workspace = "debater" }) => {
           </div>
         </div>
       )}
+
+      <PaymentProviderModal
+        isOpen={Boolean(pendingCheckoutTarget)}
+        onClose={() => {
+          if (!selectingProvider) setPendingCheckoutTarget(null);
+        }}
+        titleLabel={
+          pendingCheckoutTarget?.kind === "package"
+            ? pendingCheckoutTarget.pkg.packageName
+            : pendingCheckoutTarget?.titleLabel || ""
+        }
+        amountVnd={
+          pendingCheckoutTarget?.kind === "package"
+            ? pendingCheckoutTarget.pkg.priceVnd
+            : pendingCheckoutTarget?.amountVnd || 0
+        }
+        bankCode={sePayBankCode}
+        submittingProvider={selectingProvider}
+        onSelectProvider={(provider) => void handleProviderSelected(provider)}
+      />
+
+      <SePayQrModal
+        order={activeSePayOrder}
+        onClose={() => setActiveSePayOrder(null)}
+        onSettled={() => {
+          setPaymentSuccessMsg("Thanh toán SePay thành công! Quyền lợi của bạn đã được cập nhật.");
+          void refreshEntitlements();
+          void refreshBalance();
+          void loadAllData();
+          void loadPaymentHistory();
+        }}
+        onCancelled={() => {
+          setPaymentCancelMsg("Bạn đã hủy giao dịch chuyển khoản SePay.");
+          void loadPaymentHistory();
+        }}
+      />
 
       <PaymentDetailModal payment={selectedPayment} onClose={() => setSelectedPayment(null)} />
     </div>
