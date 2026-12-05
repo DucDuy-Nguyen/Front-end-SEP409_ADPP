@@ -29,11 +29,11 @@ export function preparationText(
 }
 export type RoundClockTone = "prep" | "ok" | "warn" | "danger" | "idle";
 
-/** Which clock is shown (there is only one) and the colour of the learner's turn clock. Pure, for tests. */
+/** Which clock is shown (there is only one) and the colour of the countdown clock. Pure, for tests. */
 export function roundClockTone(mode: RoundClockMode, secondsRemaining: number, expired: boolean): RoundClockTone {
-  if (mode === "prep") return "prep";
   if (mode === "ai") return "idle";
-  if (expired || secondsRemaining < 10) return "danger";
+  if (expired || secondsRemaining <= 15) return "danger";
+  if (mode === "prep") return "prep";
   if (secondsRemaining < 30) return "warn";
   return "ok";
 }
@@ -139,7 +139,9 @@ const RoundStatusBar: React.FC<RoundStatusBarProps> = ({
 
   const aiBusy = isAiWriting || isAiPresenting || readingPartName !== null;
   const mode: RoundClockMode = aiBusy && !isCompleted ? "ai" : isPreparing ? "prep" : "turn";
-  const tone = roundClockTone(mode, secondsRemaining, isExpired);
+  const activeSeconds = mode === "prep" ? prepSecondsLeft : secondsRemaining;
+  const tone: RoundClockTone = isCompleted ? "idle" : roundClockTone(mode, activeSeconds, mode === "turn" && isExpired);
+  const isUrgent = !isCompleted && tone === "danger";
 
   const statusText = isCompleted
     ? "Đã hoàn thành 3 vòng"
@@ -166,15 +168,15 @@ const RoundStatusBar: React.FC<RoundStatusBarProps> = ({
     <div
       data-testid="round-status-bar"
       data-glow={glow ? "true" : "false"}
-      className={`shrink-0 mx-3 sm:mx-5 mt-2 rounded-2xl border px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 transition-all duration-500 ${
+      className={`shrink-0 mx-3 sm:mx-4 mt-1.5 rounded-xl border px-3 py-1.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2 transition-all duration-500 ${
         glow
-          ? "border-[#0B5ED7] bg-blue-50 dark:bg-blue-950/40 shadow-lg ring-4 ring-[#0B5ED7]/30"
+          ? "border-[#0B5ED7] bg-blue-50 dark:bg-blue-950/40 shadow-md ring-4 ring-[#0B5ED7]/30"
           : "border-slate-200/80 dark:border-slate-800 bg-slate-50/80 dark:bg-[#0B1220]"
       }`}
     >
-      <div className="min-w-0 space-y-1">
-        <div className="flex items-center gap-3 flex-wrap">
-          <span data-testid="round-label" className="text-sm font-bold text-slate-800 dark:text-slate-100">
+      <div className="min-w-0 space-y-0.5">
+        <div className="flex items-center gap-2 flex-wrap">
+          <span data-testid="round-label" className="text-xs font-bold text-slate-800 dark:text-slate-100">
             Vòng {round}/{totalRounds} · {roundLabel}
           </span>
           <ol aria-label="Các vòng" className="flex items-center gap-1" data-testid="round-steps">
@@ -182,7 +184,7 @@ const RoundStatusBar: React.FC<RoundStatusBarProps> = ({
               <li
                 key={step}
                 aria-current={step === round ? "step" : undefined}
-                className={`h-5 w-5 rounded-full text-[11px] font-bold flex items-center justify-center ${
+                className={`h-4 w-4 rounded-full text-[10px] font-bold flex items-center justify-center ${
                   step === round
                     ? "bg-[#0B5ED7] text-white"
                     : step < round
@@ -198,16 +200,16 @@ const RoundStatusBar: React.FC<RoundStatusBarProps> = ({
         <p
           aria-live="polite"
           data-testid="round-status-text"
-          className="text-xs font-semibold text-slate-600 dark:text-slate-300 flex items-center gap-1.5"
+          className="text-[11px] font-medium text-slate-600 dark:text-slate-300 flex items-center gap-1"
         >
           {isAiWriting ? (
-            <Loader2 size={12} className="animate-spin text-[#0B5ED7]" aria-hidden="true" />
+            <Loader2 size={11} className="animate-spin text-[#0B5ED7]" aria-hidden="true" />
           ) : aiBusy ? (
-            <Bot size={12} aria-hidden="true" />
+            <Bot size={11} aria-hidden="true" />
           ) : isPreparing ? (
-            <Hourglass size={12} aria-hidden="true" />
+            <Hourglass size={11} aria-hidden="true" />
           ) : canSpeak ? (
-            <Mic size={12} aria-hidden="true" />
+            <Mic size={11} aria-hidden="true" />
           ) : null}
           <span data-testid={isPreparing && aiBusy ? "preparation-ai-presenting" : undefined}>{statusText}</span>
         </p>
@@ -219,7 +221,7 @@ const RoundStatusBar: React.FC<RoundStatusBarProps> = ({
         </span>
       </div>
 
-      <div className="flex items-center gap-3 sm:gap-4 flex-wrap sm:flex-nowrap shrink-0">
+      <div className="flex items-center gap-2 sm:gap-2.5 flex-wrap sm:flex-nowrap shrink-0">
         {notes && (
           <button
             type="button"
@@ -228,19 +230,19 @@ const RoundStatusBar: React.FC<RoundStatusBarProps> = ({
             aria-pressed={notes.open}
             title="Ghi chú (Alt+N)"
             onClick={notes.onToggle}
-            className={`relative inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold border focus:outline-none focus:ring-2 focus:ring-[#0B5ED7]/30 ${
+            className={`relative inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-semibold border focus:outline-none focus:ring-2 focus:ring-[#0B5ED7]/30 ${
               notes.open
                 ? "bg-[#EAF2FF] dark:bg-blue-950/40 border-[#0B5ED7]/40 text-[#0B5ED7] dark:text-blue-400"
                 : "border-slate-300 dark:border-slate-600 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800"
             }`}
           >
-            <NotebookPen size={14} aria-hidden="true" />
+            <NotebookPen size={12} aria-hidden="true" />
             Ghi chú
             {!notes.open && notes.hasNotes && (
               <span
                 data-testid="notes-dot"
                 aria-hidden="true"
-                className="absolute -top-0.5 -right-0.5 h-2.5 w-2.5 rounded-full bg-amber-500 ring-2 ring-white dark:ring-[#0B1220]"
+                className="absolute -top-0.5 -right-0.5 h-2 w-2 rounded-full bg-amber-500 ring-2 ring-white dark:ring-[#0B1220]"
               />
             )}
           </button>
@@ -251,9 +253,9 @@ const RoundStatusBar: React.FC<RoundStatusBarProps> = ({
             onClick={onSkipReading}
             data-testid="skip-ai-reading-btn"
             title="Bạn đã đọc xong phần này: bỏ qua phần đọc to"
-            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold text-[#0B5ED7] bg-[#EAF2FF] hover:bg-[#DBEAFE] dark:bg-blue-950/30 dark:text-blue-400 focus:outline-none focus:ring-2 focus:ring-[#0B5ED7]/30"
+            className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-semibold text-[#0B5ED7] bg-[#EAF2FF] hover:bg-[#DBEAFE] dark:bg-blue-950/30 dark:text-blue-400 focus:outline-none focus:ring-2 focus:ring-[#0B5ED7]/30"
           >
-            <SkipForward size={14} aria-hidden="true" />
+            <SkipForward size={12} aria-hidden="true" />
             {`Bỏ qua phần ${readingPartName}`}
           </button>
         )}
@@ -263,12 +265,12 @@ const RoundStatusBar: React.FC<RoundStatusBarProps> = ({
             data-testid="skip-preparation-btn"
             disabled={isSkippingPreparation || isPrepStarting}
             onClick={onSkipPreparation}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#0B5ED7] hover:bg-[#0a4fb4] disabled:opacity-60 disabled:cursor-not-allowed text-white text-xs font-bold shadow-xs transition-colors cursor-pointer"
+            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#0B5ED7] hover:bg-[#0a4fb4] disabled:opacity-60 disabled:cursor-not-allowed text-white text-[11px] font-bold shadow-xs transition-colors cursor-pointer"
           >
             {isSkippingPreparation ? (
-              <Loader2 size={14} className="animate-spin" aria-hidden="true" />
+              <Loader2 size={12} className="animate-spin" aria-hidden="true" />
             ) : (
-              <Play size={14} aria-hidden="true" />
+              <Play size={12} aria-hidden="true" />
             )}
             <span>Bắt đầu ngay</span>
           </button>
@@ -277,7 +279,7 @@ const RoundStatusBar: React.FC<RoundStatusBarProps> = ({
           p2pPreparationReady.requiresBothSides === false && p2pPreparationReady.canClickReady === false ? (
             <span
               data-testid="p2p-preparation-waiting-opponent"
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700"
+              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700"
             >
               <span>Đang chờ đối thủ sẵn sàng...</span>
             </span>
@@ -287,16 +289,16 @@ const RoundStatusBar: React.FC<RoundStatusBarProps> = ({
               data-testid="p2p-preparation-ready-btn"
               disabled={p2pPreparationReady.isReady || p2pPreparationReady.isSubmitting || isPrepStarting}
               onClick={p2pPreparationReady.onReady}
-              className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold shadow-xs transition-colors ${
+              className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold shadow-xs transition-colors ${
                 p2pPreparationReady.isReady
                   ? "bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-300 dark:border-emerald-700 text-emerald-700 dark:text-emerald-300 cursor-default"
                   : "bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 disabled:cursor-not-allowed text-white cursor-pointer"
               }`}
             >
               {p2pPreparationReady.isSubmitting ? (
-                <Loader2 size={14} className="animate-spin" aria-hidden="true" />
+                <Loader2 size={12} className="animate-spin" aria-hidden="true" />
               ) : (
-                <Check size={14} aria-hidden="true" />
+                <Check size={12} aria-hidden="true" />
               )}
               <span>
                 {p2pPreparationReady.requiresBothSides === false
@@ -309,8 +311,15 @@ const RoundStatusBar: React.FC<RoundStatusBarProps> = ({
           )
         )}
 
-        <div className="text-right">
-          <p data-testid="round-clock-label" className="text-[10px] font-bold uppercase tracking-wide text-slate-500 dark:text-slate-400">{clockLabel}</p>
+        <div className="text-right pl-1">
+          <p
+            data-testid="round-clock-label"
+            className={`text-[9px] font-bold uppercase tracking-wide leading-tight ${
+              isUrgent ? "text-rose-600 dark:text-rose-400" : "text-slate-500 dark:text-slate-400"
+            }`}
+          >
+            {clockLabel}
+          </p>
           <div
             data-testid={clockTestId}
             data-tone={tone}
@@ -318,18 +327,18 @@ const RoundStatusBar: React.FC<RoundStatusBarProps> = ({
             aria-label={
               mode === "prep" ? "Thời gian chuẩn bị còn lại" : mode === "turn" ? "Thời gian còn lại của lượt phát biểu" : "Đồng hồ tạm dừng: AI đang trình bày"
             }
-            className={`font-mono font-black tabular-nums text-3xl sm:text-4xl leading-none ${TONE_CLASS[tone]} ${
-              tone === "warn" ? "animate-pulse" : ""
+            className={`font-mono font-black tabular-nums text-lg sm:text-xl leading-none ${TONE_CLASS[tone]} ${
+              isUrgent ? "animate-pulse" : ""
             }`}
           >
             {mode === "ai" ? (
-              <span className="inline-flex items-center gap-2">
-                <Bot size={26} aria-hidden="true" />
+              <span className="inline-flex items-center gap-1">
+                <Bot size={16} aria-hidden="true" />
                 <span>—</span>
               </span>
             ) : mode === "prep" ? (
               isPrepStarting ? (
-                <Loader2 size={30} className="animate-spin" aria-hidden="true" />
+                <Loader2 size={18} className="animate-spin" aria-hidden="true" />
               ) : (
                 formatMinutesSeconds(prepSecondsLeft)
               )
@@ -345,10 +354,12 @@ const RoundStatusBar: React.FC<RoundStatusBarProps> = ({
               aria-valuemin={0}
               aria-valuemax={prepTotalSeconds}
               aria-valuenow={Math.min(prepTotalSeconds, Math.max(0, prepSecondsLeft))}
-              className="ml-auto mt-1.5 h-1 w-24 overflow-hidden rounded-full bg-slate-200 sm:w-28 dark:bg-slate-700"
+              className="ml-auto mt-1 h-1 w-16 overflow-hidden rounded-full bg-slate-200 sm:w-20 dark:bg-slate-700"
             >
               <div
-                className="h-full rounded-full bg-blue-600 transition-[width] duration-1000 ease-linear motion-reduce:transition-none dark:bg-blue-400"
+                className={`h-full rounded-full transition-[width] duration-1000 ease-linear motion-reduce:transition-none ${
+                  isUrgent ? "bg-rose-600 dark:bg-rose-400 animate-pulse" : "bg-blue-600 dark:bg-blue-400"
+                }`}
                 style={{ width: `${Math.min(100, Math.max(0, (prepSecondsLeft / prepTotalSeconds) * 100))}%` }}
               />
             </div>

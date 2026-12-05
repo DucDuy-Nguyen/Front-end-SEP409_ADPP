@@ -196,7 +196,7 @@ describe("the task of my side in the room (Nhiệm vụ của bạn)", () => {
     expect(screen.queryByTestId("task-guide-panel")).not.toBeInTheDocument();
   });
 
-  it("the debate screen: open in the preparation minute, folded once the debate runs (and the user can open it)", async () => {
+  it("the debate screen: open by default as a floating popup (and the user can fold and reopen it)", async () => {
     const running = (isPreparing: boolean) => ({
       ...waitingRoom({ ...guides, participants: [me(1), other(2, 2)] }),
       status: 2,
@@ -224,7 +224,10 @@ describe("the task of my side in the room (Nhiệm vụ của bạn)", () => {
       </MemoryRouter>
     );
     const toggle = await screen.findByTestId("task-guide-toggle");
-    expect(toggle).toHaveAttribute("aria-expanded", "false"); // folded: it does not take room from the debate
+    expect(toggle).toHaveAttribute("aria-expanded", "true"); // open by default as floating popup
+    expect(screen.getByTestId("task-guide-mine")).toHaveTextContent(PRO);
+    fireEvent.click(toggle);
+    expect(toggle).toHaveAttribute("aria-expanded", "false"); // user can fold it
     fireEvent.click(toggle);
     expect(screen.getByTestId("task-guide-mine")).toHaveTextContent(PRO);
   });

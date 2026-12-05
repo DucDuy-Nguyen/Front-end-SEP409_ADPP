@@ -241,6 +241,11 @@ export interface SubmitAiArgumentResponse {
   session: DebateSessionResponse;
 }
 
+export type PlayerConnectionStatus = "Connected" | "Disconnected" | "LeftMatch" | "Reconnecting";
+export type PlayerDisconnectReason = "None" | "VoluntaryLeave" | "UnexpectedDisconnect";
+export type AbandonmentConditionType = "None" | "OnePlayerAbsent" | "WholeTeamAbsent" | "BothSidesAbsent";
+export type MatchCompletionReason = "None" | "NormalCompletion" | "Forfeit" | "CancelledDueToAbandonment";
+
 export interface ParticipantDto {
   participantId: number;
   userId?: number;
@@ -250,6 +255,10 @@ export interface ParticipantDto {
   isAI: boolean;
   side: SystemDebateSide | number;
   joinedAt: string;
+  avatarUrl?: string | null;
+  connectionStatus?: PlayerConnectionStatus | string;
+  disconnectReason?: PlayerDisconnectReason | string;
+  absentSinceUtc?: string | null;
 }
 
 export interface TurnDto {
@@ -265,6 +274,17 @@ export interface TurnDto {
   startedAt?: string;
   /** "Mở đầu" | "Phản biện" | "Kết luận" */
   roundLabel?: string;
+  /** In 2v2: designated mandatory speaker for this turn (Round 2 = teammate of R1 speaker; Round 3 = voted/random speaker; or handed-off teammate). */
+  expectedSpeakerUserId?: number | null;
+  expectedSpeakerName?: string | null;
+  isMicHandedOff?: boolean;
+  /** In 2v2 Round 3 preparation: votes by voterUserId -> candidateUserId for current user's side. */
+  round3Votes?: Record<string, number> | null;
+  round3SpeakerWasRandom?: boolean;
+  round3ProSpeakerUserId?: number | null;
+  round3ProSpeakerName?: string | null;
+  round3ConSpeakerUserId?: number | null;
+  round3ConSpeakerName?: string | null;
 }
 
 export interface DebateSessionResponse {
@@ -289,6 +309,15 @@ export interface DebateSessionResponse {
   createdAt: string;
   startedAt?: string;
   endedAt?: string;
+  isPaused?: boolean;
+  pausedAtUtc?: string | null;
+  abandonmentType?: AbandonmentConditionType | string;
+  abandonmentDeadlineUtc?: string | null;
+  abandonmentTargetSide?: "PRO" | "CON" | string | null;
+  completionReason?: MatchCompletionReason | string;
+  winnerSide?: "PRO" | "CON" | string | null;
+  endReason?: string | null;
+  canRejoin?: boolean;
   participants: ParticipantDto[];
   /** The task of each side of the topic (never null from the Backend). */
   proGuide?: string;

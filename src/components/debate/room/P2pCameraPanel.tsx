@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
-import { Loader2, Mic, MicOff, RefreshCw, User, Video, VideoOff, Volume2 } from "lucide-react";
+import { Loader2, LogOut, Mic, MicOff, RefreshCw, User, Video, VideoOff, Volume2, WifiOff } from "lucide-react";
 import type { FrameAnalysisResult } from "../../../types";
 import type { P2pVideoCallState } from "../../../services/p2pVideoCall";
 import type { CameraIntegritySnapshot } from "../../../utils/cameraIntegrityMonitor";
@@ -9,6 +9,8 @@ export interface P2pPeerInfo {
   name: string;
   sideLabel: "Ủng hộ" | "Phản đối";
   isOpponent: boolean;
+  avatarUrl?: string | null;
+  connectionStatus?: "Connected" | "Disconnected" | "LeftMatch" | "Reconnecting" | string;
 }
 
 export interface P2pCameraPanelProps {
@@ -97,7 +99,7 @@ const RemoteVideoTile: React.FC<{
   return (
     <div
       data-testid={`p2p-remote-camera-${peer.userId}`}
-      className={`relative w-full aspect-[4/3] min-h-0 rounded-2xl overflow-hidden bg-slate-950 border transition-all flex items-center justify-center ${
+      className={`relative w-full aspect-[4/3] lg:aspect-auto lg:h-full min-h-[140px] rounded-2xl overflow-hidden bg-slate-950 border transition-all flex items-center justify-center ${
         isSpeaking
           ? "border-emerald-400 ring-2 ring-emerald-400/70 shadow-lg shadow-emerald-500/20"
           : "border-slate-800"
@@ -120,13 +122,28 @@ const RemoteVideoTile: React.FC<{
         muted
         onLoadedData={() => setHasVideoFrame(true)}
         onPlaying={() => setHasVideoFrame(true)}
-        className={`w-full h-full object-cover object-top ${showRemoteVideo ? "block" : "hidden"}`}
+        className={`w-full h-full object-cover object-center ${showRemoteVideo ? "block" : "hidden"}`}
       />
 
       {!showRemoteVideo && (
-        <div className="flex flex-col items-center justify-center gap-2 p-4 text-center">
-          <div className="w-12 h-12 rounded-full bg-slate-800 border border-slate-700 text-slate-300 flex items-center justify-center">
-            <User size={22} />
+        <div className="flex flex-col items-center justify-center gap-2 p-4 pt-9 text-center">
+          <div className="relative">
+            <div className="w-11 h-11 rounded-full bg-slate-800 border border-slate-700 text-slate-300 flex items-center justify-center overflow-hidden">
+              {peer.avatarUrl ? (
+                <img src={peer.avatarUrl} alt={peer.name} className="w-full h-full object-cover" />
+              ) : (
+                <User size={20} />
+              )}
+            </div>
+            {(peer.connectionStatus === "Disconnected" || peer.connectionStatus === "LeftMatch") && (
+              <span
+                data-testid={`p2p-peer-disconnected-icon-${peer.userId}`}
+                title={peer.connectionStatus === "Disconnected" ? "Disconnected" : "Left Match"}
+                className="absolute -bottom-1 -right-1 w-5 h-5 rounded-full bg-rose-600 text-white border-2 border-slate-950 flex items-center justify-center"
+              >
+                {peer.connectionStatus === "Disconnected" ? <WifiOff size={10} /> : <LogOut size={10} />}
+              </span>
+            )}
           </div>
           <p className="text-xs font-bold text-slate-200 truncate max-w-[200px]">{peer.name}</p>
           {state === "failed" ? (
@@ -187,6 +204,34 @@ const RemoteVideoTile: React.FC<{
       {isSpeaking && (
         <div className="absolute top-2.5 right-2.5 z-10 px-2 py-0.5 rounded-full bg-emerald-600 text-[10px] font-bold text-white uppercase tracking-wide animate-pulse">
           Đang nói
+        </div>
+      )}
+
+      {!isSpeaking && (peer.connectionStatus === "Disconnected" || peer.connectionStatus === "LeftMatch" || peer.connectionStatus === "Reconnecting") && (
+        <div
+          data-testid={`p2p-peer-status-${peer.userId}`}
+          className={`absolute top-2.5 right-2.5 z-10 inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold text-white ${
+            peer.connectionStatus === "Disconnected"
+              ? "bg-rose-600/90"
+              : peer.connectionStatus === "Reconnecting"
+                ? "bg-blue-600/90"
+                : "bg-amber-600/90"
+          }`}
+        >
+          {peer.connectionStatus === "Disconnected" ? (
+            <WifiOff size={10} aria-hidden="true" />
+          ) : peer.connectionStatus === "Reconnecting" ? (
+            <RefreshCw size={10} className="animate-spin" aria-hidden="true" />
+          ) : (
+            <LogOut size={10} aria-hidden="true" />
+          )}
+          <span>
+            {peer.connectionStatus === "Disconnected"
+              ? "Disconnected"
+              : peer.connectionStatus === "Reconnecting"
+                ? "Reconnecting"
+                : "Left Match"}
+          </span>
         </div>
       )}
     </div>
@@ -318,15 +363,15 @@ const P2pCameraPanel: React.FC<P2pCameraPanelProps> = ({
       </div>
 
       {/* EQUAL 50/50 SPLIT: Top = Opponents (1 in 1v1, 2 side-by-side in 2v2), Bottom = Your Team (You + Teammate in 2v2) */}
-      <div className="flex flex-col gap-2.5">
+      <div className="flex-1 min-h-0 flex flex-col gap-2.5">
         {/* TOP HALF: Opponents */}
         <div
-          className={`min-h-0 ${
-            opponents.length > 1 ? "grid grid-cols-2 gap-2" : "flex"
+          className={`flex-1 min-h-0 ${
+            opponents.length > 1 ? "grid grid-cols-2 gap-2.5" : "flex"
           }`}
         >
           {opponents.length === 0 ? (
-            <div className="w-full aspect-[4/3] min-h-0 rounded-2xl bg-slate-950 border border-slate-800 flex flex-col items-center justify-center gap-2 p-4 text-center">
+            <div className="w-full aspect-[4/3] lg:aspect-auto lg:h-full min-h-[140px] rounded-2xl bg-slate-950 border border-slate-800 flex flex-col items-center justify-center gap-2 p-4 text-center">
               <User size={24} className="text-slate-500" />
               <p className="text-xs font-semibold text-slate-300">Đang chờ đối thủ vào phòng...</p>
             </div>
@@ -346,13 +391,13 @@ const P2pCameraPanel: React.FC<P2pCameraPanelProps> = ({
 
         {/* BOTTOM HALF: My Camera (+ Teammate side-by-side in 2v2) */}
         <div
-          className={`min-h-0 ${
-            teammates.length > 0 ? "grid grid-cols-2 gap-2" : "flex"
+          className={`flex-1 min-h-0 ${
+            teammates.length > 0 ? "grid grid-cols-2 gap-2.5" : "flex"
           }`}
         >
         <div
           data-testid="p2p-local-camera"
-          className={`relative w-full aspect-[4/3] min-h-0 rounded-2xl overflow-hidden bg-slate-950 border transition-all flex items-center justify-center ${
+          className={`relative w-full aspect-[4/3] lg:aspect-auto lg:h-full min-h-[140px] rounded-2xl overflow-hidden bg-slate-950 border transition-all flex items-center justify-center ${
             isRecording
               ? "border-emerald-400 ring-2 ring-emerald-400/70 shadow-lg shadow-emerald-500/20"
               : "border-slate-800"
@@ -370,7 +415,7 @@ const P2pCameraPanel: React.FC<P2pCameraPanelProps> = ({
           autoPlay
           playsInline
           muted
-          className={`w-full h-full object-cover object-top ${showRecordingVideo ? "block" : "hidden"}`}
+          className={`w-full h-full object-cover object-center ${showRecordingVideo ? "block" : "hidden"}`}
         />
         <canvas
           ref={overlayCanvasRef}
@@ -385,13 +430,13 @@ const P2pCameraPanel: React.FC<P2pCameraPanelProps> = ({
           autoPlay
           playsInline
           muted
-          className={`w-full h-full object-cover object-top ${showLocalMirror ? "block" : "hidden"}`}
+          className={`w-full h-full object-cover object-center ${showLocalMirror ? "block" : "hidden"}`}
         />
 
         {/* Placeholder when camera is off or unavailable */}
         {!showRecordingVideo && !showLocalMirror && !isAnalyzingMultimodal && (
-          <div className="flex flex-col items-center justify-center gap-2 p-4 text-center">
-            <div className="w-12 h-12 rounded-full bg-slate-800 border border-slate-700 text-slate-400 flex items-center justify-center">
+          <div className="flex flex-col items-center justify-center gap-2 p-4 pt-9 text-center">
+            <div className="w-11 h-11 rounded-full bg-slate-800 border border-slate-700 text-slate-400 flex items-center justify-center">
               {cameraEnabled ? <Video size={20} /> : <VideoOff size={20} />}
             </div>
             <p className="text-xs font-semibold text-slate-200">
