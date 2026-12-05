@@ -7,30 +7,115 @@ type ActiveTab = "audit" | "monitoring";
 
 const PAGE_SIZE = 10;
 
-function formatUtc(iso: string): string {
+function formatVnTime(iso: string): string {
   try {
     const d = new Date(iso);
     if (Number.isNaN(d.getTime())) return iso;
-    return d.toISOString().replace("T", " ").replace(/\.\d{3}Z$/, " UTC");
+    return d.toLocaleString("vi-VN", {
+      timeZone: "Asia/Ho_Chi_Minh",
+      hour12: false,
+      day: "2-digit",
+      month: "2-digit",
+      year: "numeric",
+      hour: "2-digit",
+      minute: "2-digit",
+      second: "2-digit",
+    });
   } catch {
     return iso;
   }
 }
+
+const ROLE_LABELS: Record<string, string> = {
+  Admin: "Quản trị viên",
+  Administrator: "Quản trị viên",
+  Organizer: "Ban tổ chức",
+  Judge: "Giám khảo",
+  Debater: "Thí sinh",
+};
+
+const ACTION_LABELS: Record<string, { label: string; tone: string }> = {
+  USER_ROLE_UPDATED: { label: "Đổi vai trò người dùng", tone: "bg-blue-50 text-blue-700 border-blue-200" },
+  MATCH_RESULT_OVERRIDDEN: { label: "Ghi đè kết quả trận", tone: "bg-amber-50 text-amber-800 border-amber-200" },
+  ORGANIZER_VERIFICATION_APPROVED: { label: "Duyệt xác minh BTC", tone: "bg-emerald-50 text-emerald-700 border-emerald-200" },
+  ORGANIZER_VERIFICATION_NEED_REVISION: { label: "Yêu cầu bổ sung hồ sơ BTC", tone: "bg-amber-50 text-amber-800 border-amber-200" },
+  ORGANIZER_VERIFICATION_REJECTED: { label: "Từ chối hồ sơ BTC", tone: "bg-rose-50 text-rose-700 border-rose-200" },
+  ORGANIZER_VERIFICATION_REVOKED: { label: "Thu hồi xác minh BTC", tone: "bg-rose-50 text-rose-700 border-rose-200" },
+};
+
+const ENTITY_LABELS: Record<string, string> = {
+  OrganizerVerification: "Hồ sơ xác minh BTC",
+  User: "Người dùng",
+  CompetitionMatch: "Trận đấu",
+  Competition: "Giải đấu",
+  ServicePackage: "Gói dịch vụ",
+  Topic: "Chủ đề",
+};
+
+const SOURCE_LABELS: Record<string, string> = {
+  AI_OPPONENT: "Đối thủ AI",
+  AI_EVALUATOR: "Chấm điểm AI",
+  PAYOS: "PayOS",
+};
+
+const formatRole = (role?: string | null) =>
+  (role && ROLE_LABELS[role]) || role || "";
+
+const formatRolesList = (roles: unknown): string => {
+  if (!Array.isArray(roles)) return "";
+  return roles.map((r) => formatRole(String(r))).join(", ");
+};
+
+const formatEntity = (entityType: string, entityId: string): string => {
+  const label = ENTITY_LABELS[entityType] || entityType;
+  if (entityType === "OrganizerVerification") return label;
+  return entityId ? `${label} #${entityId}` : label;
+};
+
+const formatSide = (side: unknown): string => {
+  const s = String(side ?? "").toUpperCase();
+  if (s === "PRO") return "Ủng hộ (PRO)";
+  if (s === "CON") return "Phản đối (CON)";
+  if (s === "TIE") return "Hòa";
+  return s || "Chưa rõ";
+};
 
 function renderAuditDetails(item: AuditLogItem): string {
   if (!item.detailsJson) return item.summary;
   try {
     const d = JSON.parse(item.detailsJson) as Record<string, unknown>;
     if (item.action === "USER_ROLE_UPDATED") {
-      const before = Array.isArray(d.beforeRoles) ? d.beforeRoles.join(", ") : "";
-      const after = Array.isArray(d.afterRoles) ? d.afterRoles.join(", ") : "";
+      const before = formatRolesList(d.beforeRoles);
+      const after = formatRolesList(d.afterRoles);
       return `Tài khoản: ${String(d.targetEmail ?? item.entityId)} | Trước: [${before}] → Sau: [${after}]`;
     }
     if (item.action === "MATCH_RESULT_OVERRIDDEN") {
-      const aiSide = String(d.aiSuggestedWinnerSide ?? "N/A");
-      const officialSide = String(d.officialWinnerSide ?? "N/A");
+      const aiSide = formatSide(d.aiSuggestedWinnerSide);
+      const officialSide = formatSide(d.officialWinnerSide);
       const reason = String(d.reason ?? "");
       return `Trận #${String(d.matchId ?? item.entityId)} | Đề xuất AI: ${aiSide} (${String(d.aiProScore ?? "-")} - ${String(d.aiConScore ?? "-")}) | Chính thức: ${officialSide} (${String(d.officialProScore ?? "-")} - ${String(d.officialConScore ?? "-")}) | Lý do: ${reason}`;
+    }
+    if (item.action === "ORGANIZER_VERIFICATION_APPROVED") {
+      const email = String(d.email ?? d.Email ?? "");
+      const grantJudging = Boolean(d.grantJudging);
+      const note = d.reviewNote ?? d.ReviewNote;
+      const tierText = grantJudging ? "Bậc 1 + Bậc 2 (Giám khảo)" : "Bậc 1 (Tổ chức giải)";
+      return `Đã phê duyệt hồ sơ của ${email || "Ban tổ chức"} (${tierText})${note ? ` | Ghi chú: ${String(note)}` : ""}`;
+    }
+    if (item.action === "ORGANIZER_VERIFICATION_NEED_REVISION") {
+      const email = String(d.email ?? d.Email ?? "");
+      const note = d.reviewNote ?? d.ReviewNote;
+      return `Yêu cầu bổ sung hồ sơ${email ? ` của ${email}` : ""}${note ? ` | Ghi chú: ${String(note)}` : ""}`;
+    }
+    if (item.action === "ORGANIZER_VERIFICATION_REJECTED") {
+      const email = String(d.email ?? d.Email ?? "");
+      const note = d.reviewNote ?? d.ReviewNote;
+      return `Từ chối hồ sơ xác minh${email ? ` của ${email}` : ""}${note ? ` | Lý do: ${String(note)}` : ""}`;
+    }
+    if (item.action === "ORGANIZER_VERIFICATION_REVOKED") {
+      const email = String(d.email ?? d.Email ?? "");
+      const reason = d.reason ?? d.Reason;
+      return `Thu hồi xác minh${email ? ` của ${email}` : ""}${reason ? ` | Lý do: ${String(reason)}` : ""}`;
     }
     return item.summary;
   } catch {
@@ -185,6 +270,10 @@ const AuditMonitoring: React.FC = () => {
                 <option value="">Tất cả</option>
                 <option value="USER_ROLE_UPDATED">Đổi vai trò người dùng</option>
                 <option value="MATCH_RESULT_OVERRIDDEN">Ghi đè kết quả trận</option>
+                <option value="ORGANIZER_VERIFICATION_APPROVED">Duyệt xác minh BTC</option>
+                <option value="ORGANIZER_VERIFICATION_NEED_REVISION">Yêu cầu bổ sung hồ sơ BTC</option>
+                <option value="ORGANIZER_VERIFICATION_REJECTED">Từ chối hồ sơ BTC</option>
+                <option value="ORGANIZER_VERIFICATION_REVOKED">Thu hồi xác minh BTC</option>
               </select>
             </div>
             <span className="text-xs text-slate-500">Tổng số: {auditTotal} bản ghi</span>
@@ -194,10 +283,10 @@ const AuditMonitoring: React.FC = () => {
             <table className="w-full text-left border-collapse text-sm">
               <thead>
                 <tr className="bg-slate-50 text-slate-600 text-xs uppercase tracking-wider border-b border-slate-200">
-                  <th className="px-4 py-3 font-semibold">Thời điểm (UTC)</th>
-                  <th className="px-4 py-3 font-semibold">Người thực hiện</th>
-                  <th className="px-4 py-3 font-semibold">Hành động</th>
-                  <th className="px-4 py-3 font-semibold">Đối tượng</th>
+                  <th className="px-4 py-3 font-semibold whitespace-nowrap">Thời điểm</th>
+                  <th className="px-4 py-3 font-semibold whitespace-nowrap">Người thực hiện</th>
+                  <th className="px-4 py-3 font-semibold whitespace-nowrap">Hành động</th>
+                  <th className="px-4 py-3 font-semibold whitespace-nowrap">Đối tượng</th>
                   <th className="px-4 py-3 font-semibold">Nội dung thay đổi</th>
                 </tr>
               </thead>
@@ -215,28 +304,36 @@ const AuditMonitoring: React.FC = () => {
                     </td>
                   </tr>
                 ) : (
-                  auditItems.map((item) => (
+                  auditItems.map((item) => {
+                    const actionMeta = ACTION_LABELS[item.action] ?? {
+                      label: item.action,
+                      tone: "bg-blue-50 text-blue-700 border-blue-200",
+                    };
+                    return (
                     <tr key={item.auditLogId} className="hover:bg-slate-50/60">
                       <td className="px-4 py-3 whitespace-nowrap text-xs text-slate-600 font-mono">
-                        {formatUtc(item.createdAt)}
+                        {formatVnTime(item.createdAt)}
                       </td>
-                      <td className="px-4 py-3 text-slate-800">
-                        <div className="font-medium">{item.actorEmail || `User #${item.actorUserId ?? "-"}`}</div>
-                        {item.actorRole && <div className="text-xs text-slate-500">{item.actorRole}</div>}
+                      <td className="px-4 py-3 text-slate-800 whitespace-nowrap">
+                        <div className="font-medium">
+                          {item.actorEmail || (item.actorRole === "Admin" ? "Quản trị viên" : "Hệ thống")}
+                        </div>
+                        {item.actorRole && <div className="text-xs text-slate-500">{formatRole(item.actorRole)}</div>}
                       </td>
                       <td className="px-4 py-3 whitespace-nowrap">
-                        <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-blue-50 text-blue-700 border border-blue-200">
-                          {item.action}
+                        <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium border ${actionMeta.tone}`}>
+                          {actionMeta.label}
                         </span>
                       </td>
                       <td className="px-4 py-3 whitespace-nowrap text-xs text-slate-600">
-                        {item.entityType} #{item.entityId}
+                        {formatEntity(item.entityType, item.entityId)}
                       </td>
                       <td className="px-4 py-3 text-slate-700">
                         <div className="font-medium">{renderAuditDetails(item)}</div>
                       </td>
                     </tr>
-                  ))
+                    );
+                  })
                 )}
               </tbody>
             </table>
@@ -295,11 +392,11 @@ const AuditMonitoring: React.FC = () => {
             <table className="w-full text-left border-collapse text-sm">
               <thead>
                 <tr className="bg-slate-50 text-slate-600 text-xs uppercase tracking-wider border-b border-slate-200">
-                  <th className="px-4 py-3 font-semibold">Thời điểm (UTC)</th>
-                  <th className="px-4 py-3 font-semibold">Nguồn</th>
-                  <th className="px-4 py-3 font-semibold">Mã lỗi</th>
-                  <th className="px-4 py-3 font-semibold">HTTP</th>
-                  <th className="px-4 py-3 font-semibold">Mã truy vết</th>
+                  <th className="px-4 py-3 font-semibold whitespace-nowrap">Thời điểm</th>
+                  <th className="px-4 py-3 font-semibold whitespace-nowrap">Nguồn</th>
+                  <th className="px-4 py-3 font-semibold whitespace-nowrap">Mã lỗi</th>
+                  <th className="px-4 py-3 font-semibold whitespace-nowrap">HTTP</th>
+                  <th className="px-4 py-3 font-semibold whitespace-nowrap">Mã truy vết</th>
                   <th className="px-4 py-3 font-semibold">Mô tả</th>
                 </tr>
               </thead>
@@ -320,11 +417,11 @@ const AuditMonitoring: React.FC = () => {
                   monitoringItems.map((ev) => (
                     <tr key={ev.monitoringEventId} className="hover:bg-slate-50/60">
                       <td className="px-4 py-3 whitespace-nowrap text-xs text-slate-600 font-mono">
-                        {formatUtc(ev.createdAt)}
+                        {formatVnTime(ev.createdAt)}
                       </td>
                       <td className="px-4 py-3 whitespace-nowrap">
                         <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-amber-50 text-amber-800 border border-amber-200">
-                          {ev.source}
+                          {SOURCE_LABELS[ev.source] || ev.source}
                         </span>
                       </td>
                       <td className="px-4 py-3 whitespace-nowrap font-mono text-xs text-rose-700 font-semibold">
