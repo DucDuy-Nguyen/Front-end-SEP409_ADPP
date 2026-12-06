@@ -5,6 +5,8 @@ import {
   AssignMatchJudgeRequest,
   CompetitionDetail,
   CompetitionImageResult,
+  CompetitionCriteriaWeights,
+  UpdateCriteriaWeightsRequest,
   CompetitionDocumentDto,
   CompetitionReviewResponse,
   CompetitionTopicDto,
@@ -86,6 +88,19 @@ const competitionApi = {
   /** Owner or admin; data.imageUrl is null afterwards. */
   deleteImage: (id: number | string): Promise<ApiResponse<CompetitionImageResult>> =>
     axiosClient.delete(`/competitions/${id}/image`),
+
+  // ── Scoring criteria weights ─────────────────────────────────
+  /** Anyone; the creator also sees a Draft competition. */
+  getCriteriaWeights: (id: number | string): Promise<ApiResponse<CompetitionCriteriaWeights>> =>
+    axiosClient.get(`/competitions/${id}/criteria-weights`),
+
+  /** Every criterion of the GET once, 0–100 with ≤ 2 decimals, total exactly 100. 400 invalid, 403 not the owner, 409 locked or started. */
+  updateCriteriaWeights: (id: number | string, body: UpdateCriteriaWeightsRequest): Promise<ApiResponse<CompetitionCriteriaWeights>> =>
+    axiosClient.put(`/competitions/${id}/criteria-weights`, body),
+
+  /** Back to the system default. */
+  resetCriteriaWeights: (id: number | string): Promise<ApiResponse<CompetitionCriteriaWeights>> =>
+    axiosClient.delete(`/competitions/${id}/criteria-weights`),
 
   deleteDocument: (id: number | string, documentId: number | string): Promise<ApiResponse<object>> =>
     axiosClient.delete(`/competitions/${id}/documents/${documentId}`),

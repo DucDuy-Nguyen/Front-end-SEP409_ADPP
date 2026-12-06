@@ -724,3 +724,28 @@ export interface CompetitionImageResult {
   imageUrl: string | null;
   imageUpdatedAt?: string | null;
 }
+
+/** One AI scoring criterion of a competition and its share of the match score. */
+export interface CriterionWeight {
+  criteriaId: number;
+  criterionCode: string;
+  criteriaName: string;
+  description?: string | null;
+  maxScore: number;
+  /** 0–100, at most 2 decimals; the criteria add up to exactly 100. */
+  weightPercent: number;
+}
+
+/** GET/PUT/DELETE /competitions/{id}/criteria-weights. */
+export interface CompetitionCriteriaWeights {
+  competitionId: number;
+  /** false: the system default is used. */
+  isCustom: boolean;
+  /** The creator, the competition not blocked and not Ongoing/Completed/Cancelled. */
+  canEdit: boolean;
+  criteria: CriterionWeight[];
+}
+
+export interface UpdateCriteriaWeightsRequest {
+  criteria: { criteriaId: number; weightPercent: number }[];
+}

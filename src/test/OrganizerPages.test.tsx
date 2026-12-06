@@ -37,6 +37,9 @@ vi.mock("../api/competitionApi", () => ({
     completeCompetition: vi.fn(),
     cancelCompetition: vi.fn(),
     getBracket: vi.fn(),
+    getCriteriaWeights: vi.fn(),
+    updateCriteriaWeights: vi.fn(),
+    resetCriteriaWeights: vi.fn(),
   },
 }));
 
@@ -342,6 +345,7 @@ describe("Organizer pages", () => {
       "Tổng quan",
       "Duyệt giải",
       "Đề thi",
+      "Tiêu chí chấm",
       "Người đăng ký",
       "Giám khảo",
       "Sơ đồ thi đấu",
@@ -349,6 +353,40 @@ describe("Organizer pages", () => {
       "Phiên thi đấu",
       "Giấy chứng nhận",
     ]);
+  });
+
+  it("Tiêu chí chấm with unsaved weights asks before switching tab; Ở lại keeps it, Rời đi switches", async () => {
+    const LocationProbe = () => <p data-testid="location">{useLocation().pathname}</p>;
+    org.getMyCompetitions.mockResolvedValue(ok([item()]) as never);
+    comp.getCompetitionById.mockResolvedValue(ok(detail()) as never);
+    comp.getCriteriaWeights.mockResolvedValue(
+      ok({
+        competitionId: 5,
+        isCustom: false,
+        canEdit: true,
+        criteria: [1, 2, 3].map((n) => ({ criteriaId: n, criterionCode: `C${n}`, criteriaName: `Tiêu chí ${n}`, maxScore: 10, weightPercent: n === 1 ? 33.34 : 33.33 })),
+      }) as never
+    );
+    render(
+      <MemoryRouter initialEntries={["/organizer/competitions/5/scoring"]}>
+        <Routes>
+          <Route path="/organizer/competitions/:id" element={<><OrganizerCompetitionDetail /><LocationProbe /></>} />
+          <Route path="/organizer/competitions/:id/:tab" element={<><OrganizerCompetitionDetail /><LocationProbe /></>} />
+        </Routes>
+      </MemoryRouter>
+    );
+    fireEvent.change(await screen.findByTestId("weight-slider-1"), { target: { value: "5000" } });
+
+    fireEvent.click(screen.getByRole("tab", { name: "Giám khảo" }));
+    expect(await screen.findByRole("dialog")).toHaveTextContent("Bỏ thay đổi chưa lưu?");
+    expect(screen.getByTestId("location")).toHaveTextContent(/\/scoring$/);
+    fireEvent.click(screen.getByRole("button", { name: "Ở lại" }));
+    expect(screen.getByTestId("weight-slider-1")).toHaveValue("5000");
+
+    fireEvent.click(screen.getByRole("tab", { name: "Giám khảo" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Rời đi" }));
+    expect(await screen.findByRole("tab", { name: "Giám khảo", selected: true })).toBeInTheDocument();
+    expect(screen.getByTestId("location")).toHaveTextContent(/\/judges$/);
   });
 
   it("a judge opening an owner-only tab by URL gets Tổng quan", async () => {
