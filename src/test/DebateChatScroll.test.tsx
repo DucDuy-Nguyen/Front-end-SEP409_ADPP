@@ -36,6 +36,7 @@ describe("DebateChat auto-scroll", () => {
   beforeEach(() => {
     scrollSpy.mockClear();
     window.HTMLElement.prototype.scrollIntoView = scrollSpy;
+    window.HTMLElement.prototype.scrollTo = scrollSpy;
   });
 
   it("scrolls to the end once when the page is entered", () => {
@@ -114,6 +115,7 @@ describe("DebateChat auto-scroll", () => {
 describe("DebateChat live AI speech", () => {
   it("scrolls without any state update while the speech streams in", () => {
     window.HTMLElement.prototype.scrollIntoView = scrollSpy;
+    window.HTMLElement.prototype.scrollTo = scrollSpy;
     const messages = [message("m1", "Debater")];
     const { rerender } = render(<DebateChat {...baseProps} messages={messages} liveAiSpeech="Xin" />);
     setScrollPosition(0);
