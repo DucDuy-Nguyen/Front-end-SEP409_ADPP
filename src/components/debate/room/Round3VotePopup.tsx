@@ -2,11 +2,12 @@ import React, { useEffect, useRef, useState } from "react";
 import { GripHorizontal, Minimize2, Maximize2 } from "lucide-react";
 
 export interface Round3VoteCandidate {
-  userId: string | number;
+  userId?: string | number | null;
   speakerName?: string | null;
 }
 
 interface Round3VotePopupProps {
+  roundNumber?: number;
   candidates: Round3VoteCandidate[];
   currentUserId?: string | number | null;
   myNumericUserId?: number | null;
@@ -21,6 +22,7 @@ const POPUP_WIDTH = 440;
 const EDGE_MARGIN = 12;
 
 const Round3VotePopup: React.FC<Round3VotePopupProps> = ({
+  roundNumber = 3,
   candidates,
   currentUserId,
   myNumericUserId,
@@ -131,7 +133,7 @@ const Round3VotePopup: React.FC<Round3VotePopupProps> = ({
         <div className="flex items-center gap-2 min-w-0">
           <GripHorizontal size={15} className="shrink-0 text-emerald-100" aria-hidden="true" />
           <p className="truncate text-[11px] font-bold uppercase tracking-wider text-white">
-            Bỏ phiếu người nói Vòng 3
+            Bỏ phiếu người nói Vòng {roundNumber}
           </p>
           {selectedSpeakerName && (
             <span className="shrink-0 inline-flex items-center rounded-full bg-white/20 px-2 py-0.5 text-[10px] font-bold text-white">
@@ -186,9 +188,9 @@ const Round3VotePopup: React.FC<Round3VotePopupProps> = ({
                     </p>
                     <p className="text-[10px] text-slate-600 dark:text-emerald-200/75">
                       {isLockedPick
-                        ? "Đồng thuận 2/2 — Người nói Vòng 3"
+                        ? `Đồng thuận 2/2 — Người nói Vòng ${roundNumber}${isMyChoice ? " (Bấm để bỏ chọn)" : ""}`
                         : isMyChoice
-                          ? "Bạn đã chọn người này"
+                          ? "Bạn đã chọn · Bấm lại để bỏ chọn"
                           : "Bấm để bỏ phiếu"}
                     </p>
                   </div>

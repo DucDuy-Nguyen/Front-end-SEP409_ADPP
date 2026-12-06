@@ -95,8 +95,11 @@ export class TeamCall {
       this.fail();
       return;
     }
-    // A clone: hanging up stops the clone only, the recording and the speech-to-text keep the original
+    // A clone: hanging up stops the clone only, the recording and the speech-to-text keep the original.
+    // Force enabled = true because useRoomVideo mutes the shared source track while teamCall is active,
+    // and MediaStreamTrack.clone() inherits the source track's enabled state.
     this.localTrack = source.clone();
+    this.localTrack.enabled = true;
     const config: RTCConfiguration = { iceServers: this.opts.iceServers };
     const pc = this.opts.createPeerConnection ? this.opts.createPeerConnection(config) : new RTCPeerConnection(config);
     this.pc = pc;
@@ -266,6 +269,8 @@ export class TeamCall {
     if (!this.audio) {
       const audio = document.createElement("audio");
       audio.autoplay = true;
+      audio.muted = false;
+      audio.volume = 1;
       audio.hidden = true;
       audio.setAttribute("data-testid", "team-call-audio");
       document.body.appendChild(audio);

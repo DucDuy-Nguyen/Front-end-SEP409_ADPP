@@ -67,7 +67,7 @@ const AbandonmentStatusBanner: React.FC<AbandonmentStatusBannerProps> = ({
         <XCircle size={18} className="shrink-0 text-slate-600 dark:text-slate-300" aria-hidden="true" />
         <div className="min-w-0">
           <p className="text-xs font-bold text-slate-900 dark:text-slate-100">
-            The match has been cancelled due to player abandonment.
+            Trận đấu đã bị hủy do có người chơi rời trận hoặc mất kết nối quá thời gian chờ.
           </p>
           {endReason && (
             <p className="text-[11px] text-slate-600 dark:text-slate-400 mt-0.5">{endReason}</p>
@@ -82,10 +82,10 @@ const AbandonmentStatusBanner: React.FC<AbandonmentStatusBannerProps> = ({
     const normalizedWinner = winnerSide ? winnerSide.toUpperCase() : null;
     const didMySideWin = Boolean(normalizedMySide && normalizedWinner && normalizedMySide === normalizedWinner);
     const headline = didMySideWin
-      ? "Your opponent has forfeited the match."
+      ? "Đối thủ đã bị xử thua do bỏ trận."
       : normalizedMySide
-        ? "Your team has lost due to player abandonment."
-        : `Match ended by forfeit (${normalizedWinner ?? "—"} wins).`;
+        ? "Phe của bạn đã bị xử thua do có người chơi rời trận."
+        : `Trận đấu kết thúc do xử thua (Phe ${normalizedWinner ?? "—"} thắng).`;
 
     return (
       <div
@@ -127,12 +127,12 @@ const AbandonmentStatusBanner: React.FC<AbandonmentStatusBannerProps> = ({
   const isWholeTeam = abandonmentType === "WholeTeamAbsent";
 
   const bannerMessage = isBothSides
-    ? "Both teams have missing players. The match will be cancelled if they do not return."
+    ? "Cả hai phe đều có người chơi vắng mặt. Trận đấu sẽ bị hủy nếu không quay lại kịp."
     : hasUnexpected
-      ? "A player has lost connection. Additional reconnection time has been granted."
+      ? "Có người chơi bị mất kết nối mạng. Đã cộng thêm thời gian chờ kết nối lại."
       : isWholeTeam
-        ? "An entire team has left the match. Waiting for reconnection."
-        : "A player has left the match. Waiting for reconnection.";
+        ? "Cả đội đang vắng mặt. Đang chờ người chơi quay lại."
+        : "Có người chơi đã rời trận đấu. Đang chờ người chơi quay lại.";
 
   const isUrgent = secondsLeft != null && secondsLeft <= 15;
 
@@ -159,10 +159,10 @@ const AbandonmentStatusBanner: React.FC<AbandonmentStatusBannerProps> = ({
               const sideLabel = Number(p.side) === 1 ? "PRO" : "CON";
               const statusLabel =
                 p.connectionStatus === "Disconnected"
-                  ? "Disconnected"
+                  ? "Mất kết nối"
                   : p.connectionStatus === "Reconnecting"
-                    ? "Reconnecting"
-                    : "Left Match";
+                    ? "Đang kết nối lại"
+                    : "Đã rời trận";
               return (
                 <span
                   key={p.participantId}
@@ -204,7 +204,7 @@ const AbandonmentStatusBanner: React.FC<AbandonmentStatusBannerProps> = ({
             className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 px-3 py-1.5 text-xs font-bold text-white shadow-xs transition-colors cursor-pointer"
           >
             {isRejoining ? <Loader2 size={13} className="animate-spin" aria-hidden="true" /> : <LogIn size={13} aria-hidden="true" />}
-            <span>Rejoin Match</span>
+            <span>Quay lại trận đấu</span>
           </button>
         )}
 

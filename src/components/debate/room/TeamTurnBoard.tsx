@@ -115,10 +115,11 @@ const TeamTurnBoard: React.FC<TeamTurnBoardProps> = ({
     const nextPool = nextSideIsPro ? proParticipants : conParticipants;
     const nextR1Id = nextSideIsPro ? proR1UserId : conR1UserId;
 
-    const proR3OverrideId = currentRound === 3 ? (round3ProSpeaker?.userId ?? (currentIsPro ? expectedSpeakerUserId : null)) : (currentIsPro ? expectedSpeakerUserId : null);
-    const proR3OverrideName = currentRound === 3 ? (round3ProSpeaker?.name ?? (currentIsPro ? expectedSpeakerName : null)) : (currentIsPro ? expectedSpeakerName : null);
-    const conR3OverrideId = currentRound === 3 ? (round3ConSpeaker?.userId ?? (!currentIsPro ? expectedSpeakerUserId : null)) : (!currentIsPro ? expectedSpeakerUserId : null);
-    const conR3OverrideName = currentRound === 3 ? (round3ConSpeaker?.name ?? (!currentIsPro ? expectedSpeakerName : null)) : (!currentIsPro ? expectedSpeakerName : null);
+    const isVotedRound = currentRound === 1 || currentRound === 3;
+    const proR3OverrideId = isVotedRound ? (round3ProSpeaker?.userId ?? (currentIsPro ? expectedSpeakerUserId : null)) : (currentIsPro ? expectedSpeakerUserId : null);
+    const proR3OverrideName = isVotedRound ? (round3ProSpeaker?.name ?? (currentIsPro ? expectedSpeakerName : null)) : (currentIsPro ? expectedSpeakerName : null);
+    const conR3OverrideId = isVotedRound ? (round3ConSpeaker?.userId ?? (!currentIsPro ? expectedSpeakerUserId : null)) : (!currentIsPro ? expectedSpeakerUserId : null);
+    const conR3OverrideName = isVotedRound ? (round3ConSpeaker?.name ?? (!currentIsPro ? expectedSpeakerName : null)) : (!currentIsPro ? expectedSpeakerName : null);
 
     const activeOverrideId = currentIsPro ? proR3OverrideId : conR3OverrideId;
     const activeOverrideName = currentIsPro ? proR3OverrideName : conR3OverrideName;

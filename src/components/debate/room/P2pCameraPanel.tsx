@@ -138,7 +138,7 @@ const RemoteVideoTile: React.FC<{
             {(peer.connectionStatus === "Disconnected" || peer.connectionStatus === "LeftMatch") && (
               <span
                 data-testid={`p2p-peer-disconnected-icon-${peer.userId}`}
-                title={peer.connectionStatus === "Disconnected" ? "Disconnected" : "Left Match"}
+                title={peer.connectionStatus === "Disconnected" ? "Mất kết nối" : "Đã rời trận"}
                 className="absolute -bottom-1 -right-1 w-5 h-5 rounded-full bg-rose-600 text-white border-2 border-slate-950 flex items-center justify-center"
               >
                 {peer.connectionStatus === "Disconnected" ? <WifiOff size={10} /> : <LogOut size={10} />}
@@ -227,10 +227,10 @@ const RemoteVideoTile: React.FC<{
           )}
           <span>
             {peer.connectionStatus === "Disconnected"
-              ? "Disconnected"
+              ? "Mất kết nối"
               : peer.connectionStatus === "Reconnecting"
-                ? "Reconnecting"
-                : "Left Match"}
+                ? "Đang kết nối lại"
+                : "Đã rời trận"}
           </span>
         </div>
       )}
