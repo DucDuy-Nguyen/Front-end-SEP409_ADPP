@@ -163,13 +163,13 @@ const AiCameraPanel: React.FC<AiCameraPanelProps> = ({
           autoPlay
           playsInline
           muted
-          className={`w-full h-full object-cover ${showVideo ? "block" : "hidden"}`}
+          className={`w-full h-full object-cover -scale-x-100 ${showVideo ? "block" : "hidden"}`}
         />
         <canvas
           ref={overlayCanvasRef}
           width={320}
           height={240}
-          className={`absolute inset-0 w-full h-full pointer-events-none ${showVideo ? "block" : "hidden"}`}
+          className={`absolute inset-0 w-full h-full pointer-events-none -scale-x-100 ${showVideo ? "block" : "hidden"}`}
         />
 
         {/* Video Overlay Badges */}
