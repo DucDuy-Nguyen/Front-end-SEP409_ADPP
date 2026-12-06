@@ -5,6 +5,7 @@ import AppToast from "../../../../components/common/AppToast";
 import ReviewStatusCard from "../../../../components/competition/review/ReviewStatusCard";
 import ReviewDocumentList from "../../../../components/competition/review/ReviewDocumentList";
 import { useNotificationCreated } from "../../../../hooks/useNotificationCreated";
+import { useCompetitionUpdated } from "../../../../hooks/useCompetitionStarted";
 import { useOrganizerTerms, TERMS_UPDATED_NOTICE } from "../../../../components/terms/OrganizerTermsGate";
 import TermsModal from "../../../../components/terms/TermsModal";
 import termsApi from "../../../../api/termsApi";
@@ -101,6 +102,14 @@ const ReviewTab: React.FC<Props> = ({ competition, onChanged, initialNotice }) =
     if (Number((n.data as { competitionId?: unknown } | null)?.competitionId) !== Number(id)) return;
     void load(true);
     void onChanged();
+  });
+
+  useCompetitionUpdated((e) => {
+    if (Number(e.competitionId) !== Number(id)) return;
+    if (e.kind === "review" || e.kind === "status") {
+      void load(true);
+      void onChanged();
+    }
   });
 
   // The type to offer first: a required one that is still missing

@@ -7,7 +7,7 @@ import { badge, errorMessage, fieldClass, primaryBtn, roleLabel, surface } from 
 import { reviewPath, useFromHere } from "../shared/organizerNav";
 import { DECISION_LABEL } from "../Review/reviewLogic";
 import { MatchStatusBadge } from "../../../components/competition/bracket/BracketMatchCard";
-import { useMyMatchEvents } from "../../../hooks/useCompetitionStarted";
+import { useCompetitionUpdated, useMyMatchEvents } from "../../../hooks/useCompetitionStarted";
 import { useNotificationCreated } from "../../../hooks/useNotificationCreated";
 import { formatMatchTime } from "../../../utils/competitionTime";
 import { parseApiDate } from "../../../utils/formatDate";
@@ -118,6 +118,16 @@ const JudgingQueue: React.FC = () => {
       }
     },
     onForfeited: () => void load(true),
+  });
+
+  useCompetitionUpdated((e) => {
+    if (e.kind === "judges" || e.kind === "cancelled" || e.kind === "status") {
+      void load(true);
+      organizerApi
+        .getMyCompetitions()
+        .then((res) => setCompetitions(res?.success && Array.isArray(res.data) ? res.data : []))
+        .catch(() => {});
+    }
   });
 
   // Realtime SignalR when invited as Tier-2 judge, assigned a match, or AI finishes grading

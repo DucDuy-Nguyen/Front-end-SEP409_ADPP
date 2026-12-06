@@ -35,6 +35,22 @@ export interface CompetitionStartedEvent {
   startedEarly: boolean;
 }
 
+/** Broadcast when a competition is published, changes lifecycle status, or moderation visibility changes. */
+export interface CompetitionListChangedEvent {
+  competitionId: number;
+  reason: string;
+  status?: string | null;
+  occurredAt?: string;
+}
+
+/** Broadcast when a competition's bracket, slots, judges, or status changes. */
+export interface CompetitionUpdatedEvent {
+  competitionId: number;
+  kind: "bracket" | "slots" | "judges" | "cancelled" | "status" | string;
+  payload?: Record<string, unknown> | null;
+  occurredAt?: string;
+}
+
 /** A match room is ready (session prepared). */
 export interface CompetitionMatchReadyEvent {
   competitionId: number;
@@ -153,6 +169,8 @@ class CreditHubService {
   private entitlementListeners = new Set<EntitlementListener>();
   private reconnectListeners = new Set<ReconnectListener>();
   private competitionStartedListeners = new Set<CompetitionStartedListener>();
+  private competitionListChangedListeners = new Set<(event: CompetitionListChangedEvent) => void>();
+  private competitionUpdatedListeners = new Set<(event: CompetitionUpdatedEvent) => void>();
   private matchReadyListeners = new Set<(event: CompetitionMatchReadyEvent) => void>();
   private matchScheduledListeners = new Set<(event: CompetitionMatchScheduledEvent) => void>();
   private matchCheckInListeners = new Set<(event: CompetitionMatchCheckInEvent) => void>();
@@ -166,8 +184,31 @@ class CreditHubService {
   private challengeUpdatedListeners = new Set<(event: ChallengeUpdatedEvent) => void>();
   private startPromise: Promise<void> | null = null;
   private opQueue: Promise<void> = Promise.resolve();
+  private manualDisconnect = false;
+  private retryTimer: ReturnType<typeof setTimeout> | null = null;
+  private hadFailedOrClosed = false;
+
+  private clearRetryTimer() {
+    if (this.retryTimer !== null) {
+      clearTimeout(this.retryTimer);
+      this.retryTimer = null;
+    }
+  }
+
+  private scheduleRetry() {
+    if (this.manualDisconnect || !getToken() || typeof window === "undefined") return;
+    if (this.retryTimer !== null) return;
+    this.retryTimer = setTimeout(() => {
+      this.retryTimer = null;
+      if (!this.manualDisconnect && getToken()) {
+        void this.connect();
+      }
+    }, 5000);
+  }
 
   public connect(): Promise<void> {
+    this.manualDisconnect = false;
+    this.clearRetryTimer();
     this.opQueue = this.opQueue
       .catch(() => {})
       .then(() => this.connectInternal());
@@ -194,7 +235,13 @@ class CreditHubService {
         accessTokenFactory: () => getToken() || "",
         transport: signalR.HttpTransportType.WebSockets | signalR.HttpTransportType.LongPolling,
       })
-      .withAutomaticReconnect([0, 1000, 3000, 5000, 10000])
+      .withAutomaticReconnect({
+        nextRetryDelayInMilliseconds: (ctx) => {
+          if (this.manualDisconnect || !getToken()) return null;
+          const delays = [0, 1000, 2000, 3000, 5000];
+          return delays[Math.min(ctx.previousRetryCount, delays.length - 1)];
+        },
+      })
       .configureLogging(signalR.LogLevel.Warning)
       .build();
 
@@ -236,6 +283,8 @@ class CreditHubService {
     conn.on("IntegrityEventRecorded", () => {});
 
     conn.on("CompetitionStarted", (data: CompetitionStartedEvent) => this.emitCompetitionStarted(data));
+    conn.on("CompetitionListChanged", (data: CompetitionListChangedEvent) => this.emitCompetitionListChanged(data));
+    conn.on("CompetitionUpdated", (data: CompetitionUpdatedEvent) => this.emitCompetitionUpdated(data));
     conn.on("CompetitionMatchReady", (data: CompetitionMatchReadyEvent) => this.emitMatchReady(data));
     conn.on("CompetitionMatchScheduled", (data: CompetitionMatchScheduledEvent) => this.emitMatchScheduled(data));
     conn.on("CompetitionMatchCheckIn", (data: CompetitionMatchCheckInEvent) => this.emitMatchCheckIn(data));
@@ -250,6 +299,7 @@ class CreditHubService {
     conn.on("ChallengeUpdated", (data: ChallengeUpdatedEvent) => this.emitChallengeUpdated(data));
 
     conn.onreconnected(() => {
+      this.hadFailedOrClosed = false;
       this.reconnectListeners.forEach((listener) => {
         try {
           listener();
@@ -259,12 +309,37 @@ class CreditHubService {
       });
     });
 
+    conn.onclose(() => {
+      if (this.connection === conn) {
+        this.connection = null;
+      }
+      if (!this.manualDisconnect && getToken()) {
+        this.hadFailedOrClosed = true;
+        this.scheduleRetry();
+      }
+    });
+
     const startOp = conn.start();
     this.startPromise = startOp;
     try {
       await startOp;
+      if (this.hadFailedOrClosed) {
+        this.hadFailedOrClosed = false;
+        this.reconnectListeners.forEach((listener) => {
+          try {
+            listener();
+          } catch (e) {
+            console.error("Error in reconnect listener:", e);
+          }
+        });
+      }
     } catch (err: unknown) {
-      console.warn("CreditHub SignalR connection failed, will rely on polling/manual updates:", err);
+      console.warn("CreditHub SignalR connection failed, retrying in 5s:", err);
+      if (this.connection === conn) {
+        this.connection = null;
+      }
+      this.hadFailedOrClosed = true;
+      this.scheduleRetry();
     } finally {
       if (this.startPromise === startOp) {
         this.startPromise = null;
@@ -273,6 +348,8 @@ class CreditHubService {
   }
 
   public disconnect(): Promise<void> {
+    this.manualDisconnect = true;
+    this.clearRetryTimer();
     this.opQueue = this.opQueue
       .catch(() => {})
       .then(() => this.disconnectInternal());
@@ -320,6 +397,28 @@ class CreditHubService {
         console.error("Error in CompetitionStarted listener:", e);
       }
     });
+  }
+
+  public emitCompetitionListChanged(event: CompetitionListChangedEvent) {
+    this.emit(this.competitionListChangedListeners, event, "CompetitionListChanged");
+  }
+
+  public onCompetitionListChanged(listener: (event: CompetitionListChangedEvent) => void): () => void {
+    this.competitionListChangedListeners.add(listener);
+    return () => {
+      this.competitionListChangedListeners.delete(listener);
+    };
+  }
+
+  public emitCompetitionUpdated(event: CompetitionUpdatedEvent) {
+    this.emit(this.competitionUpdatedListeners, event, "CompetitionUpdated");
+  }
+
+  public onCompetitionUpdated(listener: (event: CompetitionUpdatedEvent) => void): () => void {
+    this.competitionUpdatedListeners.add(listener);
+    return () => {
+      this.competitionUpdatedListeners.delete(listener);
+    };
   }
 
   private emit<T>(listeners: Set<(event: T) => void>, event: T, name: string) {

@@ -21,6 +21,7 @@ import certificateApi from "../../../../api/certificateApi";
 import competitionApi from "../../../../api/competitionApi";
 import AppToast from "../../../../components/common/AppToast";
 import CertificateCardPreview from "../../../../components/competition/certificate/CertificateCardPreview";
+import { useNotificationCreated } from "../../../../hooks/useNotificationCreated";
 import type { CompetitionDetail, CompetitionDocumentDto } from "../../../../types";
 import type {
   CertificateDto,
@@ -139,6 +140,18 @@ const CertificateTab: React.FC<Props> = ({ competition }) => {
   useEffect(() => {
     void loadData();
   }, [loadData]);
+
+  useNotificationCreated((n) => {
+    const notifCompId = Number((n.data as { competitionId?: unknown } | null)?.competitionId);
+    if (notifCompId !== id) return;
+    if (
+      n.type === "CERTIFICATE_ISSUED" ||
+      n.type === "CERTIFICATE_REVOKED" ||
+      n.type === "COMPETITION_CERTIFICATES_READY"
+    ) {
+      void loadData(true);
+    }
+  });
 
   const selectAndScrollToPreview = (data: CertificateRenderData) => {
     setPreviewData(data);

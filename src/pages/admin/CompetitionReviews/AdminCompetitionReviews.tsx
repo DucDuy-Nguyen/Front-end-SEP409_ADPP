@@ -6,6 +6,7 @@ import AppToast from "../../../components/common/AppToast";
 import CompetitionCover from "../../../components/competition/cover/CompetitionCover";
 import { useDebounce } from "../../../hooks/useDebounce";
 import { useNotificationCreated } from "../../../hooks/useNotificationCreated";
+import { useCompetitionUpdated } from "../../../hooks/useCompetitionStarted";
 import type { AdminCompetitionReviewItem, AdminCompetitionReviewList, AdminReviewStatusFilter } from "../../../types/competitionReview.types";
 import { formatLocalDateTime } from "../../../utils/competitionTime";
 import { approvalLabel, approvalTone, hoursUntil } from "../../../utils/competitionReview";
@@ -80,6 +81,12 @@ const AdminCompetitionReviews: React.FC = () => {
 
   useNotificationCreated((n) => {
     if (n.type === "COMPETITION_REVIEW_SUBMITTED") {
+      void load();
+    }
+  });
+
+  useCompetitionUpdated((e) => {
+    if (e.kind === "review" || e.kind === "status" || e.kind === "cancelled") {
       void load();
     }
   });

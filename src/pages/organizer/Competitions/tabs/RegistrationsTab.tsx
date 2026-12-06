@@ -2,6 +2,8 @@ import React, { useCallback, useEffect, useState } from "react";
 import { AlertCircle, CheckCircle2, Loader2, UserPlus, X } from "lucide-react";
 import competitionApi from "../../../../api/competitionApi";
 import organizerApi from "../../../../api/organizerApi";
+import { useCompetitionUpdated } from "../../../../hooks/useCompetitionStarted";
+import { useNotificationCreated } from "../../../../hooks/useNotificationCreated";
 import { CompetitionDetail, CompetitionRegistration } from "../../../../types";
 import { formatDateTime } from "../../../../utils/formatDate";
 import TeamsTab from "./TeamsTab";
@@ -69,6 +71,29 @@ const RegistrationsTab: React.FC<Props> = ({ competition, onPendingChanged }) =>
   useEffect(() => {
     void load();
   }, [load]);
+
+  useCompetitionUpdated((e) => {
+    if (isTeam || Number(e.competitionId) !== id) return;
+    if (e.kind === "slots") {
+      void load();
+      onPendingChanged?.();
+    } else if (e.kind === "bracket") {
+      competitionApi
+        .getBracket(id)
+        .then((res) => setHasBracket(Boolean(res?.success && res.data && !res.data.isPreview && res.data.rounds.length > 0)))
+        .catch(() => setHasBracket(false));
+    }
+  });
+
+  useNotificationCreated((n) => {
+    if (isTeam) return;
+    const notifCompId = Number((n.data as { competitionId?: unknown } | null)?.competitionId);
+    if (notifCompId !== id) return;
+    if (n.type === "COMPETITION_REGISTRATION_RECEIVED" || n.type === "COMPETITION_REGISTRATION_WITHDRAWN") {
+      void load();
+      onPendingChanged?.();
+    }
+  });
 
   // "Add participant" is only for individual competitions without a bracket yet.
   useEffect(() => {

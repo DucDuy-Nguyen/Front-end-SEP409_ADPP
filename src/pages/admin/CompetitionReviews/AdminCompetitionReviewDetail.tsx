@@ -7,6 +7,7 @@ import AdminCoverPanel from "../../../components/competition/cover/AdminCoverPan
 import ModerationDialog, { MODERATION_COPY } from "../../../components/competition/moderation/ModerationDialog";
 import ReviewDocumentList from "../../../components/competition/review/ReviewDocumentList";
 import ReviewStatusCard from "../../../components/competition/review/ReviewStatusCard";
+import { useCompetitionUpdated } from "../../../hooks/useCompetitionStarted";
 import type { AdminCompetitionReviewDetail } from "../../../types/competitionReview.types";
 import { formatLocalDateTime } from "../../../utils/competitionTime";
 import DialogError from "../../organizer/shared/DialogError";
@@ -142,6 +143,13 @@ const AdminCompetitionReviewDetailPage: React.FC = () => {
     setLoading(true);
     void load();
   }, [load]);
+
+  useCompetitionUpdated((e) => {
+    if (Number(e.competitionId) !== Number(id)) return;
+    if (e.kind === "review" || e.kind === "status" || e.kind === "cancelled") {
+      void load();
+    }
+  });
 
   const submit = async (note: string) => {
     if (!decision) return;

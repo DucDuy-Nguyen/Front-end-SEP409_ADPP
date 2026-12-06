@@ -9,6 +9,8 @@ import {
   type CompetitionMatchScheduledEvent,
   type CompetitionMatchStatusChangedEvent,
   type CompetitionStartedEvent,
+  type CompetitionListChangedEvent,
+  type CompetitionUpdatedEvent,
   type CompetitionMatchTimingChangedEvent,
   type MatchTopicRevealedEvent,
 } from "../services/creditHub";
@@ -18,6 +20,20 @@ export const useCompetitionStarted = (handler: (event: CompetitionStartedEvent) 
   const latest = useRef(handler);
   latest.current = handler;
   useEffect(() => creditHub.onCompetitionStarted((e) => latest.current(e)), []);
+};
+
+/** Runs on every "CompetitionListChanged" broadcast from the hub; removed on unmount. */
+export const useCompetitionListChanged = (handler: (event: CompetitionListChangedEvent) => void) => {
+  const latest = useRef(handler);
+  latest.current = handler;
+  useEffect(() => creditHub.onCompetitionListChanged((e) => latest.current(e)), []);
+};
+
+/** Runs on every "CompetitionUpdated" broadcast from the hub; removed on unmount. */
+export const useCompetitionUpdated = (handler: (event: CompetitionUpdatedEvent) => void) => {
+  const latest = useRef(handler);
+  latest.current = handler;
+  useEffect(() => creditHub.onCompetitionUpdated((e) => latest.current(e)), []);
 };
 
 export default useCompetitionStarted;

@@ -5,6 +5,7 @@ import competitionApi from "../../../api/competitionApi";
 import organizerApi from "../../../api/organizerApi";
 import { useAuth } from "../../../hooks/useAuth";
 import { useNotificationCreated } from "../../../hooks/useNotificationCreated";
+import { useCompetitionUpdated } from "../../../hooks/useCompetitionStarted";
 import ModerationBanner from "../../../components/competition/moderation/ModerationBanner";
 import CompetitionCover from "../../../components/competition/cover/CompetitionCover";
 import CompetitionCoverEditor from "../../../components/competition/cover/CompetitionCoverEditor";
@@ -91,10 +92,39 @@ const OrganizerCompetitionDetail: React.FC = () => {
     }
   }, [id]);
 
-  // An admin hid, blocked or released this competition: show it now
+  // An admin hid, blocked or released this competition, or registrations/certificates changed: refresh now
   useNotificationCreated((n) => {
-    if (!["COMPETITION_BLOCKED", "COMPETITION_UNBLOCKED", "COMPETITION_HIDDEN", "COMPETITION_UNHIDDEN"].includes(n.type)) return;
-    if (Number((n.data as { competitionId?: unknown } | null)?.competitionId) === Number(id)) void loadCompetition();
+    const notifCompId = Number((n.data as { competitionId?: unknown } | null)?.competitionId);
+    if (notifCompId !== Number(id)) return;
+    if (
+      [
+        "COMPETITION_BLOCKED",
+        "COMPETITION_UNBLOCKED",
+        "COMPETITION_HIDDEN",
+        "COMPETITION_UNHIDDEN",
+        "COMPETITION_APPROVED",
+        "COMPETITION_REVIEW_REJECTED",
+        "COMPETITION_CERTIFICATES_READY",
+      ].includes(n.type)
+    ) {
+      void loadCompetition();
+    } else if (
+      ["COMPETITION_REGISTRATION_RECEIVED", "COMPETITION_REGISTRATION_WITHDRAWN", "TEAM_REGISTRATION_SUBMITTED"].includes(n.type)
+    ) {
+      refreshPendingCount();
+    }
+  });
+
+  useCompetitionUpdated((e) => {
+    if (Number(e.competitionId) !== Number(id)) return;
+    if (e.kind === "judges") {
+      void loadJudges();
+    } else if (e.kind === "slots") {
+      void loadCompetition();
+      refreshPendingCount();
+    } else if (e.kind === "cancelled" || e.kind === "status" || e.kind === "bracket" || e.kind === "review") {
+      void loadCompetition();
+    }
   });
 
   useEffect(() => {

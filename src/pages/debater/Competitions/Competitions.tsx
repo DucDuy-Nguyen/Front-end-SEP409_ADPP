@@ -17,7 +17,7 @@ import { CompetitionListItem, MyCompetition, MyMatch } from "../../../types";
 import CompetitionStatusBadge from "../../../components/competition/CompetitionStatusBadge";
 import CompetitionTypeBadge from "../../../components/competition/CompetitionTypeBadge";
 import MyCompetitionsPanel from "./MyCompetitionsPanel";
-import { useCompetitionStarted, useMyMatchEvents } from "../../../hooks/useCompetitionStarted";
+import { useCompetitionListChanged, useCompetitionStarted, useMyMatchEvents } from "../../../hooks/useCompetitionStarted";
 import { useNotificationCreated } from "../../../hooks/useNotificationCreated";
 import CompetitionTime from "../../../components/competition/common/CompetitionTime";
 import { formatDate } from "../../../utils/formatDate";
@@ -111,6 +111,11 @@ const Competitions: React.FC = () => {
   // A competition started (SignalR): statuses and "my competitions" change
   const [myRefresh, setMyRefresh] = useState(0);
   useCompetitionStarted(() => {
+    void fetchCompetitions();
+    void fetchMyActive();
+    setMyRefresh((k) => k + 1);
+  });
+  useCompetitionListChanged(() => {
     void fetchCompetitions();
     void fetchMyActive();
     setMyRefresh((k) => k + 1);

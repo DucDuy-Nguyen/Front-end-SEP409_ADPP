@@ -2,6 +2,8 @@ import React, { useCallback, useEffect, useId, useRef, useState } from "react";
 import { AlertCircle, Check, Loader2, Lock, MoreHorizontal, UserMinus, Users, X } from "lucide-react";
 import organizerApi from "../../../../api/organizerApi";
 import competitionApi from "../../../../api/competitionApi";
+import { useCompetitionUpdated } from "../../../../hooks/useCompetitionStarted";
+import { useNotificationCreated } from "../../../../hooks/useNotificationCreated";
 import type { OrganizerTeam, OrganizerTeamPlayer, OrganizerTeamsResponse } from "../../../../types";
 import { UserCodeTag } from "../../../../components/common/UserCode";
 import AppToast from "../../../../components/common/AppToast";
@@ -203,6 +205,23 @@ const TeamsTab: React.FC<Props> = ({ competitionId, isOwner, onChanged }) => {
   useEffect(() => {
     void load();
   }, [load]);
+
+  useCompetitionUpdated((e) => {
+    if (Number(e.competitionId) !== competitionId) return;
+    if (e.kind === "slots") {
+      void load();
+      onChangedRef.current?.();
+    }
+  });
+
+  useNotificationCreated((n) => {
+    const notifCompId = Number((n.data as { competitionId?: unknown } | null)?.competitionId);
+    if (notifCompId !== competitionId) return;
+    if (n.type === "TEAM_REGISTRATION_SUBMITTED" || n.type === "TEAM_WITHDRAWN" || n.type === "TEAM_MEMBER_LEFT") {
+      void load();
+      onChangedRef.current?.();
+    }
+  });
 
   const done = async (message: string) => {
     setToast(message);

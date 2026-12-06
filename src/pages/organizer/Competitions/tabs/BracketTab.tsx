@@ -16,7 +16,7 @@ import { closeRegistrationConfirm, openRegistrationConfirm, startConfirm } from 
 import ScheduleSheet from "../../shared/ScheduleSheet";
 import ForfeitSheet from "../../shared/ForfeitSheet";
 import CheckInStatus from "../../../../components/competition/common/CheckInStatus";
-import { useMyMatchEvents } from "../../../../hooks/useCompetitionStarted";
+import { useCompetitionUpdated, useMyMatchEvents } from "../../../../hooks/useCompetitionStarted";
 import { isBefore } from "../../../../utils/competitionTime";
 import StartMatchSheet, { type StartMatchTarget } from "../../shared/StartMatchSheet";
 import ReadyWaitStep, { readyProgressOf } from "../../shared/ReadyWaitStep";
@@ -106,6 +106,13 @@ const BracketTab: React.FC<Props> = ({ competition, judges, isOwner, isJudge = f
   const [scheduling, setScheduling] = useState<BracketMatch | null>(null);
   const [starting, setStarting] = useState<StartMatchTarget | null>(null);
   const [forfeiting, setForfeiting] = useState<BracketMatch | null>(null);
+
+  useCompetitionUpdated((e) => {
+    if (Number(e.competitionId) !== id) return;
+    if (e.kind === "bracket" || e.kind === "cancelled" || e.kind === "judges") {
+      reload();
+    }
+  });
 
   // Live: a check-in updates the marks at once; a forfeit reloads everything
   useMyMatchEvents({

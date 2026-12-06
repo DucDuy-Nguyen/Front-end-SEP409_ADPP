@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import {
   AlertCircle,
   Award,
@@ -13,6 +13,7 @@ import {
 import certificateApi from "../../../api/certificateApi";
 import AppToast from "../../../components/common/AppToast";
 import CertificateCardPreview from "../../../components/competition/certificate/CertificateCardPreview";
+import { useNotificationCreated } from "../../../hooks/useNotificationCreated";
 import type { CertificateDto } from "../../../types/certificate.types";
 import {
   exportCertificatePng,
@@ -31,30 +32,39 @@ const MyCertificatesPage: React.FC = () => {
   const [exportingPng, setExportingPng] = useState(false);
   const [toast, setToast] = useState("");
 
-  useEffect(() => {
-    let cancelled = false;
-    setLoading(true);
-    certificateApi
-      .getMyCertificates()
-      .then((res) => {
-        if (cancelled) return;
-        if (res?.success && Array.isArray(res.data)) {
-          setCerts(res.data);
-          if (res.data.length > 0) setSelected(res.data[0]);
-        } else {
-          setError(res?.message || "Không tải được danh sách chứng nhận.");
-        }
-      })
-      .catch(() => {
-        if (!cancelled) setError("Không tải được danh sách chứng nhận.");
-      })
-      .finally(() => {
-        if (!cancelled) setLoading(false);
-      });
-    return () => {
-      cancelled = true;
-    };
+  const loadCertificates = useCallback(async (silent = false) => {
+    if (!silent) setLoading(true);
+    try {
+      const res = await certificateApi.getMyCertificates();
+      if (res?.success && Array.isArray(res.data)) {
+        setCerts(res.data);
+        setSelected((prev) => {
+          if (prev) {
+            const updated = res.data!.find((c) => c.id === prev.id);
+            if (updated) return updated;
+          }
+          return res.data!.length > 0 ? res.data![0] : null;
+        });
+        setError("");
+      } else {
+        setError(res?.message || "Không tải được danh sách chứng nhận.");
+      }
+    } catch {
+      setError("Không tải được danh sách chứng nhận.");
+    } finally {
+      if (!silent) setLoading(false);
+    }
   }, []);
+
+  useEffect(() => {
+    void loadCertificates();
+  }, [loadCertificates]);
+
+  useNotificationCreated((n) => {
+    if (n.type === "CERTIFICATE_ISSUED" || n.type === "CERTIFICATE_REVOKED") {
+      void loadCertificates(true);
+    }
+  });
 
   const handleDownloadPng = async (cert: CertificateDto) => {
     setExportingPng(true);

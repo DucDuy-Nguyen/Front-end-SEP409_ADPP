@@ -7,6 +7,8 @@ import CompetitionTime from "../../../components/competition/common/CompetitionT
 import CompetitionCover from "../../../components/competition/cover/CompetitionCover";
 import { OrganizerCompetitionItem } from "../../../types";
 import { useAuth } from "../../../hooks/useAuth";
+import { useCompetitionListChanged, useCompetitionUpdated } from "../../../hooks/useCompetitionStarted";
+import { useNotificationCreated } from "../../../hooks/useNotificationCreated";
 import { ROLES } from "../../../utils/constants";
 import { approvalLabel, approvalTone } from "../../../utils/competitionReview";
 import { formatLocalDateTime } from "../../../utils/competitionTime";
@@ -111,6 +113,34 @@ const OrganizerCompetitions: React.FC = () => {
   useEffect(() => {
     void load();
   }, [load]);
+
+  useCompetitionListChanged(() => {
+    void load();
+  });
+
+  useCompetitionUpdated((e) => {
+    if (e.kind === "slots" || e.kind === "judges" || e.kind === "cancelled" || e.kind === "status" || e.kind === "review") {
+      void load();
+    }
+  });
+
+  useNotificationCreated((n) => {
+    if (
+      n.type === "COMPETITION_APPROVED" ||
+      n.type === "COMPETITION_REVIEW_REJECTED" ||
+      n.type === "COMPETITION_BLOCKED" ||
+      n.type === "COMPETITION_UNBLOCKED" ||
+      n.type === "COMPETITION_HIDDEN" ||
+      n.type === "COMPETITION_UNHIDDEN" ||
+      n.type === "COMPETITION_REGISTRATION_RECEIVED" ||
+      n.type === "COMPETITION_REGISTRATION_WITHDRAWN" ||
+      n.type === "TEAM_REGISTRATION_SUBMITTED" ||
+      n.type === "COMPETITION_JUDGE_ADDED" ||
+      n.type === "COMPETITION_CERTIFICATES_READY"
+    ) {
+      void load();
+    }
+  });
 
   const counts = useMemo(() => {
     const result = {} as Record<StatusTabId, number>;

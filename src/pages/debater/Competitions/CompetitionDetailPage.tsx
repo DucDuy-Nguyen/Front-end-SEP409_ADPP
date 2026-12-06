@@ -22,7 +22,7 @@ import {
   X,
 } from "lucide-react";
 import { useAuth } from "../../../hooks/useAuth";
-import { useCompetitionStarted, useMyMatchEvents } from "../../../hooks/useCompetitionStarted";
+import { useCompetitionStarted, useCompetitionUpdated, useMyMatchEvents } from "../../../hooks/useCompetitionStarted";
 import { useNotificationCreated } from "../../../hooks/useNotificationCreated";
 import MyMatchCard from "../../../components/competition/common/MyMatchCard";
 import { eliminatedLabel, isEliminated, lastLossText, lastLostMatch } from "../../../utils/myCompetitionStanding";
@@ -177,7 +177,21 @@ const CompetitionDetailPage: React.FC = () => {
       setBracketReload((k) => k + 1);
     }
   });
-  // Realtime registration / team approval, rejection, removal, or match-ready notifications
+  useCompetitionUpdated((e) => {
+    if (competitionId == null || Number(e.competitionId) !== competitionId) return;
+    if (e.kind === "bracket") {
+      setBracketReload((k) => k + 1);
+      void loadMyMatch();
+    } else if (e.kind === "slots") {
+      void d.loadData();
+      void d.refreshTeams();
+    } else if (e.kind === "cancelled" || e.kind === "status") {
+      void d.loadData();
+      void loadMyMatch();
+      setBracketReload((k) => k + 1);
+    }
+  });
+  // Realtime registration / team approval, rejection, removal, invitation, member changes, or match-ready notifications
   useNotificationCreated((n) => {
     if (competitionId == null) return;
     const notifCompId = Number(n.data?.competitionId);
@@ -189,7 +203,14 @@ const CompetitionDetailPage: React.FC = () => {
       n.type === "COMPETITION_PARTICIPANT_ADDED" ||
       n.type === "TEAM_APPROVED" ||
       n.type === "TEAM_REJECTED" ||
-      n.type === "TEAM_REMOVED"
+      n.type === "TEAM_REMOVED" ||
+      n.type === "TEAM_INVITATION_RECEIVED" ||
+      n.type === "TEAM_INVITATION_ACCEPTED" ||
+      n.type === "TEAM_INVITATION_DECLINED" ||
+      n.type === "TEAM_INVITATION_CANCELLED" ||
+      n.type === "TEAM_MEMBER_LEFT" ||
+      n.type === "TEAM_MEMBER_REMOVED" ||
+      n.type === "TEAM_WITHDRAWN"
     ) {
       void d.loadData();
       void d.refreshTeams();
