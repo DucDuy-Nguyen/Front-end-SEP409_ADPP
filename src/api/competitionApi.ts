@@ -117,11 +117,15 @@ const competitionApi = {
     id: number | string,
     file: File,
     note?: string,
-    onProgress?: (percent: number) => void
+    onProgress?: (percent: number) => void,
+    recipientUserId?: number | null,
+    achievement?: string | null
   ): Promise<ApiResponse<CompetitionDocumentDto>> => {
     const form = new FormData();
     form.append("file", file, file.name);
     if (note?.trim()) form.append("note", note.trim());
+    if (recipientUserId != null) form.append("recipientUserId", String(recipientUserId));
+    if (achievement?.trim()) form.append("achievement", achievement.trim());
     return axiosClient.post(`/competitions/${id}/champion-certificates`, form, {
       headers: { "Content-Type": "multipart/form-data" },
       timeout: 5 * 60_000,
@@ -130,6 +134,16 @@ const competitionApi = {
       },
     });
   },
+
+  publishChampionCertificate: (
+    id: number | string,
+    documentId: number | string,
+    body?: { recipientUserId?: number | null; achievement?: string | null }
+  ): Promise<ApiResponse<CompetitionDocumentDto>> =>
+    axiosClient.post(`/competitions/${id}/champion-certificates/${documentId}/publish`, body ?? {}),
+
+  getMyCustomCertificates: (): Promise<ApiResponse<CompetitionDocumentDto[]>> =>
+    axiosClient.get(`/competitions/my-custom-certificates`),
 
   deleteChampionCertificate: (id: number | string, documentId: number | string): Promise<ApiResponse<object>> =>
     axiosClient.delete(`/competitions/${id}/champion-certificates/${documentId}`),

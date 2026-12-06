@@ -16,11 +16,13 @@ import {
   Sparkles,
   Trash2,
   UploadCloud,
+  X,
 } from "lucide-react";
 import certificateApi from "../../../../api/certificateApi";
 import competitionApi from "../../../../api/competitionApi";
 import AppToast from "../../../../components/common/AppToast";
 import CertificateCardPreview from "../../../../components/competition/certificate/CertificateCardPreview";
+import { useCompetitionUpdated } from "../../../../hooks/useCompetitionStarted";
 import { useNotificationCreated } from "../../../../hooks/useNotificationCreated";
 import type { CompetitionDetail, CompetitionDocumentDto } from "../../../../types";
 import type {
@@ -69,15 +71,40 @@ const CertificateTab: React.FC<Props> = ({ competition }) => {
   const [batchIssuing, setBatchIssuing] = useState(false);
   const [exportingPng, setExportingPng] = useState(false);
 
-  // Optional custom uploaded files (preserved feature)
+  // Optional custom uploaded files (preserved feature, now with recipient + explicit publish)
   const [uploadedCerts, setUploadedCerts] = useState<CompetitionDocumentDto[]>([]);
   const [uploadFile, setUploadFile] = useState<File | null>(null);
   const [uploadFileError, setUploadFileError] = useState("");
   const [uploadNote, setUploadNote] = useState("");
+  const [uploadTargetKey, setUploadTargetKey] = useState("");
+  const [rowTargetKeys, setRowTargetKeys] = useState<Record<number, string>>({});
+  const [publishingDocId, setPublishingDocId] = useState<number | null>(null);
   const [uploadProgress, setUploadProgress] = useState<number | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<CompetitionDocumentDto | null>(null);
   const [deleteBusy, setDeleteBusy] = useState(false);
   const [deleteError, setDeleteError] = useState("");
+  const [customPreview, setCustomPreview] = useState<{
+    doc: CompetitionDocumentDto;
+    blobUrl: string | null;
+    loading: boolean;
+    error: string;
+  } | null>(null);
+
+  const closeCustomPreview = useCallback(() => {
+    setCustomPreview((prev) => {
+      if (prev?.blobUrl) URL.revokeObjectURL(prev.blobUrl);
+      return null;
+    });
+  }, []);
+
+  useEffect(() => {
+    if (!customPreview) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") closeCustomPreview();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [customPreview, closeCustomPreview]);
 
   const loadData = useCallback(
     async (silent = false) => {
@@ -149,6 +176,12 @@ const CertificateTab: React.FC<Props> = ({ competition }) => {
       n.type === "CERTIFICATE_REVOKED" ||
       n.type === "COMPETITION_CERTIFICATES_READY"
     ) {
+      void loadData(true);
+    }
+  });
+
+  useCompetitionUpdated((e) => {
+    if (Number(e.competitionId) === id && e.kind === "certificates") {
       void loadData(true);
     }
   });
@@ -276,19 +309,107 @@ const CertificateTab: React.FC<Props> = ({ competition }) => {
     }
   };
 
+  const parseTargetKey = (key: string): { recipientUserId: number; achievement: string } | null => {
+    const idx = key.indexOf("|");
+    if (idx <= 0) return null;
+    const uid = Number(key.slice(0, idx));
+    const ach = key.slice(idx + 1).trim();
+    if (!Number.isFinite(uid) || uid <= 0 || !ach) return null;
+    return { recipientUserId: uid, achievement: ach };
+  };
+
   const handleUploadCustomFile = async () => {
     if (!uploadFile || uploadFileError || uploadProgress !== null) return;
+    const target = parseTargetKey(uploadTargetKey);
+    if (!target) {
+      setUploadFileError("Vui lòng chọn thí sinh & danh hiệu nhận tệp chứng nhận này.");
+      return;
+    }
     setUploadProgress(0);
     try {
-      await competitionApi.uploadChampionCertificate(id, uploadFile, uploadNote, setUploadProgress);
+      await competitionApi.uploadChampionCertificate(
+        id,
+        uploadFile,
+        uploadNote,
+        setUploadProgress,
+        target.recipientUserId,
+        target.achievement
+      );
       setUploadFile(null);
       setUploadNote("");
       setUploadProgress(null);
-      setToast("Đã tải lên tệp giấy chứng nhận bổ sung");
+      setToast("Đã tải lên tệp bổ sung (bản nháp — bấm Phát hành để gửi tới thí sinh)");
       await loadData(true);
     } catch (err) {
       setUploadFileError(errorMessage(err, "Không tải được tệp."));
       setUploadProgress(null);
+    }
+  };
+
+  const handlePublishCustomFile = async (doc: CompetitionDocumentDto) => {
+    const override = parseTargetKey(rowTargetKeys[doc.documentId] ?? "");
+    const recipientUserId = override?.recipientUserId ?? doc.recipientUserId ?? null;
+    const achievement = override?.achievement ?? doc.achievement ?? null;
+    if (!recipientUserId) {
+      setError("Vui lòng chọn thí sinh nhận giấy chứng nhận bổ sung trước khi phát hành.");
+      return;
+    }
+    setPublishingDocId(doc.documentId);
+    setError("");
+    try {
+      const res = await competitionApi.publishChampionCertificate(id, doc.documentId, {
+        recipientUserId,
+        achievement,
+      });
+      if (res?.success) {
+        setToast(res.message || "Đã phát hành thêm giấy chứng nhận bổ sung cho thí sinh.");
+        await loadData(true);
+      } else {
+        setError(res?.message || "Không thể phát hành tệp chứng nhận.");
+      }
+    } catch (err) {
+      setError(errorMessage(err, "Không thể phát hành tệp chứng nhận."));
+    } finally {
+      setPublishingDocId(null);
+    }
+  };
+
+  const handleViewCustomFile = async (doc: CompetitionDocumentDto) => {
+    setCustomPreview((prev) => {
+      if (prev?.blobUrl) URL.revokeObjectURL(prev.blobUrl);
+      return { doc, blobUrl: null, loading: true, error: "" };
+    });
+    try {
+      const blob = await competitionApi.downloadChampionCertificate(id, doc.documentId);
+      const url = URL.createObjectURL(blob);
+      setCustomPreview((prev) =>
+        prev && prev.doc.documentId === doc.documentId
+          ? { ...prev, blobUrl: url, loading: false, error: "" }
+          : (URL.revokeObjectURL(url), prev)
+      );
+    } catch (err) {
+      setCustomPreview((prev) =>
+        prev && prev.doc.documentId === doc.documentId
+          ? { ...prev, loading: false, error: errorMessage(err, "Không thể tải xem trước tệp đính kèm.") }
+          : prev
+      );
+    }
+  };
+
+  const handleDownloadCustomFile = async (doc: CompetitionDocumentDto) => {
+    try {
+      const blob = await competitionApi.downloadChampionCertificate(id, doc.documentId);
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = doc.fileName;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      setTimeout(() => URL.revokeObjectURL(url), 60_000);
+      setToast(`Đã tải xuống ${doc.fileName}`);
+    } catch (err) {
+      setError(errorMessage(err, "Không tải được tệp đính kèm."));
     }
   };
 
@@ -613,7 +734,7 @@ const CertificateTab: React.FC<Props> = ({ competition }) => {
                 Tệp giấy chứng nhận bổ sung của BTC (tùy chọn)
               </h2>
               <p className="text-(length:--text-caption) text-label-secondary">
-                Tải thêm ảnh scan hoặc bản thiết kế riêng (PNG, JPG, PDF, DOC, DOCX · tối đa {formatBytes(MAX_CERT_BYTES)}).
+                Chọn thí sinh &amp; danh hiệu để tải lên bản thiết kế / ảnh scan riêng (PNG, JPG, PDF, DOC, DOCX · tối đa {formatBytes(MAX_CERT_BYTES)}). Tệp này được <strong>phát hành thêm độc lập</strong> và chỉ hiển thị cho thí sinh được chọn sau khi bấm <strong>Phát hành</strong>.
               </p>
             </div>
             <span className="text-(length:--text-caption) text-label-secondary tabular-nums">
@@ -623,33 +744,119 @@ const CertificateTab: React.FC<Props> = ({ competition }) => {
 
           {uploadedCerts.length > 0 && (
             <ul className="divide-y divide-separator">
-              {uploadedCerts.map((doc) => (
-                <li key={doc.documentId} className="flex items-center justify-between gap-3 py-2 text-(length:--text-callout)">
-                  <div className="min-w-0">
-                    <p className="truncate font-medium text-label">{doc.fileName}</p>
-                    <p className="text-(length:--text-caption) text-label-secondary">
-                      {formatBytes(doc.sizeBytes)} · {formatLocalDateTime(doc.uploadedAt)}
-                      {doc.note ? ` · ${doc.note}` : ""}
-                    </p>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setDeleteError("");
-                      setDeleteTarget(doc);
-                    }}
-                    className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-ap-md text-label-secondary hover:bg-ap-danger/10 hover:text-ap-danger"
-                    title="Xóa"
-                  >
-                    <Trash2 size={15} aria-hidden="true" />
-                  </button>
-                </li>
-              ))}
+              {uploadedCerts.map((doc) => {
+                const isPublished = Boolean(doc.isPublished);
+                const busyPub = publishingDocId === doc.documentId;
+                const currentRowKey =
+                  rowTargetKeys[doc.documentId] ??
+                  (doc.recipientUserId && doc.achievement ? `${doc.recipientUserId}|${doc.achievement}` : "");
+                return (
+                  <li key={doc.documentId} className="flex flex-wrap items-center justify-between gap-3 py-3 text-(length:--text-callout)">
+                    <div className="min-w-0 flex-1 space-y-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <p className="truncate font-medium text-label">{doc.fileName}</p>
+                        {isPublished ? (
+                          <span className="inline-flex items-center gap-1 rounded-full bg-ap-success/15 px-2 py-0.5 text-[11px] font-semibold text-ap-success">
+                            <CheckCircle2 size={11} aria-hidden="true" /> Đã phát hành
+                          </span>
+                        ) : (
+                          <span className="inline-flex items-center rounded-full bg-amber-500/15 px-2 py-0.5 text-[11px] font-semibold text-amber-800 dark:text-amber-300">
+                            Chưa phát hành
+                          </span>
+                        )}
+                      </div>
+                      <p className="text-(length:--text-caption) text-label-secondary">
+                        {formatBytes(doc.sizeBytes)} · {formatLocalDateTime(doc.uploadedAt)}
+                        {doc.recipientName ? ` · Người nhận: ${doc.recipientName}` : " · Chưa chọn người nhận"}
+                        {doc.achievementLabel ? ` (${doc.achievementLabel})` : ""}
+                        {doc.note ? ` · ${doc.note}` : ""}
+                      </p>
+                      {!isPublished && (overview?.eligibleRecipients.length ?? 0) > 0 && (
+                        <div className="pt-1">
+                          <select
+                            aria-label={`Chọn người nhận cho ${doc.fileName}`}
+                            value={currentRowKey}
+                            onChange={(e) =>
+                              setRowTargetKeys((prev) => ({ ...prev, [doc.documentId]: e.target.value }))
+                            }
+                            className={`${fieldClass} h-9 max-w-md text-(length:--text-caption)`}
+                          >
+                            <option value="">-- Chọn thí sinh &amp; danh hiệu nhận tệp --</option>
+                            {overview?.eligibleRecipients.map((r) => (
+                              <option key={`${r.userId}|${r.achievement}`} value={`${r.userId}|${r.achievement}`}>
+                                {r.recipientName}
+                                {r.teamName ? ` (${r.teamName})` : ""} · {r.achievementLabel}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                      )}
+                    </div>
+                    <div className="flex shrink-0 items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => void handleViewCustomFile(doc)}
+                        className="inline-flex h-8 cursor-pointer items-center gap-1 rounded-ap-md bg-canvas-secondary px-2.5 text-(length:--text-caption) font-medium text-label hover:text-accent"
+                        title="Xem tệp"
+                      >
+                        <Eye size={13} aria-hidden="true" /> Xem
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => void handleDownloadCustomFile(doc)}
+                        className="inline-flex h-8 cursor-pointer items-center gap-1 rounded-ap-md bg-canvas-secondary px-2.5 text-(length:--text-caption) font-medium text-label hover:text-accent"
+                        title="Tải xuống tệp"
+                      >
+                        <Download size={13} aria-hidden="true" /> Tải
+                      </button>
+                      {!isPublished && (
+                        <button
+                          type="button"
+                          disabled={busyPub || !currentRowKey}
+                          onClick={() => void handlePublishCustomFile(doc)}
+                          className="inline-flex h-8 cursor-pointer items-center gap-1 rounded-ap-md bg-accent px-3 text-(length:--text-caption) font-medium text-accent-contrast hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-50"
+                        >
+                          {busyPub ? <Loader2 size={13} className="animate-spin" aria-hidden="true" /> : <Send size={13} aria-hidden="true" />}
+                          Phát hành
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setDeleteError("");
+                          setDeleteTarget(doc);
+                        }}
+                        className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-ap-md text-label-secondary hover:bg-ap-danger/10 hover:text-ap-danger"
+                        title="Xóa"
+                      >
+                        <Trash2 size={15} aria-hidden="true" />
+                      </button>
+                    </div>
+                  </li>
+                );
+              })}
             </ul>
           )}
 
           {uploadedCerts.length < MAX_CERT_FILES && (
             <div className="flex flex-wrap items-center gap-(--s-3) pt-1">
+              <select
+                aria-label="Chọn thí sinh và danh hiệu cho tệp bổ sung"
+                value={uploadTargetKey}
+                onChange={(e) => {
+                  setUploadTargetKey(e.target.value);
+                  setUploadFileError("");
+                }}
+                className={`${fieldClass} max-w-sm`}
+              >
+                <option value="">-- Chọn thí sinh &amp; danh hiệu --</option>
+                {overview?.eligibleRecipients.map((r) => (
+                  <option key={`${r.userId}|${r.achievement}`} value={`${r.userId}|${r.achievement}`}>
+                    {r.recipientName}
+                    {r.teamName ? ` (${r.teamName})` : ""} · {r.achievementLabel}
+                  </option>
+                ))}
+              </select>
               <label className={secondaryBtn}>
                 <UploadCloud size={15} aria-hidden="true" /> Chọn file bổ sung
                 <input
@@ -675,7 +882,7 @@ const CertificateTab: React.FC<Props> = ({ competition }) => {
                   />
                   <button
                     type="button"
-                    disabled={uploadProgress !== null || Boolean(uploadFileError)}
+                    disabled={uploadProgress !== null || Boolean(uploadFileError) || !uploadTargetKey}
                     onClick={() => void handleUploadCustomFile()}
                     className={primaryBtn}
                   >
@@ -683,10 +890,94 @@ const CertificateTab: React.FC<Props> = ({ competition }) => {
                   </button>
                 </>
               )}
-              {uploadFileError && <p className="text-(length:--text-caption) text-ap-danger">{uploadFileError}</p>}
+              {uploadFileError && <p className="w-full text-(length:--text-caption) text-ap-danger">{uploadFileError}</p>}
             </div>
           )}
         </section>
+      )}
+
+      {customPreview && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="org-custom-cert-preview-title"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-4 backdrop-blur-sm"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) closeCustomPreview();
+          }}
+        >
+          <div className="flex max-h-[92vh] w-full max-w-4xl flex-col overflow-hidden rounded-ap-xl bg-elevated shadow-2xl">
+            <div className="flex items-center justify-between gap-3 border-b border-separator px-5 py-4">
+              <div className="min-w-0">
+                <div className="flex flex-wrap items-center gap-2">
+                  <h3 id="org-custom-cert-preview-title" className="truncate text-base font-bold text-label">
+                    {customPreview.doc.fileName}
+                  </h3>
+                  {customPreview.doc.achievementLabel && (
+                    <span className="inline-flex rounded-full bg-amber-500/15 px-2.5 py-0.5 text-[11px] font-semibold text-amber-800 dark:text-amber-300">
+                      {customPreview.doc.achievementLabel}
+                    </span>
+                  )}
+                </div>
+                <p className="truncate text-xs text-label-secondary">
+                  {customPreview.doc.recipientName ? `Người nhận: ${customPreview.doc.recipientName}` : "Chưa chọn người nhận"}
+                  {customPreview.doc.note ? ` · ${customPreview.doc.note}` : ""}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={closeCustomPreview}
+                aria-label="Đóng xem trước"
+                className="inline-flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-full text-label-secondary hover:bg-canvas-secondary hover:text-label"
+              >
+                <X size={18} aria-hidden="true" />
+              </button>
+            </div>
+
+            <div className="flex flex-1 items-center justify-center overflow-auto bg-canvas-secondary p-4 sm:p-6">
+              {customPreview.loading ? (
+                <div className="flex items-center gap-2 py-16 text-sm text-label-secondary">
+                  <Loader2 size={18} className="animate-spin" aria-hidden="true" />
+                  Đang tải xem trước...
+                </div>
+              ) : customPreview.error ? (
+                <div className="flex items-center gap-2 rounded-ap-md bg-ap-danger/10 px-4 py-3 text-sm text-ap-danger">
+                  <AlertCircle size={16} aria-hidden="true" />
+                  {customPreview.error}
+                </div>
+              ) : customPreview.blobUrl && customPreview.doc.contentType.startsWith("image/") ? (
+                <img
+                  src={customPreview.blobUrl}
+                  alt={customPreview.doc.fileName}
+                  className="max-h-[70vh] w-auto max-w-full rounded-lg bg-white object-contain shadow-md"
+                />
+              ) : customPreview.blobUrl && customPreview.doc.contentType === "application/pdf" ? (
+                <iframe
+                  src={customPreview.blobUrl}
+                  title={customPreview.doc.fileName}
+                  className="h-[70vh] w-full rounded-lg border border-separator bg-white"
+                />
+              ) : (
+                <p className="py-10 text-center text-sm text-label-secondary">
+                  Định dạng tệp ({customPreview.doc.contentType}) không hỗ trợ xem trực tiếp. Hãy bấm Tải xuống để mở.
+                </p>
+              )}
+            </div>
+
+            <div className="flex flex-wrap items-center justify-end gap-2 border-t border-separator px-5 py-3">
+              <button
+                type="button"
+                onClick={() => void handleDownloadCustomFile(customPreview.doc)}
+                className={primaryBtn}
+              >
+                <Download size={14} aria-hidden="true" /> Tải xuống
+              </button>
+              <button type="button" onClick={closeCustomPreview} className={secondaryBtn}>
+                Đóng
+              </button>
+            </div>
+          </div>
+        </div>
       )}
 
       {deleteTarget && (

@@ -15,6 +15,16 @@ export interface CompetitionDocumentDto {
   uploadedAt: string;
   /** An API path (needs the JWT: download it through axios, never with a plain link) */
   downloadUrl: string;
+  recipientUserId?: number | null;
+  recipientName?: string | null;
+  achievement?: string | null;
+  achievementLabel?: string | null;
+  isPublished?: boolean;
+  publishedAt?: string | null;
+  competitionId?: number | null;
+  competitionTitle?: string | null;
+  organizerName?: string | null;
+  organizerLogoUrl?: string | null;
 }
 
 export interface CompetitionDocumentTypeOption {

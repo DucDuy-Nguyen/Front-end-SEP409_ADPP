@@ -1,3 +1,5 @@
+import type { CompetitionDocumentDto } from "./competitionReview.types";
+
 export type CertificateStatus = "Valid" | "Revoked";
 
 export type CertificateAchievementCode =
@@ -35,6 +37,7 @@ export interface CertificateDto {
   revokedByName?: string | null;
   revocationReason?: string | null;
   createdAt: string;
+  customAttachments?: CompetitionDocumentDto[];
 }
 
 export interface PublicCertificateVerificationDto {
