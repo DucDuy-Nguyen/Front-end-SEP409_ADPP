@@ -10,6 +10,7 @@ import type {
   FactCardItem,
   FactCardListResponse,
   FactCardStatus,
+  KnowledgeBaseReviewer,
   KnowledgeBaseStats,
   KnowledgeSourceFilterParams,
   KnowledgeSourceListResponse,
@@ -73,6 +74,9 @@ const knowledgeBaseApi = {
   deleteSource: (sourceId: string): Promise<ApiResponse<DeleteKnowledgeSourceResponse>> =>
     axiosClient.delete(`/knowledge-base/sources/${sourceId}`),
 
+  getReviewers: (): Promise<ApiResponse<KnowledgeBaseReviewer[]>> =>
+    axiosClient.get("/knowledge-base/reviewers"),
+
   getFacts: (
     params?: FactCardFilterParams
   ): Promise<ApiResponse<FactCardListResponse>> =>
@@ -82,6 +86,8 @@ const knowledgeBaseApi = {
         status: params?.status || undefined,
         sourceId: params?.sourceId || undefined,
         q: params?.q?.trim() || undefined,
+        createdByUserId: params?.createdByUserId ?? undefined,
+        reviewedByUserId: params?.reviewedByUserId ?? undefined,
         page: params?.page ?? 1,
         pageSize: params?.pageSize ?? 20,
       },

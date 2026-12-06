@@ -286,6 +286,22 @@ export function formatPaymentStatus(status?: string | null): FormattedPaymentSta
         "bg-slate-100 text-slate-600 border-slate-200 dark:bg-slate-800 dark:text-slate-400 dark:border-slate-700",
     };
   }
+  if (normalized === "amountmismatch") {
+    return {
+      label: "Sai số tiền (Đối soát)",
+      tone: "pending",
+      badgeClass:
+        "bg-amber-100 text-amber-800 border-amber-200 dark:bg-amber-950/60 dark:text-amber-300 dark:border-amber-800/60",
+    };
+  }
+  if (normalized === "latepayment") {
+    return {
+      label: "Đến muộn (Đối soát)",
+      tone: "pending",
+      badgeClass:
+        "bg-amber-100 text-amber-800 border-amber-200 dark:bg-amber-950/60 dark:text-amber-300 dark:border-amber-800/60",
+    };
+  }
   if (normalized === "refunded") {
     return {
       label: "Đã hoàn tiền",

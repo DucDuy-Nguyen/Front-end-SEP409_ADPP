@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { MemoryRouter } from "react-router-dom";
 import { AxiosError, AxiosHeaders } from "axios";
 import KnowledgeBaseManagement from "../pages/shared/KnowledgeBase/KnowledgeBaseManagement";
 import { knowledgeBaseApi } from "../api";
@@ -16,6 +17,7 @@ vi.mock("../api", async (importOriginal) => {
       createSource: vi.fn(),
       deleteSource: vi.fn(),
       getFacts: vi.fn(),
+      getReviewers: vi.fn(),
       updateFact: vi.fn(),
       updateFactStatus: vi.fn(),
       batchUpdateFactStatus: vi.fn(),
@@ -103,6 +105,11 @@ describe("KnowledgeBaseManagement", () => {
       message: "Success",
       data: SAMPLE_FACTS,
     });
+    mockedApi.getReviewers.mockResolvedValue({
+      success: true,
+      message: "Success",
+      data: [],
+    });
     mockedApi.createSource.mockResolvedValue({
       success: true,
       message: "Created",
@@ -116,7 +123,7 @@ describe("KnowledgeBaseManagement", () => {
   });
 
   it("renders KPI stats and sources list on initial load", async () => {
-    render(<KnowledgeBaseManagement />);
+    render(<MemoryRouter><KnowledgeBaseManagement /></MemoryRouter>);
 
     expect(await screen.findByText("Báo cáo UNESCO 2025")).toBeInTheDocument();
     expect(screen.getByText("24")).toBeInTheDocument();
@@ -141,7 +148,7 @@ describe("KnowledgeBaseManagement", () => {
     mockedApi.getStats.mockRejectedValueOnce(err503);
     mockedApi.getSources.mockRejectedValueOnce(err503);
 
-    render(<KnowledgeBaseManagement />);
+    render(<MemoryRouter><KnowledgeBaseManagement /></MemoryRouter>);
 
     const banner = await screen.findByTestId("kb-service-banner");
     expect(banner).toHaveTextContent("HTTP 503");
@@ -149,7 +156,7 @@ describe("KnowledgeBaseManagement", () => {
   });
 
   it("allows Admin to create a new source and hides autoApprove for Organizer", async () => {
-    const { unmount } = render(<KnowledgeBaseManagement />);
+    const { unmount } = render(<MemoryRouter><KnowledgeBaseManagement /></MemoryRouter>);
     await screen.findByText("Báo cáo UNESCO 2025");
 
     fireEvent.click(screen.getByRole("button", { name: /Nạp tài liệu mới/i }));
@@ -178,15 +185,43 @@ describe("KnowledgeBaseManagement", () => {
 
     mockedUseAuth.mockReturnValue({
       role: ROLES.ORGANIZER,
+      user: {
+        userId: 10,
+        email: "org2@fpt.edu.vn",
+        fullName: "Org Tier 2",
+        role: "Organizer",
+        roles: ["Organizer"],
+        organizerVerificationStatus: "Verified",
+        canJudgeMatches: true,
+      },
     } as ReturnType<typeof useAuth>);
-    render(<KnowledgeBaseManagement />);
+    const { unmount: unmountTier2 } = render(<MemoryRouter><KnowledgeBaseManagement /></MemoryRouter>);
     await screen.findByText("Báo cáo UNESCO 2025");
     fireEvent.click(screen.getByRole("button", { name: /Nạp tài liệu mới/i }));
-    expect(screen.queryByText(/Tự động duyệt ngay/i)).not.toBeInTheDocument();
+    expect(screen.getByText(/Tự động duyệt ngay/i)).toBeInTheDocument();
+
+    unmountTier2();
+
+    mockedUseAuth.mockReturnValue({
+      role: ROLES.ORGANIZER,
+      user: {
+        userId: 11,
+        email: "org1@fpt.edu.vn",
+        fullName: "Org Tier 1",
+        role: "Organizer",
+        roles: ["Organizer"],
+        organizerVerificationStatus: "Verified",
+        canJudgeMatches: false,
+      },
+    } as ReturnType<typeof useAuth>);
+    render(<MemoryRouter><KnowledgeBaseManagement /></MemoryRouter>);
+    await screen.findByText("Báo cáo UNESCO 2025");
+    expect(screen.getByTestId("kb-tier1-readonly-banner")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Nạp tài liệu mới/i })).not.toBeInTheDocument();
   });
 
   it("switches to Fact Cards tab with pending default and supports batch approve", async () => {
-    render(<KnowledgeBaseManagement />);
+    render(<MemoryRouter><KnowledgeBaseManagement /></MemoryRouter>);
     await screen.findByText("Báo cáo UNESCO 2025");
 
     fireEvent.click(screen.getByRole("button", { name: /Kiểm duyệt Dữ kiện/i }));
@@ -231,7 +266,7 @@ describe("KnowledgeBaseManagement", () => {
     mockedApi.getStats.mockRejectedValueOnce(err403);
     mockedApi.getSources.mockRejectedValueOnce(err403);
 
-    render(<KnowledgeBaseManagement />);
+    render(<MemoryRouter><KnowledgeBaseManagement /></MemoryRouter>);
 
     const banner = await screen.findByTestId("kb-service-banner");
     expect(banner).toHaveTextContent("Không có quyền truy cập (HTTP 403)");
@@ -246,7 +281,7 @@ describe("KnowledgeBaseManagement", () => {
       user: { email: "org@fpt.edu.vn", fullName: "Org", role: "Organizer", roles: ["Lecturer"] },
     } as ReturnType<typeof useAuth>);
 
-    render(<KnowledgeBaseManagement />);
+    render(<MemoryRouter><KnowledgeBaseManagement /></MemoryRouter>);
 
     expect(await screen.findByText("Báo cáo UNESCO 2025")).toBeInTheDocument();
     expect(screen.queryByLabelText("Xoá nguồn Báo cáo UNESCO 2025")).not.toBeInTheDocument();

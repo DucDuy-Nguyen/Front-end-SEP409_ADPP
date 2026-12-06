@@ -113,6 +113,13 @@ export interface FactCardItem {
   created_at: string;
   source_title: string | null;
   created_by_user_id?: number | null;
+  reviewed_by_user_id?: number | null;
+}
+
+export interface KnowledgeBaseReviewer {
+  userId: number;
+  fullName: string;
+  email: string;
 }
 
 export interface FactCardListResponse {
@@ -127,6 +134,8 @@ export interface FactCardFilterParams {
   status?: FactCardStatus | "";
   sourceId?: string;
   q?: string;
+  createdByUserId?: number;
+  reviewedByUserId?: number;
   page?: number;
   pageSize?: number;
 }
