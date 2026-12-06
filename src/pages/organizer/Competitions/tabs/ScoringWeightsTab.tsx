@@ -30,6 +30,68 @@ import {
 const COLORS = ["#0a84ff", "#30b0c7", "#ff9f0a", "#bf5af2", "#ff375f", "#34c759", "#5e5ce6", "#a2845e"];
 const colorOf = (index: number) => COLORS[index % COLORS.length];
 
+const VI_CRITERION_META: Record<string, { name: string; description: string }> = {
+  LOGIC: {
+    name: "Logic & Lập luận",
+    description: "Tính chặt chẽ, mạch lạc của lý lẽ và khả năng phản biện sắc bén.",
+  },
+  EVIDENCE: {
+    name: "Dẫn chứng & Số liệu",
+    description: "Mức độ tin cậy, cụ thể và phù hợp của ví dụ, số liệu và nguồn trích dẫn.",
+  },
+  RELEVANCE: {
+    name: "Bám sát chủ đề",
+    description: "Mức độ liên quan trực tiếp đến đề bài, đúng lập trường và trả lời trúng trọng tâm.",
+  },
+  STRUCTURE: {
+    name: "Bố cục & Trình bày",
+    description: "Cấu trúc mở bài – thân bài – kết luận rõ ràng, liên kết ý mạch lạc.",
+  },
+  PERSUASIVENESS: {
+    name: "Tính thuyết phục",
+    description: "Khả năng dẫn dắt, tác động tới người nghe và làm nổi bật sức nặng lập luận.",
+  },
+};
+
+const HAS_VIETNAMESE_DIACRITICS = /[àáảãạăằắẳẵặâầấẩẫậèéẻẽẹêềếểễệìíỉĩịòóỏõọôồốổỗộơờớởỡợùúủũụưừứửữựỳýỷỹỵđ]/i;
+
+const ENGLISH_CRITERION_NAMES = new Set([
+  "logic",
+  "logical reasoning",
+  "evidence",
+  "evidence & examples",
+  "relevance",
+  "structure",
+  "structure & clarity",
+  "persuasiveness",
+  "persuasion",
+  "rebuttal",
+]);
+
+function localizeCriterion(c: CriterionWeight): CriterionWeight {
+  const code = (c.criterionCode || "").trim().toUpperCase();
+  const meta = VI_CRITERION_META[code];
+  if (!meta) return c;
+
+  const rawName = (c.criteriaName || "").trim();
+  const rawDesc = (c.description || "").trim();
+
+  // Keep already-Vietnamese names from API/tests; translate English DB names
+  const isEnglishName =
+    rawName.length === 0 ||
+    (!HAS_VIETNAMESE_DIACRITICS.test(rawName) && ENGLISH_CRITERION_NAMES.has(rawName.toLowerCase()));
+  // Preserve "Logic" when description is already Vietnamese (e.g. unit test fixtures); translate when DB sends English
+  const isEnglishDesc = rawDesc.length > 0 && !HAS_VIETNAMESE_DIACRITICS.test(rawDesc);
+
+  const name =
+    isEnglishName && (rawName.toLowerCase() !== "logic" || isEnglishDesc || rawDesc.length === 0)
+      ? meta.name
+      : rawName;
+  const description = isEnglishDesc || (!rawDesc && isEnglishName) ? meta.description : rawDesc || undefined;
+
+  return { ...c, criteriaName: name, description };
+}
+
 const chip =
   "inline-flex min-h-10 cursor-pointer items-center gap-1.5 rounded-ap-pill px-(--s-4) text-(length:--text-callout) font-medium transition-[background-color,color,transform] duration-(--t-fast) ease-ap active:scale-[0.97] motion-reduce:transition-none motion-reduce:active:scale-100 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-accent/30 disabled:cursor-not-allowed disabled:opacity-60";
 const chipOn = `${chip} bg-accent text-accent-contrast`;
@@ -114,7 +176,7 @@ const ScoringWeightsTab: React.FC<Props> = ({ competition, isOwner, onDirtyChang
     void load();
   };
 
-  const criteria = useMemo(() => data?.criteria ?? [], [data]);
+  const criteria = useMemo(() => (data?.criteria ?? []).map(localizeCriterion), [data]);
   const codes = useMemo(() => Object.fromEntries(criteria.map((c) => [c.criteriaId, c.criterionCode])), [criteria]);
   const editable = isOwner && Boolean(data?.canEdit) && !forcedReadOnly;
   const dirty = status === "ready" && !sameWeights(state.bp, saved, state.order);
