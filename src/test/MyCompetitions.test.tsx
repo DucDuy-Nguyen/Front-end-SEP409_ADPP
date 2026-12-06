@@ -226,4 +226,74 @@ describe("Debater competitions: my competitions tab", () => {
     fireEvent.click(screen.getByRole("button", { name: "Lịch sử" }));
     expect(await screen.findByText("Chưa có lịch sử thi đấu")).toBeInTheDocument();
   });
+
+  it("history prioritizes most recent played competitions over future cancelled ones and supports filtering", async () => {
+    api.getMyCompetitions.mockImplementation(((scope: string) =>
+      Promise.resolve(
+        scope === "history"
+          ? ok([
+              comp({
+                competitionId: 10,
+                title: "Giải hủy xa",
+                competitionType: "TEAM",
+                result: "Cancelled",
+                isHistory: true,
+                startDate: "2099-12-20T17:41:00Z",
+                completedAt: null,
+                matchesPlayed: 0,
+                wins: 0,
+                losses: 0,
+                currentMatch: null,
+                matches: [],
+              }),
+              comp({
+                competitionId: 11,
+                title: "Giải vừa đấu xong",
+                competitionType: "INDIVIDUAL",
+                result: "Champion",
+                isHistory: true,
+                startDate: "2026-12-06T10:00:00Z",
+                completedAt: "2026-12-06T12:00:00Z",
+                matchesPlayed: 2,
+                wins: 2,
+                losses: 0,
+                currentMatch: null,
+                matches: [match({ matchId: 91, completedAt: "2026-12-06T12:00:00Z" })],
+              }),
+              comp({
+                competitionId: 12,
+                title: "Giải hủy gần hơn",
+                competitionType: "TEAM",
+                result: "Cancelled",
+                isHistory: true,
+                startDate: "2099-12-15T10:34:00Z",
+                completedAt: null,
+                matchesPlayed: 0,
+                wins: 0,
+                losses: 0,
+                currentMatch: null,
+                matches: [],
+              }),
+            ])
+          : ok([])
+      )) as never);
+
+    await openTab();
+    fireEvent.click(screen.getByRole("button", { name: "Lịch sử" }));
+    await screen.findByText("Giải vừa đấu xong");
+
+    const ordered = screen.getAllByText(/Giải (vừa đấu xong|hủy gần hơn|hủy xa)/).map((n) => n.textContent);
+    expect(ordered).toEqual(["Giải vừa đấu xong", "Giải hủy gần hơn", "Giải hủy xa"]);
+
+    // Filter by result = Champion
+    fireEvent.change(screen.getByRole("combobox", { name: "Lọc cuộc thi của tôi theo trạng thái" }), { target: { value: "Champion" } });
+    expect(screen.getByText("Giải vừa đấu xong")).toBeInTheDocument();
+    expect(screen.queryByText("Giải hủy xa")).not.toBeInTheDocument();
+
+    // Clear filter and search by keyword
+    fireEvent.click(screen.getByRole("button", { name: /Xóa lọc/ }));
+    fireEvent.change(screen.getByRole("searchbox", { name: "Tìm kiếm cuộc thi của tôi" }), { target: { value: "gần hơn" } });
+    expect(screen.getByText("Giải hủy gần hơn")).toBeInTheDocument();
+    expect(screen.queryByText("Giải vừa đấu xong")).not.toBeInTheDocument();
+  });
 });
