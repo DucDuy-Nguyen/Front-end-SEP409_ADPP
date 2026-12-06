@@ -134,6 +134,14 @@ export function buildSessionDeliverySummary(
  * Aggregates voice & facial delivery analytics for a specific side ("PRO" or "CON")
  * so Judges can inspect both teams' speaking delivery on the Match Review screen.
  */
+/** Backend may serialize DebateSide as a number (1 = PRO, 2 = CON) or as a string. */
+function normalizeSide(side: unknown): string {
+  const s = String(side ?? "").trim().toUpperCase();
+  if (s === "1" || s === "PRO") return "PRO";
+  if (s === "2" || s === "CON") return "CON";
+  return s;
+}
+
 export function buildSideDeliverySummary(
   args: ArgumentDetailDto[] | undefined,
   side: "PRO" | "CON"
@@ -141,7 +149,7 @@ export function buildSideDeliverySummary(
   if (!args || args.length === 0) return null;
   const target = side.toUpperCase();
   const sideTurns = args
-    .filter((a) => !a.isAI && a.deliveryAnalytics != null && String(a.side ?? "").toUpperCase() === target)
+    .filter((a) => !a.isAI && a.deliveryAnalytics != null && normalizeSide(a.side) === target)
     .map((a) => normalizeTurn(a, a.deliveryAnalytics!));
 
   return aggregateTurns(sideTurns);

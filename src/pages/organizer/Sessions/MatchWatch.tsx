@@ -111,6 +111,52 @@ const MatchWatch: React.FC = () => {
   const cameraAnchorRef = useRef<HTMLDivElement | null>(null);
   const [showFloatingCamera, setShowFloatingCamera] = useState(false);
   const [pipCollapsed, setPipCollapsed] = useState(false);
+  const [pipPos, setPipPos] = useState<{ x: number; y: number } | null>(null);
+  const pipRef = useRef<HTMLElement | null>(null);
+  const pipDragRef = useRef<{ dx: number; dy: number; pointerId: number } | null>(null);
+
+  const clampPip = useCallback((x: number, y: number) => {
+    const el = pipRef.current;
+    const w = el?.offsetWidth ?? 340;
+    const h = el?.offsetHeight ?? 60;
+    return {
+      x: Math.min(Math.max(8, x), Math.max(8, window.innerWidth - w - 8)),
+      y: Math.min(Math.max(8, y), Math.max(8, window.innerHeight - h - 8)),
+    };
+  }, []);
+
+  const onPipPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if ((e.target as HTMLElement).closest("button")) return;
+    const el = pipRef.current;
+    if (!el) return;
+    const rect = el.getBoundingClientRect();
+    pipDragRef.current = { dx: e.clientX - rect.left, dy: e.clientY - rect.top, pointerId: e.pointerId };
+    e.currentTarget.setPointerCapture(e.pointerId);
+    e.preventDefault();
+  };
+  const onPipPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    const drag = pipDragRef.current;
+    if (!drag || drag.pointerId !== e.pointerId) return;
+    setPipPos(clampPip(e.clientX - drag.dx, e.clientY - drag.dy));
+  };
+  const onPipPointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (pipDragRef.current?.pointerId === e.pointerId) {
+      pipDragRef.current = null;
+      try {
+        e.currentTarget.releasePointerCapture(e.pointerId);
+      } catch {
+        // ignore
+      }
+    }
+  };
+
+  // Keep the popup inside the viewport when the window is resized
+  useEffect(() => {
+    if (!pipPos) return;
+    const onResize = () => setPipPos((p) => (p ? clampPip(p.x, p.y) : p));
+    window.addEventListener("resize", onResize);
+    return () => window.removeEventListener("resize", onResize);
+  }, [pipPos, clampPip]);
   const debaterIds = useMemo(
     () => (session?.participants ?? []).filter((p) => !p.isAI && p.userId != null).map((p) => Number(p.userId)),
     [session?.participants]
@@ -383,11 +429,21 @@ const MatchWatch: React.FC = () => {
 
       {session && videoTiles.length > 0 && status !== "Completed" && status !== "Cancelled" && showFloatingCamera && (
         <aside
+          ref={pipRef}
           data-testid="watch-floating-camera-pip"
           aria-label="Camera trực tiếp thu gọn"
+          style={pipPos ? { left: pipPos.x, top: pipPos.y, right: "auto", bottom: "auto" } : undefined}
           className="fixed bottom-5 right-5 z-40 w-[340px] max-w-[calc(100vw-2rem)] overflow-hidden rounded-2xl border border-slate-200 bg-white/95 shadow-2xl backdrop-blur-md dark:border-slate-700 dark:bg-slate-900/95"
         >
-          <div className="flex items-center justify-between gap-2 border-b border-slate-100 px-3 py-2 dark:border-slate-800">
+          <div
+            data-testid="watch-floating-camera-handle"
+            onPointerDown={onPipPointerDown}
+            onPointerMove={onPipPointerMove}
+            onPointerUp={onPipPointerUp}
+            onPointerCancel={onPipPointerUp}
+            title="Kéo để di chuyển"
+            className="flex cursor-move touch-none select-none items-center justify-between gap-2 border-b border-slate-100 px-3 py-2 dark:border-slate-800"
+          >
             <div className="flex items-center gap-2 text-xs font-semibold text-slate-800 dark:text-slate-100">
               <span className="h-2 w-2 rounded-full bg-rose-500 animate-pulse" />
               <Video className="h-3.5 w-3.5 text-sky-600 dark:text-sky-400" />
