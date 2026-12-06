@@ -689,9 +689,15 @@ const Debate2v2Lobby: React.FC = () => {
           </div>
           <div>
             <label className={labelClass}>Thời gian mỗi lượt (giây)</label>
-            <div className={`${fieldClass} flex items-center bg-slate-100 dark:bg-slate-800/70 text-slate-600 dark:text-slate-300 cursor-not-allowed`}>
-              180 giây (3 phút — Tiêu chuẩn)
-            </div>
+            <select
+              value={timeLimit}
+              onChange={(e) => setTimeLimit(Number(e.target.value))}
+              className={fieldClass}
+            >
+              <option value={180}>180 giây (3 phút — Tiêu chuẩn)</option>
+              <option value={240}>240 giây (4 phút)</option>
+              <option value={300}>300 giây (5 phút)</option>
+            </select>
           </div>
         </div>
 

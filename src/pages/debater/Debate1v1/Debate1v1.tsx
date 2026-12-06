@@ -149,7 +149,7 @@ const Debate1v1: React.FC = () => {
   const [p2pTitle, setP2pTitle] = useState<string>("");
   const [selectedP2pTopic, setSelectedP2pTopic] = useState<SelectedTopicOption | null>(null);
   const [p2pSide, setP2pSide] = useState<number>(SystemDebateSide.PRO);
-  const p2pTimeLimit = 180;
+  const [p2pTimeLimit, setP2pTimeLimit] = useState<number>(180);
   const [p2pVisibility, setP2pVisibility] = useState<"public" | "private" | null>(null);
   const [isSubmittingP2p, setIsSubmittingP2p] = useState(false);
 
@@ -893,9 +893,15 @@ const Debate1v1: React.FC = () => {
               </div>
               <div>
                 <label className={labelClass}>Thời gian mỗi lượt</label>
-                <div className={`${fieldClass} flex items-center bg-slate-100 dark:bg-slate-800/70 text-slate-600 dark:text-slate-300 cursor-not-allowed`}>
-                  180 giây (3 phút — Tiêu chuẩn)
-                </div>
+                <select
+                  value={timeLimit}
+                  onChange={(e) => setTimeLimit(Number(e.target.value))}
+                  className={fieldClass}
+                >
+                  <option value={180}>180 giây (3 phút — Tiêu chuẩn)</option>
+                  <option value={240}>240 giây (4 phút)</option>
+                  <option value={300}>300 giây (5 phút)</option>
+                </select>
               </div>
             </div>
 
@@ -1079,9 +1085,15 @@ const Debate1v1: React.FC = () => {
               <label className={labelClass}>
                 Thời gian mỗi lượt
               </label>
-              <div className={`${fieldClass} flex items-center bg-slate-100 dark:bg-slate-800/70 text-slate-600 dark:text-slate-300 cursor-not-allowed`}>
-                180 giây (3 phút — Tiêu chuẩn)
-              </div>
+              <select
+                value={p2pTimeLimit}
+                onChange={(e) => setP2pTimeLimit(Number(e.target.value))}
+                className={fieldClass}
+              >
+                <option value={180}>180 giây (3 phút — Tiêu chuẩn)</option>
+                <option value={240}>240 giây (4 phút)</option>
+                <option value={300}>300 giây (5 phút)</option>
+              </select>
             </div>
           </div>
 
