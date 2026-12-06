@@ -31,6 +31,10 @@ vi.mock("../api/competitionApi", () => ({
 }));
 vi.mock("../api/organizerApi", () => ({ default: { assignMatchJudge: vi.fn() } }));
 vi.mock("../api/topicApi", () => ({ default: { getAll: vi.fn() } }));
+// The component reads the signed-in user (an admin sees more); an organizer here
+vi.mock("../hooks/useAuth", () => ({
+  useAuth: () => ({ user: { userId: 7, id: 7, fullName: "Organizer", role: "Organizer" }, isAuthenticated: true }),
+}));
 
 const api = vi.mocked(competitionApi);
 const ok = <T,>(data: T) => ({ success: true, message: "", data }) as never;
