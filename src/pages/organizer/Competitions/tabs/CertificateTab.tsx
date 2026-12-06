@@ -69,6 +69,9 @@ const CertificateTab: React.FC<Props> = ({ competition }) => {
   const previewSectionRef = useRef<HTMLElement | null>(null);
   const [issuingKey, setIssuingKey] = useState<string | null>(null);
   const [batchIssuing, setBatchIssuing] = useState(false);
+  const [selectedIssueKeys, setSelectedIssueKeys] = useState<Set<string>>(() => new Set());
+  const selectionInitializedRef = useRef(false);
+  const selectAllRef = useRef<HTMLInputElement | null>(null);
   const [exportingPng, setExportingPng] = useState(false);
 
   // Optional custom uploaded files (preserved feature, now with recipient + explicit publish)
@@ -120,6 +123,22 @@ const CertificateTab: React.FC<Props> = ({ competition }) => {
           setOverview(ovRes.data);
           setOrganizerName((prev) => prev || ovRes.data!.organizerName);
           setRepresentativeName((prev) => prev || ovRes.data!.representativeName);
+
+          const pendingKeys = ovRes.data.eligibleRecipients
+            .filter((e) => !e.alreadyIssued)
+            .map((e) => `${e.userId}:${e.achievement}`);
+          setSelectedIssueKeys((prev) => {
+            if (!selectionInitializedRef.current) {
+              selectionInitializedRef.current = true;
+              return new Set(pendingKeys);
+            }
+            const valid = new Set(pendingKeys);
+            const next = new Set<string>();
+            prev.forEach((k) => {
+              if (valid.has(k)) next.add(k);
+            });
+            return next;
+          });
 
           // Auto-select first issued certificate or first eligible recipient for preview
           setPreviewData((current) => {
@@ -243,15 +262,17 @@ const CertificateTab: React.FC<Props> = ({ competition }) => {
 
   const handleBatchIssue = async () => {
     if (!overview) return;
-    const pending = overview.eligibleRecipients.filter((e) => !e.alreadyIssued);
-    if (pending.length === 0) return;
+    const targets = overview.eligibleRecipients.filter(
+      (e) => !e.alreadyIssued && selectedIssueKeys.has(`${e.userId}:${e.achievement}`)
+    );
+    if (targets.length === 0) return;
 
     setBatchIssuing(true);
     setError("");
     try {
       const res = await certificateApi.issueBatch({
         tournamentId: id,
-        items: pending.map((p) => ({ userId: p.userId, achievement: p.achievement })),
+        items: targets.map((p) => ({ userId: p.userId, achievement: p.achievement })),
         organizerName: organizerName.trim() || undefined,
         representativeName: representativeName.trim() || undefined,
         representativeTitle: "TRƯỞNG BAN TỔ CHỨC",
@@ -429,6 +450,36 @@ const CertificateTab: React.FC<Props> = ({ competition }) => {
     }
   };
 
+  const canIssue = Boolean(overview?.isCompleted && overview?.hasConfirmedResults);
+  const pendingRecipients = overview?.eligibleRecipients.filter((e) => !e.alreadyIssued) ?? [];
+  const pendingCount = pendingRecipients.length;
+  const selectedPendingCount = pendingRecipients.filter((e) => selectedIssueKeys.has(`${e.userId}:${e.achievement}`)).length;
+  const allPendingSelected = pendingCount > 0 && selectedPendingCount === pendingCount;
+  const somePendingSelected = selectedPendingCount > 0 && selectedPendingCount < pendingCount;
+
+  useEffect(() => {
+    if (selectAllRef.current) {
+      selectAllRef.current.indeterminate = somePendingSelected;
+    }
+  }, [somePendingSelected]);
+
+  const toggleSelectAllPending = () => {
+    if (allPendingSelected) {
+      setSelectedIssueKeys(new Set());
+    } else {
+      setSelectedIssueKeys(new Set(pendingRecipients.map((e) => `${e.userId}:${e.achievement}`)));
+    }
+  };
+
+  const toggleSelectOne = (key: string) => {
+    setSelectedIssueKeys((prev) => {
+      const next = new Set(prev);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
+  };
+
   if (loading && !overview) {
     return (
       <div role="status" className={`${surface} flex items-center justify-center gap-(--s-2) py-(--s-8) text-label-secondary`}>
@@ -437,9 +488,6 @@ const CertificateTab: React.FC<Props> = ({ competition }) => {
       </div>
     );
   }
-
-  const canIssue = Boolean(overview?.isCompleted && overview?.hasConfirmedResults);
-  const pendingCount = overview?.eligibleRecipients.filter((e) => !e.alreadyIssued).length ?? 0;
 
   return (
     <div className="space-y-(--s-5)">
@@ -472,11 +520,11 @@ const CertificateTab: React.FC<Props> = ({ competition }) => {
             <button
               type="button"
               onClick={() => void handleBatchIssue()}
-              disabled={batchIssuing}
+              disabled={batchIssuing || selectedPendingCount === 0}
               className={primaryBtn}
             >
               {batchIssuing ? <Loader2 size={15} className="animate-spin" aria-hidden="true" /> : <Send size={15} aria-hidden="true" />}
-              Phát hành hàng loạt ({pendingCount})
+              Phát hành đã chọn ({selectedPendingCount}/{pendingCount})
             </button>
           )}
         </div>
@@ -573,13 +621,50 @@ const CertificateTab: React.FC<Props> = ({ competition }) => {
       {/* 3. Danh sách người đủ điều kiện theo kết quả thực tế */}
       {overview && overview.eligibleRecipients.length > 0 && (
         <section className={`${surface} space-y-(--s-4) p-(--s-5)`} aria-labelledby="cert-eligible-title">
-          <h2 id="cert-eligible-title" className="text-(length:--text-headline) font-semibold">
-            Danh sách đủ điều kiện phát hành (theo kết quả giải đấu)
-          </h2>
+          <div className="flex flex-wrap items-center justify-between gap-(--s-3)">
+            <h2 id="cert-eligible-title" className="text-(length:--text-headline) font-semibold">
+              Danh sách đủ điều kiện phát hành (theo kết quả giải đấu)
+            </h2>
+            {canIssue && pendingCount > 0 && (
+              <div className="flex flex-wrap items-center gap-(--s-3)">
+                <label className="inline-flex cursor-pointer items-center gap-2 text-(length:--text-caption) font-medium text-label-secondary select-none">
+                  <input
+                    type="checkbox"
+                    checked={allPendingSelected}
+                    onChange={toggleSelectAllPending}
+                    className="h-4 w-4 cursor-pointer rounded border-separator accent-accent"
+                  />
+                  <span>Chọn tất cả ({selectedPendingCount}/{pendingCount})</span>
+                </label>
+                <button
+                  type="button"
+                  onClick={() => void handleBatchIssue()}
+                  disabled={batchIssuing || selectedPendingCount === 0}
+                  className={primaryBtn}
+                >
+                  {batchIssuing ? <Loader2 size={14} className="animate-spin" aria-hidden="true" /> : <Send size={14} aria-hidden="true" />}
+                  Phát hành đã chọn ({selectedPendingCount})
+                </button>
+              </div>
+            )}
+          </div>
           <div className="overflow-x-auto">
             <table className="w-full border-collapse text-left text-(length:--text-callout)">
               <thead>
                 <tr className="border-b border-separator text-(length:--text-caption) text-label-secondary">
+                  {canIssue && (
+                    <th className="w-10 py-2 pr-2">
+                      <input
+                        ref={selectAllRef}
+                        type="checkbox"
+                        aria-label="Chọn tất cả giấy chứng nhận chưa phát hành"
+                        checked={allPendingSelected}
+                        disabled={pendingCount === 0}
+                        onChange={toggleSelectAllPending}
+                        className="h-4 w-4 cursor-pointer rounded border-separator accent-accent disabled:cursor-not-allowed disabled:opacity-40"
+                      />
+                    </th>
+                  )}
                   <th className="py-2 pr-3 font-semibold">Thí sinh</th>
                   <th className="py-2 pr-3 font-semibold">Danh hiệu</th>
                   <th className="py-2 pr-3 font-semibold">Trạng thái</th>
@@ -590,8 +675,21 @@ const CertificateTab: React.FC<Props> = ({ competition }) => {
                 {overview.eligibleRecipients.map((item) => {
                   const key = `${item.userId}:${item.achievement}`;
                   const busy = issuingKey === key;
+                  const checked = !item.alreadyIssued && selectedIssueKeys.has(key);
                   return (
                     <tr key={key}>
+                      {canIssue && (
+                        <td className="py-3 pr-2">
+                          <input
+                            type="checkbox"
+                            aria-label={`Chọn phát hành cho ${item.recipientName} - ${item.achievementLabel}`}
+                            checked={item.alreadyIssued ? false : checked}
+                            disabled={item.alreadyIssued || batchIssuing}
+                            onChange={() => toggleSelectOne(key)}
+                            className="h-4 w-4 cursor-pointer rounded border-separator accent-accent disabled:cursor-not-allowed disabled:opacity-40"
+                          />
+                        </td>
+                      )}
                       <td className="py-3 pr-3 font-medium text-label">
                         {item.recipientName}
                         {item.teamName && <span className="ml-1.5 text-(length:--text-caption) text-label-secondary">({item.teamName})</span>}
