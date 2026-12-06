@@ -142,7 +142,14 @@ const CompetitionFormModal: React.FC<Props> = ({
     }
   }, [isOpen, isEditing, organizerEntitlements, refreshEntitlements]);
 
-  const participantCount = Number(maxParticipants) || 16;
+  const isTeamCompetition = competitionType === "TEAM";
+  const effectiveMaxParticipants =
+    maxParticipants === ""
+      ? null
+      : isTeamCompetition
+        ? Number(maxParticipants) * 2
+        : Number(maxParticipants);
+  const participantCount = effectiveMaxParticipants ?? 16;
   const requiredScale = getRequiredScaleFromParticipants(participantCount);
   const entitlementEval = evaluateOrganizerEntitlements(
     organizerEntitlements?.remainingByScale,
@@ -153,11 +160,18 @@ const CompetitionFormModal: React.FC<Props> = ({
 
   useEffect(() => {
     if (competitionToEdit) {
+      const editIsTeam = (competitionToEdit.competitionType || "INDIVIDUAL") === "TEAM";
+      const initialCapacity: number | "" =
+        competitionToEdit.maxParticipants != null
+          ? editIsTeam
+            ? Math.max(1, Math.round(competitionToEdit.maxParticipants / 2))
+            : competitionToEdit.maxParticipants
+          : "";
       const nextSnapshot = {
         title: competitionToEdit.title || "",
         description: competitionToEdit.description || "",
         competitionType: competitionToEdit.competitionType || "INDIVIDUAL",
-        maxParticipants: competitionToEdit.maxParticipants ?? ("" as const),
+        maxParticipants: initialCapacity,
         registrationStart: toDateInputString(competitionToEdit.registrationStart),
         registrationEnd: toDateInputString(competitionToEdit.registrationEnd),
         startDate: toDateInputString(competitionToEdit.startDate),
@@ -269,8 +283,25 @@ const CompetitionFormModal: React.FC<Props> = ({
       errors.title = "Tên cuộc thi không được vượt quá 200 ký tự.";
     }
 
-    if (maxParticipants !== "" && Number(maxParticipants) <= 0) {
-      errors.maxParticipants = "Số lượng tối đa phải lớn hơn 0.";
+    const capacityUntouchedEmpty =
+      isEditing && maxParticipants === "" && initialSnapshotRef.current?.maxParticipants === "";
+    const rawCap = Number(maxParticipants);
+    if (capacityUntouchedEmpty) {
+      // Legacy competition without maxParticipants: allow editing other fields without forcing capacity
+    } else if (maxParticipants === "" || !Number.isInteger(rawCap)) {
+      errors.maxParticipants = isTeamCompetition
+        ? "Vui lòng nhập số đội tối đa (số nguyên từ 2 đến 16)."
+        : "Vui lòng nhập số thí sinh tối đa (số nguyên từ 2 đến 32).";
+    } else if (isTeamCompetition) {
+      if (rawCap < 2) {
+        errors.maxParticipants = "Giải đồng đội (2v2) cần tối thiểu 2 đội (4 thí sinh).";
+      } else if (rawCap > 16) {
+        errors.maxParticipants = "Giải đồng đội (2v2) cho phép tối đa 16 đội (32 thí sinh).";
+      }
+    } else if (rawCap < 2) {
+      errors.maxParticipants = "Giải cá nhân (1v1) cần tối thiểu 2 thí sinh.";
+    } else if (rawCap > 32) {
+      errors.maxParticipants = "Giải cá nhân (1v1) cho phép tối đa 32 thí sinh.";
     }
 
     const forfeit = Number(forfeitAfterMinutes);
@@ -342,8 +373,8 @@ const CompetitionFormModal: React.FC<Props> = ({
         if ((description.trim() || undefined) !== (competitionToEdit.description || undefined)) {
           patchData.description = description.trim();
         }
-        if ((maxParticipants ? Number(maxParticipants) : null) !== (competitionToEdit.maxParticipants ?? null)) {
-          patchData.maxParticipants = maxParticipants ? Number(maxParticipants) : null;
+        if (effectiveMaxParticipants !== (competitionToEdit.maxParticipants ?? null)) {
+          patchData.maxParticipants = effectiveMaxParticipants;
         }
         const origRegStartISO = parseApiDate(competitionToEdit.registrationStart)?.toISOString();
         const regStartISO = new Date(registrationStart).toISOString();
@@ -400,7 +431,7 @@ const CompetitionFormModal: React.FC<Props> = ({
           title: title.trim(),
           description: description.trim() || undefined,
           competitionType,
-          maxParticipants: maxParticipants ? Number(maxParticipants) : undefined,
+          maxParticipants: effectiveMaxParticipants ?? undefined,
           registrationStart: new Date(registrationStart).toISOString(),
           registrationEnd: new Date(registrationEnd).toISOString(),
           startDate: new Date(startDate).toISOString(),
@@ -625,7 +656,23 @@ const CompetitionFormModal: React.FC<Props> = ({
                 disabled={isEditing}
                 className={`${inputCls()} disabled:cursor-not-allowed disabled:bg-canvas-secondary disabled:text-label-secondary`}
                 value={competitionType}
-                onChange={(e) => setCompetitionType(e.target.value as CompetitionType)}
+                onChange={(e) => {
+                  const nextType = e.target.value as CompetitionType;
+                  if (nextType !== competitionType && maxParticipants !== "") {
+                    const num = Number(maxParticipants);
+                    if (Number.isFinite(num) && num > 0) {
+                      if (nextType === "TEAM") {
+                        setMaxParticipants(Math.min(16, Math.max(2, Math.floor(num / 2))));
+                      } else {
+                        setMaxParticipants(Math.min(32, Math.max(2, num * 2)));
+                      }
+                    }
+                  }
+                  setCompetitionType(nextType);
+                  if (fieldErrors.maxParticipants) {
+                    setFieldErrors((prev) => ({ ...prev, maxParticipants: undefined }));
+                  }
+                }}
               >
                 <option value="INDIVIDUAL">Cá nhân (1v1)</option>
                 <option value="TEAM">Đồng đội (2v2)</option>
@@ -654,21 +701,29 @@ const CompetitionFormModal: React.FC<Props> = ({
 
             <div>
               <label className={labelCls}>
-                Số lượng tối đa ({competitionType === "TEAM" ? "Đội" : "Thí sinh"})
+                Số lượng tối đa ({isTeamCompetition ? "Đội" : "Thí sinh"}) <span className="text-rose-500">*</span>
               </label>
               <input
                 type="number"
                 min={2}
+                max={isTeamCompetition ? 16 : 32}
+                step={1}
                 className={inputCls(Boolean(fieldErrors.maxParticipants))}
-                placeholder="Ví dụ: 16"
+                placeholder={isTeamCompetition ? "Ví dụ: 8" : "Ví dụ: 16"}
                 value={maxParticipants}
                 onChange={(e) => {
                   setMaxParticipants(e.target.value ? Number(e.target.value) : "");
                   if (fieldErrors.maxParticipants) setFieldErrors((prev) => ({ ...prev, maxParticipants: undefined }));
                 }}
               />
-              {fieldErrors.maxParticipants && (
+              {fieldErrors.maxParticipants ? (
                 <p className="mt-1 text-xs font-medium text-rose-600 dark:text-rose-400">{fieldErrors.maxParticipants}</p>
+              ) : (
+                <p className={hintCls}>
+                  {isTeamCompetition
+                    ? `Tối thiểu 2 đội, tối đa 16 đội${effectiveMaxParticipants ? ` (= ${effectiveMaxParticipants} thí sinh)` : ""}.`
+                    : "Tối thiểu 2 thí sinh, tối đa 32 thí sinh."}
+                </p>
               )}
             </div>
           </div>
