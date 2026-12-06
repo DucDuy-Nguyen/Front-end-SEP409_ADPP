@@ -101,22 +101,22 @@ const AiCameraPanel: React.FC<AiCameraPanelProps> = ({
       className="w-full lg:w-[32%] lg:max-w-[400px] lg:min-w-[260px] shrink-0 border-b lg:border-b-0 lg:border-r border-slate-200/80 dark:border-slate-800 bg-slate-50/80 dark:bg-[#0A1712] p-3 sm:p-4 flex flex-col gap-3 lg:h-full overflow-y-auto"
     >
       {/* Panel Header */}
-      <div className="flex items-center justify-between gap-2">
-        <div className="flex items-center gap-2">
-          <div className="w-7 h-7 rounded-lg bg-emerald-500/10 text-[#008A64] dark:text-[#34D399] flex items-center justify-center">
+      <div className="flex items-center justify-between gap-2 min-w-0">
+        <div className="flex items-center gap-2 min-w-0">
+          <div className="w-7 h-7 shrink-0 rounded-lg bg-emerald-500/10 text-[#008A64] dark:text-[#34D399] flex items-center justify-center">
             <Video size={15} />
           </div>
-          <div>
-            <h2 className="text-xs sm:text-sm font-bold text-slate-800 dark:text-[#F8FAFC] leading-tight">
+          <div className="min-w-0">
+            <h2 className="text-xs sm:text-[13px] font-bold text-slate-800 dark:text-[#F8FAFC] leading-tight whitespace-nowrap truncate">
               Khung Camera &amp; Trình bày
             </h2>
-            <p className="text-[11px] text-slate-500 dark:text-slate-400">
-              Phân tích biểu cảm &amp; giọng nói trực tiếp
+            <p className="text-[11px] text-slate-500 dark:text-slate-400 whitespace-nowrap truncate">
+              Phân tích biểu cảm &amp; giọng nói
             </p>
           </div>
         </div>
 
-        <div className="flex items-center gap-1.5 shrink-0">
+        <div className="flex items-center gap-1.5 shrink-0 whitespace-nowrap">
           {(canStartRecording || isRecording) && onToggleRecording && (
             <button
               type="button"
