@@ -26,6 +26,7 @@ export interface P2pCameraPanelProps {
   micLockReason?: "opponent" | "teammate" | null;
   cameraError: string | null;
   isRecording: boolean;
+  canRecord?: boolean;
   isAnalyzingMultimodal: boolean;
   hasActiveCamera: boolean;
   remoteSpeakingUserId: number | null;
@@ -39,6 +40,7 @@ export interface P2pCameraPanelProps {
   overlayCanvasRef: React.RefObject<HTMLCanvasElement | null>;
   onToggleCamera: () => void;
   onToggleMic: () => void;
+  onToggleRecording?: () => void;
   onRetryPeer: (userId: number) => void;
 }
 
@@ -274,19 +276,19 @@ const P2pCameraPanel: React.FC<P2pCameraPanelProps> = ({
   micLockReason = null,
   cameraError,
   isRecording,
+  canRecord = false,
   isAnalyzingMultimodal,
   hasActiveCamera,
   remoteSpeakingUserId,
   liveFrameAnalysis,
   cameraIntegrity = null,
-  liveInterimTranscript,
-  liveSttStatus,
   micLevel,
   micLabel,
   videoPreviewRef,
   overlayCanvasRef,
   onToggleCamera,
   onToggleMic,
+  onToggleRecording,
   onRetryPeer,
 }) => {
   const localMirrorRef = useRef<HTMLVideoElement | null>(null);
@@ -477,25 +479,43 @@ const P2pCameraPanel: React.FC<P2pCameraPanelProps> = ({
           </div>
         )}
 
-        {/* Top status bar: compact mute / speaking badges — never overlaps bottom name bar */}
+        {/* Top status bar: compact LIVE / speaking badge + direct Speak/Stop Mic button on camera */}
         <div className="absolute inset-x-2 top-2 z-10 flex items-center justify-between gap-1 pointer-events-none">
           <div className="flex items-center gap-1">
             {isRecording && (
-              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-600 text-[9px] font-bold text-white uppercase tracking-wide animate-pulse shadow-xs">
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-rose-600 text-[9px] font-bold text-white uppercase tracking-wide animate-pulse shadow-xs">
                 <span className="w-1.5 h-1.5 rounded-full bg-white" />
-                Đang nói
+                LIVE
               </span>
             )}
           </div>
-          {!effectiveMicOn && (
-            <div
-              title={isMicLockedByTurn ? micLockLabel : "Mic đang tắt"}
-              className="pointer-events-auto inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-slate-900/85 border border-rose-400/40 text-[9px] font-semibold text-rose-300 shadow-xs"
-            >
-              <MicOff size={9} aria-hidden="true" />
-              <span>Mic tắt</span>
-            </div>
-          )}
+          <div className="flex items-center gap-1 pointer-events-auto">
+            {onToggleRecording && (canRecord || isRecording) && (
+              <button
+                type="button"
+                onClick={onToggleRecording}
+                data-testid="p2p-camera-record-btn"
+                title={isRecording ? "Dừng ghi âm" : "Bắt đầu nói (Mic)"}
+                className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-bold shadow-md transition-all cursor-pointer ${
+                  isRecording
+                    ? "bg-rose-600 hover:bg-rose-700 text-white"
+                    : "bg-emerald-600 hover:bg-emerald-700 text-white"
+                }`}
+              >
+                {isRecording ? <MicOff size={11} aria-hidden="true" /> : <Mic size={11} aria-hidden="true" />}
+                <span>{isRecording ? "Dừng nói" : "Bắt đầu nói"}</span>
+              </button>
+            )}
+            {!effectiveMicOn && !isRecording && (
+              <div
+                title={isMicLockedByTurn ? micLockLabel : "Mic đang tắt"}
+                className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-slate-900/85 border border-rose-400/40 text-[9px] font-semibold text-rose-300 shadow-xs"
+              >
+                <MicOff size={9} aria-hidden="true" />
+                <span>Mic tắt</span>
+              </div>
+            )}
+          </div>
         </div>
 
         {/* Bottom full-width name & side bar — always clearly readable */}
@@ -565,34 +585,25 @@ const P2pCameraPanel: React.FC<P2pCameraPanelProps> = ({
         </div>
       </div>
 
-      {/* Live STT & Mic Meter Card during recording */}
+      {/* Compact LIVE & Mic Meter Bar during recording (no verbose status text) */}
       {isRecording && (
-        <div className="shrink-0 rounded-xl bg-slate-900 text-slate-200 border border-slate-800 p-2.5 space-y-1.5 text-xs">
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-emerald-400 font-semibold">
-              {liveSttStatus === "connecting" ? "Đang kết nối nhận diện giọng nói..." : "Nhận diện giọng nói:"}
-            </span>
-            <div className="flex items-center gap-1.5 text-[11px] text-slate-400" title={micLabel || "Microphone"}>
-              <span>Mic</span>
-              <div className="w-20 h-1.5 bg-slate-700 rounded-full overflow-hidden">
-                <div
-                  className="h-full bg-emerald-400 transition-all duration-75"
-                  style={{ width: `${Math.min(100, Math.max(0, micLevel))}%` }}
-                />
-              </div>
+        <div
+          data-testid="p2p-live-mic-bar"
+          className="shrink-0 rounded-xl bg-slate-900 text-slate-200 border border-slate-800 px-3 py-2 flex items-center justify-between gap-2 text-xs"
+        >
+          <span className="inline-flex items-center gap-1.5 font-bold text-rose-400 tracking-wide">
+            <span className="w-2 h-2 rounded-full bg-rose-500 animate-pulse" />
+            LIVE
+          </span>
+          <div className="flex items-center gap-2 text-[11px] text-slate-300" title={micLabel || "Microphone"}>
+            <Mic size={13} className="text-emerald-400 shrink-0" aria-hidden="true" />
+            <div className="w-24 h-1.5 bg-slate-700 rounded-full overflow-hidden">
+              <div
+                className="h-full bg-emerald-400 transition-all duration-75"
+                style={{ width: `${Math.min(100, Math.max(0, micLevel))}%` }}
+              />
             </div>
           </div>
-          <p className="text-xs leading-relaxed min-h-[20px]">
-            {liveInterimTranscript ? (
-              <span className="italic text-slate-200">{liveInterimTranscript}</span>
-            ) : (
-              <span className="text-slate-400">
-                {micLevel > 2
-                  ? "Đang nhận tín hiệu giọng nói..."
-                  : `Đang lắng nghe (${micLabel || "Mic mặc định"})...`}
-              </span>
-            )}
-          </p>
         </div>
       )}
     </aside>

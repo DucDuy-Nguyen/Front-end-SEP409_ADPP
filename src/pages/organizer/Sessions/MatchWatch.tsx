@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { parseApiDate } from "../../../utils/formatDate";
 import { COMPETITIONS_PATH, competitionPath, useBackLink } from "../shared/organizerNav";
 import { Link, useParams } from "react-router-dom";
-import { AlertCircle, ChevronLeft, Eye, Mic, RefreshCw } from "lucide-react";
+import { AlertCircle, ChevronDown, ChevronLeft, ChevronUp, Eye, Mic, RefreshCw, Video } from "lucide-react";
 import debateApi from "../../../api/debateApi";
 import { debateHubService } from "../../../services/debateHub";
 import type { ArgumentDetailDto, CompetitionMatchContext, DebateSessionResponse } from "../../../types";
@@ -108,6 +108,9 @@ const MatchWatch: React.FC = () => {
   const { user } = useAuth();
   const myUserId = user?.userId ?? (user?.id != null ? Number(user.id) : null);
   const [joinedKey, setJoinedKey] = useState(0);
+  const cameraAnchorRef = useRef<HTMLDivElement | null>(null);
+  const [showFloatingCamera, setShowFloatingCamera] = useState(false);
+  const [pipCollapsed, setPipCollapsed] = useState(false);
   const debaterIds = useMemo(
     () => (session?.participants ?? []).filter((p) => !p.isAI && p.userId != null).map((p) => Number(p.userId)),
     [session?.participants]
@@ -122,6 +125,25 @@ const MatchWatch: React.FC = () => {
     enabled: Boolean(session) && sessionStatus !== "Completed" && sessionStatus !== "Cancelled",
     joinedKey,
   });
+
+  useEffect(() => {
+    const el = cameraAnchorRef.current;
+    if (!el || typeof IntersectionObserver === "undefined") {
+      setShowFloatingCamera(false);
+      return;
+    }
+    const observer = new IntersectionObserver(
+      (entries) => {
+        const entry = entries[0];
+        if (!entry) return;
+        // Show floating PiP only when main camera block has scrolled above the viewport
+        setShowFloatingCamera(!entry.isIntersecting && entry.boundingClientRect.bottom < 80);
+      },
+      { threshold: 0.05 }
+    );
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [session?.sessionId, sessionStatus, debaterIds.length]);
 
   // Room hub (JoinRoom), read-only: only listen
   const handlers = useRef({ loadSession, loadTranscript, video });
@@ -354,7 +376,48 @@ const MatchWatch: React.FC = () => {
       )}
 
       {session && videoTiles.length > 0 && status !== "Completed" && status !== "Cancelled" && (
-        <RoomVideoGrid mode="viewer" tiles={videoTiles} />
+        <div ref={cameraAnchorRef}>
+          <RoomVideoGrid mode="viewer" tiles={videoTiles} />
+        </div>
+      )}
+
+      {session && videoTiles.length > 0 && status !== "Completed" && status !== "Cancelled" && showFloatingCamera && (
+        <aside
+          data-testid="watch-floating-camera-pip"
+          aria-label="Camera trực tiếp thu gọn"
+          className="fixed bottom-5 right-5 z-40 w-[340px] max-w-[calc(100vw-2rem)] overflow-hidden rounded-2xl border border-slate-200 bg-white/95 shadow-2xl backdrop-blur-md dark:border-slate-700 dark:bg-slate-900/95"
+        >
+          <div className="flex items-center justify-between gap-2 border-b border-slate-100 px-3 py-2 dark:border-slate-800">
+            <div className="flex items-center gap-2 text-xs font-semibold text-slate-800 dark:text-slate-100">
+              <span className="h-2 w-2 rounded-full bg-rose-500 animate-pulse" />
+              <Video className="h-3.5 w-3.5 text-sky-600 dark:text-sky-400" />
+              <span>Camera trực tiếp</span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setPipCollapsed((prev) => !prev)}
+              className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-medium text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800"
+              title={pipCollapsed ? "Mở rộng camera" : "Thu gọn camera"}
+            >
+              {pipCollapsed ? (
+                <>
+                  <ChevronUp className="h-3.5 w-3.5" />
+                  <span>Mở rộng</span>
+                </>
+              ) : (
+                <>
+                  <ChevronDown className="h-3.5 w-3.5" />
+                  <span>Thu gọn</span>
+                </>
+              )}
+            </button>
+          </div>
+          {!pipCollapsed && (
+            <div className="p-2">
+              <RoomVideoGrid mode="viewer" tiles={videoTiles} />
+            </div>
+          )}
+        </aside>
       )}
 
       {session && (

@@ -2730,10 +2730,10 @@ const DebateRoom: React.FC = () => {
     localStream: userRoleInRoom === "Debater" ? devices.stream : null,
     enabled: isBackendSession && isP2pOr2v2 && Boolean(sessionDetails) && !isTerminalBackendStatus,
     joinedKey: videoJoinedKey,
-    // The others do not hear me while it is not my turn, nor during my team's private call;
-    // while actively recording a speech in 1v1/2v2, force the room mic ON so everyone hears live.
-    muteMic: isP2pMicMutedByTurn || teamCall.isActive,
-    forceMicOn: isP2pOr2v2 && isRecording,
+    // The others do not hear me while it is not my turn, during preparation (1v1 stays silent; 2v2 uses private teamCall),
+    // or during my team's private call; while actively recording a speech in 1v1/2v2, force the room mic ON so everyone hears live.
+    muteMic: isP2pMicMutedByTurn || teamCall.isActive || isPreparing,
+    forceMicOn: isP2pOr2v2 && isRecording && !isPreparing,
   });
 
   // In 2v2: broadcast live mic on/off state when it is my team's turn so my teammate is auto-muted while my mic is open
@@ -4612,6 +4612,14 @@ const DebateRoom: React.FC = () => {
       recordingAudioTrack.enabled = true;
       mutedAudioTrackRef.current = recordingAudioTrack;
 
+      // In competition matches, ensure TurnRecorder is capturing from this freshly-verified live audio stream
+      // (fixes cases where the recorder started before a live audio track was active on Round 2/3)
+      if (shouldRecordTurn && !turnRecorderRef.current?.isRecording) {
+        const nextRecorder = turnRecorderRef.current ?? new TurnRecorder();
+        turnRecorderRef.current = nextRecorder;
+        recordedTurnKeyRef.current = nextRecorder.start(acquired.stream) ? currentTurnKey : null;
+      }
+
       const { stream, hasVideo, reopened } = acquired;
       if (reopened) {
         setRoomFeedback({ text: "Micro hoặc camera đã được mở lại cho lần ghi âm này.", type: "warning" });
@@ -5126,8 +5134,19 @@ const DebateRoom: React.FC = () => {
         : multimodalResult !== consumedMultimodalRef.current
           ? multimodalResult
           : null;
+    const combinedRecordedTimeline = recordedSegmentsRef.current.flatMap((s) => s.emotionTimeline);
+    const combinedRecordedFrames = recordedSegmentsRef.current.reduce((sum, s) => sum + s.totalFramesCaptured, 0);
+    const localDeliveryFallback =
+      (recordedSegmentsRef.current.length > 0 || (recordedSec != null && recordedSec > 0)) && currentText
+        ? buildFallbackDeliveryAnalytics(
+            currentText,
+            recordedSec ?? Math.max(1, Math.round(recordedSegmentsRef.current.reduce((sum, s) => sum + s.durationSeconds, 0))),
+            combinedRecordedTimeline,
+            combinedRecordedFrames
+          )
+        : null;
     const normalizedAnalytics = normalizeDeliveryAnalytics(
-      currentMultimodal?.delivery_analytics ?? opts.deliveryAnalyticsFallback
+      currentMultimodal?.delivery_analytics ?? opts.deliveryAnalyticsFallback ?? localDeliveryFallback
     );
     const computedWordCount = currentText ? currentText.split(/\s+/).length : 0;
 
@@ -5167,10 +5186,10 @@ const DebateRoom: React.FC = () => {
         }
         // Upload the captured turn recording; on the final round (Round 3) wait up to 8s so upload completes before room teardown
         if (pendingTurnRecording) {
-          const uploadPromise = saveTurnRecording(
-            pendingTurnRecording,
-            (res.data as { argumentId?: number } | undefined)?.argumentId
-          );
+          const submittedArgId =
+            (res.data as { lastSubmittedArgumentId?: number; argumentId?: number } | undefined)?.lastSubmittedArgumentId ??
+            (res.data as { argumentId?: number } | undefined)?.argumentId;
+          const uploadPromise = saveTurnRecording(pendingTurnRecording, submittedArgId);
           if (roundAtSubmission >= 3) {
             await Promise.race([uploadPromise, new Promise((r) => window.setTimeout(r, 8000))]);
           }
@@ -6458,10 +6477,11 @@ const DebateRoom: React.FC = () => {
               peerStates={p2pPeerStates}
               cameraEnabled={roomVideo.cameraOn}
               micEnabled={roomVideo.micOn}
-              isMicLockedByTurn={isP2pMicMutedByTurn}
+              isMicLockedByTurn={isP2pMicMutedByTurn || isPreparing}
               micLockReason={micLockReason}
               cameraError={devices.cameraError}
               isRecording={isRecording}
+              canRecord={canSpeak && !EffectiveExpired && !EffectiveDebateCompleted && !isPreparing && !isSubmitting}
               isAnalyzingMultimodal={isAnalyzingMultimodal}
               hasActiveCamera={hasActiveCamera}
               remoteSpeakingUserId={remoteSpeakingUser?.userId ?? null}
@@ -6475,6 +6495,7 @@ const DebateRoom: React.FC = () => {
               overlayCanvasRef={overlayCanvasRef}
               onToggleCamera={roomVideo.toggleCamera}
               onToggleMic={roomVideo.toggleMic}
+              onToggleRecording={handleToggleRecording}
               onRetryPeer={roomVideo.retry}
             />
           ) : null}
