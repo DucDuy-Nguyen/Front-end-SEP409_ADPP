@@ -19,6 +19,11 @@ interface Props {
   micOn?: boolean;
   onToggleCamera?: () => void;
   onToggleMic?: () => void;
+  /** Optional controlled mute state for remote audio (e.g. syncing main grid and floating PiP). */
+  remoteMuted?: boolean;
+  onToggleRemoteMuted?: () => void;
+  /** Keep <video> elements muted even when remoteMuted is false (prevents duplicate audio in mirrored PiP). */
+  suppressAudio?: boolean;
 }
 
 const initials = (name: string) =>
@@ -124,8 +129,20 @@ const VideoTile: React.FC<{
  * Debater: "Bạn" (preview + camera/mic switches) and the opponent large; 2v2: me, teammate and both opponents 2×2.
  * Viewer: every debater, nothing sent from this side. Remote sound starts muted (no echo into the microphone).
  */
-const RoomVideoGrid: React.FC<Props> = ({ mode, tiles, cameraOn = true, micOn = true, onToggleCamera, onToggleMic }) => {
-  const [remoteMuted, setRemoteMuted] = useState(true);
+const RoomVideoGrid: React.FC<Props> = ({
+  mode,
+  tiles,
+  cameraOn = true,
+  micOn = true,
+  onToggleCamera,
+  onToggleMic,
+  remoteMuted: controlledRemoteMuted,
+  onToggleRemoteMuted,
+  suppressAudio = false,
+}) => {
+  const [internalRemoteMuted, setInternalRemoteMuted] = useState(true);
+  const remoteMuted = controlledRemoteMuted ?? internalRemoteMuted;
+  const toggleRemoteMuted = onToggleRemoteMuted ?? (() => setInternalRemoteMuted((m) => !m));
   const me = mode === "debater" ? tiles.find((t) => t.isMe) : undefined;
   const others = tiles.filter((t) => !t.isMe);
   if (tiles.length === 0) return null;
@@ -156,7 +173,7 @@ const RoomVideoGrid: React.FC<Props> = ({ mode, tiles, cameraOn = true, micOn = 
   const soundButton = others.some((t) => t.stream) && (
     <button
       type="button"
-      onClick={() => setRemoteMuted((m) => !m)}
+      onClick={toggleRemoteMuted}
       aria-pressed={!remoteMuted}
       className="inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-ap-pill px-(--s-3) text-(length:--text-caption) font-medium text-accent transition-colors duration-(--t-fast) hover:bg-accent-soft focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-accent/30"
     >
@@ -170,7 +187,7 @@ const RoomVideoGrid: React.FC<Props> = ({ mode, tiles, cameraOn = true, micOn = 
       key={t.userId}
       tile={t}
       large={large}
-      muted={t.isMe ? true : remoteMuted}
+      muted={t.isMe || suppressAudio ? true : remoteMuted}
       cameraOff={t.isMe ? !cameraOn : false}
       controls={t.isMe ? myControls : undefined}
     />

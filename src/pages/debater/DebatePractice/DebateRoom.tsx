@@ -3087,13 +3087,6 @@ const DebateRoom: React.FC = () => {
     },
     onLiveTranscriptUpdated: (data) => {
       if (!isSameUserId(data.userId, currentUserId)) {
-        if (is2v2 && isMyP2pTurn && data.isFinal && data.text.trim()) {
-          const sender = sessionDetails?.participants?.find((p) => isSameUserId(p.userId, data.userId));
-          if (sender && sideLabelOf(sender.side) === mySideLabel) {
-            committedTranscriptRef.current = joinTranscriptSegments(committedTranscriptRef.current, data.text.trim());
-            setArgumentText(joinTranscriptSegments(committedTranscriptRef.current, currentSegmentFinalRef.current));
-          }
-        }
         setRemoteLiveTranscript((prev) => {
           const sameUser = prev && prev.userId === data.userId;
           const baseConfirmed = sameUser ? prev.confirmedText : "";

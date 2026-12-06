@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { parseApiDate } from "../../../utils/formatDate";
 import { COMPETITIONS_PATH, competitionPath, useBackLink } from "../shared/organizerNav";
 import { Link, useParams } from "react-router-dom";
-import { AlertCircle, ChevronDown, ChevronLeft, ChevronUp, Eye, Mic, RefreshCw, Video } from "lucide-react";
+import { AlertCircle, ArrowDown, ChevronDown, ChevronLeft, ChevronUp, Eye, Mic, RefreshCw, Video } from "lucide-react";
 import debateApi from "../../../api/debateApi";
 import { debateHubService } from "../../../services/debateHub";
 import type { ArgumentDetailDto, CompetitionMatchContext, DebateSessionResponse } from "../../../types";
@@ -65,6 +65,8 @@ const MatchWatch: React.FC = () => {
   const [starting, setStarting] = useState<StartMatchTarget | null>(null);
   const [toast, setToast] = useState("");
   const endRef = useRef<HTMLDivElement>(null);
+  const shouldAutoScrollRef = useRef(false);
+  const [isNearBottom, setIsNearBottom] = useState(true);
 
   const loadSession = useCallback(async () => {
     try {
@@ -110,6 +112,7 @@ const MatchWatch: React.FC = () => {
   const [joinedKey, setJoinedKey] = useState(0);
   const cameraAnchorRef = useRef<HTMLDivElement | null>(null);
   const [showFloatingCamera, setShowFloatingCamera] = useState(false);
+  const [remoteMuted, setRemoteMuted] = useState(true);
   const [pipCollapsed, setPipCollapsed] = useState(false);
   const [pipPos, setPipPos] = useState<{ x: number; y: number } | null>(null);
   const pipRef = useRef<HTMLElement | null>(null);
@@ -174,21 +177,59 @@ const MatchWatch: React.FC = () => {
 
   useEffect(() => {
     const el = cameraAnchorRef.current;
-    if (!el || typeof IntersectionObserver === "undefined") {
+    if (!el) {
       setShowFloatingCamera(false);
       return;
     }
-    const observer = new IntersectionObserver(
-      (entries) => {
-        const entry = entries[0];
-        if (!entry) return;
-        // Show floating PiP only when main camera block has scrolled above the viewport
-        setShowFloatingCamera(!entry.isIntersecting && entry.boundingClientRect.bottom < 80);
-      },
-      { threshold: 0.05 }
-    );
-    observer.observe(el);
-    return () => observer.disconnect();
+
+    const scrollContainers: HTMLElement[] = [];
+    let cur = el.parentElement;
+    while (cur) {
+      const { overflowY } = window.getComputedStyle(cur);
+      if (overflowY === "auto" || overflowY === "scroll" || overflowY === "overlay") {
+        scrollContainers.push(cur);
+      }
+      cur = cur.parentElement;
+    }
+
+    const updateFloating = () => {
+      const firstTile = el.querySelector<HTMLElement>('[data-testid^="video-tile-"]') ?? el;
+      const rect = firstTile.getBoundingClientRect();
+      if (rect.height <= 0) {
+        setShowFloatingCamera(false);
+        return;
+      }
+      const scrollTopEdge = scrollContainers.reduce((maxTop, c) => {
+        const top = c.getBoundingClientRect().top;
+        return top > maxTop ? top : maxTop;
+      }, 0);
+      let visibleTop = scrollTopEdge;
+      if (visibleTop <= 0) {
+        const header = document.querySelector("header");
+        const headerBottom = header ? header.getBoundingClientRect().bottom : 0;
+        if (headerBottom > 0 && headerBottom <= 120) visibleTop = headerBottom;
+      }
+      // Show floating PiP with all cameras once at least half of the first camera row is scrolled out of view
+      setShowFloatingCamera(rect.top + rect.height * 0.5 <= visibleTop);
+    };
+
+    updateFloating();
+    window.addEventListener("scroll", updateFloating, { passive: true });
+    window.addEventListener("resize", updateFloating, { passive: true });
+    scrollContainers.forEach((c) => c.addEventListener("scroll", updateFloating, { passive: true }));
+
+    let observer: IntersectionObserver | null = null;
+    if (typeof IntersectionObserver !== "undefined") {
+      observer = new IntersectionObserver(updateFloating, { threshold: [0, 0.25, 0.5, 0.75, 1] });
+      observer.observe(el);
+    }
+
+    return () => {
+      window.removeEventListener("scroll", updateFloating);
+      window.removeEventListener("resize", updateFloating);
+      scrollContainers.forEach((c) => c.removeEventListener("scroll", updateFloating));
+      observer?.disconnect();
+    };
   }, [session?.sessionId, sessionStatus, debaterIds.length]);
 
   // Room hub (JoinRoom), read-only: only listen
@@ -255,9 +296,69 @@ const MatchWatch: React.FC = () => {
   }, []);
   const now = tick + offset;
 
+  // Track whether the user is near the bottom of the page/scroll container
+  // so live transcript updates only auto-scroll when they are already following the bottom.
   useEffect(() => {
+    const endEl = endRef.current;
+    if (!endEl) return;
+
+    const scrollContainers: HTMLElement[] = [];
+    let cur = endEl.parentElement;
+    while (cur) {
+      const { overflowY } = window.getComputedStyle(cur);
+      if (overflowY === "auto" || overflowY === "scroll" || overflowY === "overlay") {
+        scrollContainers.push(cur);
+      }
+      cur = cur.parentElement;
+    }
+
+    const NEAR_BOTTOM_PX = 120;
+    const checkNearBottom = () => {
+      const activeContainer = scrollContainers.find((c) => c.scrollHeight > c.clientHeight + 4);
+      let near: boolean;
+      if (activeContainer) {
+        const remaining = activeContainer.scrollHeight - (activeContainer.scrollTop + activeContainer.clientHeight);
+        near = remaining <= NEAR_BOTTOM_PX;
+      } else {
+        const doc = document.documentElement;
+        const remaining = doc.scrollHeight - (window.scrollY + window.innerHeight);
+        near = remaining <= NEAR_BOTTOM_PX;
+      }
+      shouldAutoScrollRef.current = near;
+      setIsNearBottom(near);
+    };
+
+    const onWheel = (e: WheelEvent) => {
+      if (e.deltaY < 0) {
+        shouldAutoScrollRef.current = false;
+        setIsNearBottom(false);
+      }
+    };
+
+    checkNearBottom();
+    window.addEventListener("scroll", checkNearBottom, { passive: true });
+    window.addEventListener("resize", checkNearBottom, { passive: true });
+    window.addEventListener("wheel", onWheel, { passive: true });
+    scrollContainers.forEach((c) => c.addEventListener("scroll", checkNearBottom, { passive: true }));
+
+    return () => {
+      window.removeEventListener("scroll", checkNearBottom);
+      window.removeEventListener("resize", checkNearBottom);
+      window.removeEventListener("wheel", onWheel);
+      scrollContainers.forEach((c) => c.removeEventListener("scroll", checkNearBottom));
+    };
+  }, [loading, session?.sessionId]);
+
+  useEffect(() => {
+    if (!shouldAutoScrollRef.current) return;
     endRef.current?.scrollIntoView?.({ block: "nearest" });
   }, [speeches.length, live?.confirmedText, live?.interimText]);
+
+  const jumpToLatestTranscript = () => {
+    shouldAutoScrollRef.current = true;
+    setIsNearBottom(true);
+    endRef.current?.scrollIntoView?.({ behavior: "smooth", block: "end" });
+  };
 
   const status = statusOf(session?.status);
   const waiting = status === "Waiting";
@@ -423,7 +524,12 @@ const MatchWatch: React.FC = () => {
 
       {session && videoTiles.length > 0 && status !== "Completed" && status !== "Cancelled" && (
         <div ref={cameraAnchorRef}>
-          <RoomVideoGrid mode="viewer" tiles={videoTiles} />
+          <RoomVideoGrid
+            mode="viewer"
+            tiles={videoTiles}
+            remoteMuted={remoteMuted}
+            onToggleRemoteMuted={() => setRemoteMuted((m) => !m)}
+          />
         </div>
       )}
 
@@ -470,7 +576,13 @@ const MatchWatch: React.FC = () => {
           </div>
           {!pipCollapsed && (
             <div className="p-2">
-              <RoomVideoGrid mode="viewer" tiles={videoTiles} />
+              <RoomVideoGrid
+                mode="viewer"
+                tiles={videoTiles}
+                remoteMuted={remoteMuted}
+                onToggleRemoteMuted={() => setRemoteMuted((m) => !m)}
+                suppressAudio
+              />
             </div>
           )}
         </aside>
@@ -521,6 +633,21 @@ const MatchWatch: React.FC = () => {
         </ol>
         <div ref={endRef} />
       </section>
+
+      {!isNearBottom && (speeches.length > 0 || Boolean(live?.confirmedText || live?.interimText)) && (
+        <button
+          type="button"
+          data-testid="watch-jump-latest-transcript"
+          onClick={jumpToLatestTranscript}
+          className="fixed bottom-5 left-1/2 z-30 inline-flex -translate-x-1/2 cursor-pointer items-center gap-1.5 rounded-full border border-slate-200 bg-white/95 px-4 py-2 text-xs font-semibold text-slate-800 shadow-lg backdrop-blur-md transition-all hover:bg-slate-50 active:scale-[0.98] dark:border-slate-700 dark:bg-slate-900/95 dark:text-slate-100 dark:hover:bg-slate-800"
+        >
+          {Boolean(live?.confirmedText || live?.interimText) && (
+            <span className="h-2 w-2 rounded-full bg-emerald-500 animate-pulse" aria-hidden="true" />
+          )}
+          <ArrowDown className="h-3.5 w-3.5 text-sky-600 dark:text-sky-400" aria-hidden="true" />
+          <span>{live?.confirmedText || live?.interimText ? "Đang phát biểu · Xuống cuối" : "Xuống diễn biến mới nhất"}</span>
+        </button>
+      )}
 
       {starting && (
         <StartMatchSheet

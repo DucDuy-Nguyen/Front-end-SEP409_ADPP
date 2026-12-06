@@ -34,8 +34,11 @@ export interface TeamTurnBoardProps {
   onPassMic?: () => void;
 }
 
-const isSidePro = (side?: number | string | null) =>
-  side === 1 || String(side).toUpperCase() === "PRO";
+const isSidePro = (side?: number | string | null) => {
+  if (side === 1) return true;
+  const s = String(side ?? "").trim().toUpperCase();
+  return s === "PRO" || s === "AFFIRMATIVE";
+};
 
 const formatNames = (
   members: TeamTurnParticipant[],
@@ -76,8 +79,25 @@ const TeamTurnBoard: React.FC<TeamTurnBoardProps> = ({
     const conSpoken = roundMsgs.some((m) => !isSidePro(m.side));
 
     const round1Msgs = messages.filter((m) => m.roundNumber === 1);
-    const proR1UserId = round1Msgs.find((m) => isSidePro(m.side))?.speakerUserId;
-    const conR1UserId = round1Msgs.find((m) => !isSidePro(m.side))?.speakerUserId;
+    const proR1Msg = round1Msgs.find((m) => isSidePro(m.side));
+    const conR1Msg = round1Msgs.find((m) => !isSidePro(m.side));
+    const findUserIdFromMsg = (
+      msg: TeamTurnMessage | undefined,
+      pool: TeamTurnParticipant[],
+      fallbackSelectedId?: number | null
+    ): string | number | undefined => {
+      if (msg?.speakerUserId != null) return msg.speakerUserId;
+      if (msg?.speakerName) {
+        const matched = pool.find(
+          (p) => p.speakerName?.trim().toLowerCase() === msg.speakerName?.trim().toLowerCase()
+        );
+        if (matched?.userId != null) return matched.userId;
+      }
+      if (currentRound === 1 && fallbackSelectedId != null) return fallbackSelectedId;
+      return undefined;
+    };
+    const proR1UserId = findUserIdFromMsg(proR1Msg, proParticipants, round3ProSpeaker?.userId);
+    const conR1UserId = findUserIdFromMsg(conR1Msg, conParticipants, round3ConSpeaker?.userId);
 
     const resolveMemberForRound = (
       pool: TeamTurnParticipant[],
