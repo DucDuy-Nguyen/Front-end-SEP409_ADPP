@@ -29,6 +29,10 @@ vi.mock("../api/competitionApi", () => ({
   },
 }));
 vi.mock("../api/topicApi", () => ({ default: { getAll: vi.fn() } }));
+// The sheet reads the signed-in user: an organizer who may judge matches, so the Tier-1 judge warning stays out of these tests
+vi.mock("../hooks/useAuth", () => ({
+  useAuth: () => ({ user: { userId: 7, id: 7, fullName: "Organizer", role: "Organizer", canJudgeMatches: true }, isAuthenticated: true }),
+}));
 vi.mock("../api/adminApi", () => ({
   default: { getCompetition: vi.fn(), blockTopic: vi.fn(), unblockTopic: vi.fn() },
 }));

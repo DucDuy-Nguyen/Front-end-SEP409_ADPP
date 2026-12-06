@@ -10,7 +10,7 @@ import CompetitionCover from "../../../components/competition/cover/CompetitionC
 import CompetitionCoverEditor from "../../../components/competition/cover/CompetitionCoverEditor";
 import Modal from "../../../components/common/Modal";
 import { CompetitionDetail, CompetitionJudge, OrganizerRole } from "../../../types";
-import { badge, errorMessage, roleLabel, statusLabel, surface, typeLabel } from "../shared/organizerUi";
+import { badge, dangerBtn, errorMessage, roleLabel, secondaryBtn, statusLabel, surface, typeLabel } from "../shared/organizerUi";
 import OverviewTab from "./tabs/OverviewTab";
 import ReviewTab from "./tabs/ReviewTab";
 import TopicsTab from "./tabs/TopicsTab";
@@ -19,6 +19,7 @@ import RegistrationsTab from "./tabs/RegistrationsTab";
 import JudgesTab from "./tabs/JudgesTab";
 import BracketTab from "./tabs/BracketTab";
 import CertificateTab from "./tabs/CertificateTab";
+import ScoringWeightsTab from "./tabs/ScoringWeightsTab";
 import MatchScheduleList from "../../../components/competition/bracket/MatchScheduleList";
 import SessionsBoard from "../Sessions/SessionsBoard";
 import { COMPETITIONS_PATH, COMPETITION_TABS, competitionPath, isCompetitionTab, type CompetitionTab } from "../shared/organizerNav";
@@ -55,8 +56,20 @@ const OrganizerCompetitionDetail: React.FC = () => {
       .catch(() => {});
   }, [id]);
   const tab: TabId = isCompetitionTab(tabParam) ? tabParam : "overview";
+  // "Tiêu chí chấm" with unsaved weights: leaving the tab (or the page by its links) asks first
+  const [scoringDirty, setScoringDirty] = useState(false);
+  const [pendingLeave, setPendingLeave] = useState<{ to: string; replace: boolean } | null>(null);
+  /** Navigates now, or asks first when the scoring tab has unsaved changes. Returns whether it navigated. */
+  const leaveTo = (to: string, replace: boolean): boolean => {
+    if (scoringDirty && to !== competitionPath(id, "scoring")) {
+      setPendingLeave({ to, replace });
+      return false;
+    }
+    navigate(to, { replace });
+    return true;
+  };
   // Switching tabs replaces the entry: "back" leaves the competition instead of walking through its tabs
-  const setTab = (t: TabId) => navigate(competitionPath(id, t), { replace: true });
+  const requestTab = (t: TabId) => leaveTo(competitionPath(id, t), true);
 
   const loadJudges = useCallback(async () => {
     try {
@@ -120,7 +133,7 @@ const OrganizerCompetitionDetail: React.FC = () => {
       COMPETITION_TABS.filter((t) =>
         t.id === "review"
           ? isOwner
-          : t.id === "topics"
+          : t.id === "topics" || t.id === "scoring"
           ? role != null
           : t.id === "registrations"
           ? isOwner && !isTeamCompetition
@@ -149,8 +162,7 @@ const OrganizerCompetitionDetail: React.FC = () => {
     else if (event.key === "ArrowLeft") next = (index - 1 + tabs.length) % tabs.length;
     if (next >= 0) {
       event.preventDefault();
-      setTab(tabs[next].id);
-      document.getElementById(`org-tab-${tabs[next].id}`)?.focus();
+      if (requestTab(tabs[next].id)) document.getElementById(`org-tab-${tabs[next].id}`)?.focus();
     }
   };
 
@@ -182,7 +194,15 @@ const OrganizerCompetitionDetail: React.FC = () => {
   return (
     <div className="mx-auto max-w-6xl space-y-(--s-6) pb-(--s-8)">
       <section className="space-y-(--s-3) pt-(--s-4)">
-        <Link to={COMPETITIONS_PATH} className="inline-flex min-h-9 items-center gap-1 text-(length:--text-callout) text-accent hover:underline">
+        <Link
+          to={COMPETITIONS_PATH}
+          onClick={(e) => {
+            if (scoringDirty) {
+              e.preventDefault();
+              leaveTo(COMPETITIONS_PATH, false);
+            }
+          }}
+          className="inline-flex min-h-9 items-center gap-1 text-(length:--text-callout) text-accent hover:underline">
           <ChevronLeft size={16} aria-hidden="true" /> Quản lý giải đấu
         </Link>
         <div className="relative">
@@ -227,7 +247,7 @@ const OrganizerCompetitionDetail: React.FC = () => {
             aria-selected={activeTab === t.id}
             aria-controls={`org-panel-${t.id}`}
             tabIndex={activeTab === t.id ? 0 : -1}
-            onClick={() => setTab(t.id)}
+            onClick={() => requestTab(t.id)}
             onKeyDown={(e) => onTabKeyDown(e, i)}
             className={`min-h-10 shrink-0 cursor-pointer whitespace-nowrap rounded-ap-pill px-(--s-5) text-(length:--text-callout) font-medium transition-[background-color,box-shadow,color] duration-(--t-base) ease-ap focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-accent/30 ${
               activeTab === t.id ? "bg-elevated text-label shadow-ap-sm" : "text-label-secondary hover:text-label"
@@ -260,7 +280,37 @@ const OrganizerCompetitionDetail: React.FC = () => {
           <BracketTab competition={competition} judges={judges} isOwner={isOwner} isJudge={role === "Judge"} onChanged={loadCompetition} />
         )}
         {activeTab === "certificate" && <CertificateTab competition={competition} />}
+        {activeTab === "scoring" && <ScoringWeightsTab competition={competition} isOwner={isOwner} onDirtyChange={setScoringDirty} />}
       </div>
+
+      {pendingLeave && (
+        <Modal
+          isOpen
+          onClose={() => setPendingLeave(null)}
+          title="Bỏ thay đổi chưa lưu?"
+          footer={
+            <>
+              <button type="button" className={secondaryBtn} onClick={() => setPendingLeave(null)} autoFocus>
+                Ở lại
+              </button>
+              <button
+                type="button"
+                className={dangerBtn}
+                onClick={() => {
+                  const next = pendingLeave;
+                  setPendingLeave(null);
+                  setScoringDirty(false);
+                  navigate(next.to, { replace: next.replace });
+                }}
+              >
+                Rời đi
+              </button>
+            </>
+          }
+        >
+          <p className="text-(length:--text-callout) text-label-secondary">Tỉ lệ tiêu chí chấm chưa được lưu. Rời đi sẽ mất các thay đổi này.</p>
+        </Modal>
+      )}
 
       {isOwner && coverOpen && (
         <Modal isOpen={coverOpen} onClose={() => setCoverOpen(false)} title="Ảnh bìa giải đấu" maxWidth="max-w-2xl">
