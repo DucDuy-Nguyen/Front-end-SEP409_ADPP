@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
   AlertCircle,
   Award,
@@ -63,6 +63,7 @@ const CertificateTab: React.FC<Props> = ({ competition }) => {
 
   // Preview & issuance states
   const [previewData, setPreviewData] = useState<CertificateRenderData | null>(null);
+  const previewSectionRef = useRef<HTMLElement | null>(null);
   const [issuingKey, setIssuingKey] = useState<string | null>(null);
   const [batchIssuing, setBatchIssuing] = useState(false);
   const [exportingPng, setExportingPng] = useState(false);
@@ -138,6 +139,13 @@ const CertificateTab: React.FC<Props> = ({ competition }) => {
   useEffect(() => {
     void loadData();
   }, [loadData]);
+
+  const selectAndScrollToPreview = (data: CertificateRenderData) => {
+    setPreviewData(data);
+    requestAnimationFrame(() => {
+      previewSectionRef.current?.scrollIntoView?.({ behavior: "smooth", block: "start" });
+    });
+  };
 
   const buildPreviewForEligible = (item: EligibleCertificateRecipientDto): CertificateRenderData => ({
     certificateCode: item.existingCertificateCode || "ADPP-PREVIEW-CODE",
@@ -387,7 +395,11 @@ const CertificateTab: React.FC<Props> = ({ competition }) => {
 
       {/* 2. Preview trực tiếp khổ A4 ngang */}
       {previewData && (
-        <section className={`${surface} space-y-(--s-4) p-(--s-5)`} aria-labelledby="cert-live-preview-title">
+        <section
+          ref={previewSectionRef}
+          className={`${surface} scroll-mt-20 space-y-(--s-4) p-(--s-5)`}
+          aria-labelledby="cert-live-preview-title"
+        >
           <div className="flex flex-wrap items-center justify-between gap-(--s-2)">
             <div>
               <h2 id="cert-live-preview-title" className="flex items-center gap-(--s-2) text-(length:--text-headline) font-semibold">
@@ -473,7 +485,9 @@ const CertificateTab: React.FC<Props> = ({ competition }) => {
                             type="button"
                             onClick={() => {
                               const existing = overview.issuedCertificates.find((c) => c.id === item.existingCertificateId);
-                              setPreviewData(existing ? toCertificateRenderData(existing) : buildPreviewForEligible(item));
+                              selectAndScrollToPreview(
+                                existing ? toCertificateRenderData(existing) : buildPreviewForEligible(item)
+                              );
                             }}
                             className="inline-flex min-h-9 cursor-pointer items-center gap-1 rounded-ap-pill bg-canvas-secondary px-3 text-(length:--text-caption) font-medium text-label hover:text-accent"
                           >
@@ -545,7 +559,7 @@ const CertificateTab: React.FC<Props> = ({ competition }) => {
                         <div className="inline-flex items-center gap-1.5">
                           <button
                             type="button"
-                            onClick={() => setPreviewData(toCertificateRenderData(cert))}
+                            onClick={() => selectAndScrollToPreview(toCertificateRenderData(cert))}
                             className="inline-flex h-8 cursor-pointer items-center gap-1 rounded-ap-md bg-canvas-secondary px-2.5 text-(length:--text-caption) font-medium text-label hover:text-accent"
                           >
                             <Eye size={13} aria-hidden="true" /> Xem

@@ -1,5 +1,6 @@
 import React from "react";
 import {
+  Award,
   Bell,
   CalendarClock,
   CircleCheck,
@@ -103,6 +104,10 @@ const SPECS: Record<string, IconSpec> = {
   P2P_PLAYER_FORFEITED: { Icon: CircleX, tone: "danger" },
   // AI
   AI_REPORT_READY: { Icon: Sparkles, tone: "accent" },
+  // Certificates
+  COMPETITION_CERTIFICATES_READY: { Icon: Award, tone: "success" },
+  CERTIFICATE_ISSUED: { Icon: Award, tone: "success" },
+  CERTIFICATE_REVOKED: { Icon: Award, tone: "danger" },
 };
 
 const TONE_CLASS: Record<Tone, string> = {
