@@ -2730,8 +2730,10 @@ const DebateRoom: React.FC = () => {
     localStream: userRoleInRoom === "Debater" ? devices.stream : null,
     enabled: isBackendSession && isP2pOr2v2 && Boolean(sessionDetails) && !isTerminalBackendStatus,
     joinedKey: videoJoinedKey,
-    // The others do not hear me while it is not my turn, nor during my team's private call
+    // The others do not hear me while it is not my turn, nor during my team's private call;
+    // while actively recording a speech in 1v1/2v2, force the room mic ON so everyone hears live.
     muteMic: isP2pMicMutedByTurn || teamCall.isActive,
+    forceMicOn: isP2pOr2v2 && isRecording,
   });
 
   // In 2v2: broadcast live mic on/off state when it is my team's turn so my teammate is auto-muted while my mic is open

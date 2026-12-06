@@ -290,7 +290,8 @@ const P2pCameraPanel: React.FC<P2pCameraPanelProps> = ({
     localStream && cameraEnabled && localStream.getVideoTracks().some((t) => t.readyState === "live" && t.enabled)
   );
   const showLocalMirror = !showRecordingVideo && hasLiveLocalStream;
-  const effectiveMicOn = micEnabled && !isMicLockedByTurn;
+  const effectiveMicOn = (micEnabled || isRecording) && !isMicLockedByTurn;
+  const isMicLockedOnForRecording = isRecording && !isMicLockedByTurn;
   const micLockLabel =
     micLockReason === "teammate" ? "Tắt mic (lượt đồng đội)" : "Tắt mic (lượt đối thủ)";
   const opponents = peers.filter((p) => p.isOpponent);
@@ -333,11 +334,13 @@ const P2pCameraPanel: React.FC<P2pCameraPanelProps> = ({
           </button>
           <button
             type="button"
-            onClick={onToggleMic}
-            disabled={isMicLockedByTurn}
+            onClick={isMicLockedOnForRecording ? undefined : onToggleMic}
+            disabled={isMicLockedByTurn || isMicLockedOnForRecording}
             aria-label={
               isMicLockedByTurn
                 ? micLockLabel
+                : isMicLockedOnForRecording
+                ? "Đang ghi âm — mic tổng tự động bật và không thể tắt"
                 : effectiveMicOn
                 ? "Tắt micro gọi trực tiếp"
                 : "Bật micro gọi trực tiếp"
@@ -345,6 +348,8 @@ const P2pCameraPanel: React.FC<P2pCameraPanelProps> = ({
             title={
               isMicLockedByTurn
                 ? micLockLabel
+                : isMicLockedOnForRecording
+                ? "Đang ghi âm — mic tổng tự động bật và không thể tắt"
                 : effectiveMicOn
                 ? "Tắt tiếng gửi sang đối thủ"
                 : "Bật tiếng gửi sang đối thủ"
@@ -352,6 +357,8 @@ const P2pCameraPanel: React.FC<P2pCameraPanelProps> = ({
             className={`p-1.5 rounded-lg border text-xs transition-colors ${
               isMicLockedByTurn
                 ? "bg-slate-200/80 dark:bg-slate-800 border-slate-300 dark:border-slate-700 text-slate-400 cursor-not-allowed"
+                : isMicLockedOnForRecording
+                ? "bg-emerald-50 dark:bg-emerald-950/40 border-emerald-300 dark:border-emerald-700 text-emerald-600 dark:text-emerald-400 cursor-not-allowed"
                 : effectiveMicOn
                 ? "bg-white dark:bg-[#111E33] border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 cursor-pointer"
                 : "bg-rose-50 dark:bg-rose-950/40 border-rose-300 dark:border-rose-800 text-rose-600 cursor-pointer"
@@ -415,13 +422,13 @@ const P2pCameraPanel: React.FC<P2pCameraPanelProps> = ({
           autoPlay
           playsInline
           muted
-          className={`w-full h-full object-cover object-center ${showRecordingVideo ? "block" : "hidden"}`}
+          className={`w-full h-full object-cover object-center -scale-x-100 ${showRecordingVideo ? "block" : "hidden"}`}
         />
         <canvas
           ref={overlayCanvasRef}
           width={320}
           height={240}
-          className={`absolute inset-0 w-full h-full pointer-events-none ${showRecordingVideo ? "block" : "hidden"}`}
+          className={`absolute inset-0 w-full h-full pointer-events-none -scale-x-100 ${showRecordingVideo ? "block" : "hidden"}`}
         />
 
         {/* Continuous local P2P video preview when not recording */}
@@ -430,7 +437,7 @@ const P2pCameraPanel: React.FC<P2pCameraPanelProps> = ({
           autoPlay
           playsInline
           muted
-          className={`w-full h-full object-cover object-center ${showLocalMirror ? "block" : "hidden"}`}
+          className={`w-full h-full object-cover object-center -scale-x-100 ${showLocalMirror ? "block" : "hidden"}`}
         />
 
         {/* Placeholder when camera is off or unavailable */}
