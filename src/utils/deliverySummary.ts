@@ -4,7 +4,9 @@ import { isSameUserId } from "./debateSpeaker";
 export interface DeliveryTurnSummary {
   argumentId: number;
   stageLabel: string;
+  speakerName?: string;
   wpm: number;
+  paceScore: number;
   paceEvaluation: string;
   fluencyScore: number;
   fillerCount: number;
@@ -17,6 +19,7 @@ export interface DeliveryTurnSummary {
 export interface SessionDeliverySummary {
   overallDemeanorScore: number;
   avgWpm: number;
+  avgPaceScore: number;
   paceEvaluation: string;
   avgFluency: number;
   totalFillers: number;
@@ -39,11 +42,26 @@ function readNum(primary: number | undefined, fallback: number | undefined, defa
   return typeof val === "number" && Number.isFinite(val) ? val : defaultVal;
 }
 
+function derivePaceScore(wpm: number): number {
+  if (wpm <= 0) return 0;
+  if (wpm >= 110 && wpm <= 170) return 100;
+  if ((wpm >= 80 && wpm < 110) || (wpm > 170 && wpm <= 200)) return 80;
+  return 50;
+}
+
 function normalizeTurn(arg: ArgumentDetailDto, da: DeliveryAnalytics): DeliveryTurnSummary {
+  const wpm = Math.round(readNum(da.wpm, undefined, 0));
+  const rawPaceScore = da.paceScore ?? da.pace_score;
+  const paceScore =
+    typeof rawPaceScore === "number" && Number.isFinite(rawPaceScore)
+      ? Math.round(rawPaceScore)
+      : derivePaceScore(wpm);
   return {
     argumentId: arg.argumentId,
     stageLabel: stageLabelOf(arg.stage),
-    wpm: Math.round(readNum(da.wpm, undefined, 0)),
+    speakerName: arg.speakerName || undefined,
+    wpm,
+    paceScore,
     paceEvaluation: (da.paceEvaluation ?? da.pace_evaluation ?? "").trim(),
     fluencyScore: Math.round(readNum(da.fluencyScore, da.fluency_score, 0)),
     fillerCount: Math.round(readNum(da.fillerCount, da.filler_count, 0)),
@@ -71,6 +89,30 @@ function mostFrequent(values: string[]): string {
   return best;
 }
 
+function aggregateTurns(turns: DeliveryTurnSummary[]): SessionDeliverySummary | null {
+  if (turns.length === 0) return null;
+
+  const n = turns.length;
+  const avg = (getter: (t: DeliveryTurnSummary) => number) =>
+    Math.round(turns.reduce((sum, t) => sum + getter(t), 0) / n);
+
+  const totalFillers = turns.reduce((sum, t) => sum + t.fillerCount, 0);
+  const paces = turns.map((t) => t.paceEvaluation).filter(Boolean);
+
+  return {
+    overallDemeanorScore: avg((t) => t.overallDemeanorScore),
+    avgWpm: avg((t) => t.wpm),
+    avgPaceScore: avg((t) => t.paceScore),
+    paceEvaluation: paces[paces.length - 1] ?? "",
+    avgFluency: avg((t) => t.fluencyScore),
+    totalFillers,
+    avgComposure: avg((t) => t.composureScore),
+    avgEyeContact: avg((t) => t.eyeContactRate),
+    dominantEmotion: mostFrequent(turns.map((t) => t.dominantEmotion)),
+    turns,
+  };
+}
+
 /**
  * Aggregates voice & facial delivery analytics across the learner's recorded turns in a session.
  * Returns null if no turn has deliveryAnalytics (e.g. text-only debate).
@@ -85,25 +127,23 @@ export function buildSessionDeliverySummary(
     .filter((a) => !a.isAI && a.deliveryAnalytics != null && (userId == null || isSameUserId(a.userId, userId)))
     .map((a) => normalizeTurn(a, a.deliveryAnalytics!));
 
-  if (learnerTurns.length === 0) return null;
+  return aggregateTurns(learnerTurns);
+}
 
-  const n = learnerTurns.length;
-  const avg = (getter: (t: DeliveryTurnSummary) => number) =>
-    Math.round(learnerTurns.reduce((sum, t) => sum + getter(t), 0) / n);
+/**
+ * Aggregates voice & facial delivery analytics for a specific side ("PRO" or "CON")
+ * so Judges can inspect both teams' speaking delivery on the Match Review screen.
+ */
+export function buildSideDeliverySummary(
+  args: ArgumentDetailDto[] | undefined,
+  side: "PRO" | "CON"
+): SessionDeliverySummary | null {
+  if (!args || args.length === 0) return null;
+  const target = side.toUpperCase();
+  const sideTurns = args
+    .filter((a) => !a.isAI && a.deliveryAnalytics != null && String(a.side ?? "").toUpperCase() === target)
+    .map((a) => normalizeTurn(a, a.deliveryAnalytics!));
 
-  const totalFillers = learnerTurns.reduce((sum, t) => sum + t.fillerCount, 0);
-  const paces = learnerTurns.map((t) => t.paceEvaluation).filter(Boolean);
-
-  return {
-    overallDemeanorScore: avg((t) => t.overallDemeanorScore),
-    avgWpm: avg((t) => t.wpm),
-    paceEvaluation: paces[paces.length - 1] ?? "",
-    avgFluency: avg((t) => t.fluencyScore),
-    totalFillers,
-    avgComposure: avg((t) => t.composureScore),
-    avgEyeContact: avg((t) => t.eyeContactRate),
-    dominantEmotion: mostFrequent(learnerTurns.map((t) => t.dominantEmotion)),
-    turns: learnerTurns,
-  };
+  return aggregateTurns(sideTurns);
 }
 

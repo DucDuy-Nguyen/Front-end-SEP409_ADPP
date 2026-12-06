@@ -27,6 +27,8 @@ import {
 } from "./reviewLogic";
 import MatchRecordings from "./MatchRecordings";
 import { JUDGING_PATH, useBackLink } from "../shared/organizerNav";
+import DeliveryEvaluationPanel from "../../../components/debate/grading/DeliveryEvaluationPanel";
+import { buildSideDeliverySummary } from "../../../utils/deliverySummary";
 
 type Mode = "ACCEPT" | "OVERRIDE" | "MANUAL_FINALIZE";
 
@@ -130,6 +132,9 @@ const MatchReview: React.FC = () => {
   const [scores, setScores] = useState<Record<string, ScoreCell>>({});
   // A speech clicked in the transcript: its recording scrolls into view and plays
   const [playRequest, setPlayRequest] = useState<{ argumentId: number; nonce: number } | null>(null);
+  const [deliverySideTab, setDeliverySideTab] = useState<"PRO" | "CON">("PRO");
+  const proDelivery = useMemo(() => buildSideDeliverySummary(transcript?.arguments, "PRO"), [transcript]);
+  const conDelivery = useMemo(() => buildSideDeliverySummary(transcript?.arguments, "CON"), [transcript]);
   // Bumped on every load and on unmount, so a late response is ignored
   const loadIdRef = useRef(0);
   useEffect(() => () => void (loadIdRef.current += 1), []);
@@ -408,6 +413,52 @@ const MatchReview: React.FC = () => {
           {/* Camera / voice recordings of each speech */}
           {review.debateSessionId ? (
             <MatchRecordings sessionId={review.debateSessionId} arguments={transcript?.arguments ?? []} playRequest={playRequest} />
+          ) : null}
+
+          {/* Reference Voice & Facial Delivery Analytics (PRO vs CON, separate from rubric score) */}
+          {review.debateSessionId ? (
+            <div className="space-y-3" data-testid="judge-delivery-reference">
+              {(proDelivery || conDelivery) && (
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setDeliverySideTab("PRO")}
+                    className={`px-3.5 py-1.5 rounded-full text-xs font-bold transition-colors cursor-pointer ${
+                      deliverySideTab === "PRO"
+                        ? "bg-emerald-600 text-white shadow-xs"
+                        : "bg-slate-100 text-slate-600 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-300"
+                    }`}
+                  >
+                    Ủng hộ (PRO){proDelivery ? ` · ${proDelivery.overallDemeanorScore}/100` : ""}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setDeliverySideTab("CON")}
+                    className={`px-3.5 py-1.5 rounded-full text-xs font-bold transition-colors cursor-pointer ${
+                      deliverySideTab === "CON"
+                        ? "bg-rose-600 text-white shadow-xs"
+                        : "bg-slate-100 text-slate-600 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-300"
+                    }`}
+                  >
+                    Phản đối (CON){conDelivery ? ` · ${conDelivery.overallDemeanorScore}/100` : ""}
+                  </button>
+                </div>
+              )}
+              <DeliveryEvaluationPanel
+                compact
+                title={
+                  proDelivery || conDelivery
+                    ? `Đánh giá giọng nói & Phong thái — ${deliverySideTab === "PRO" ? "Đội Ủng hộ (PRO)" : "Đội Phản đối (CON)"}`
+                    : "Đánh giá giọng nói & Phong thái (Tham khảo)"
+                }
+                emptyMessage={
+                  proDelivery || conDelivery
+                    ? `Đội ${deliverySideTab === "PRO" ? "Ủng hộ (PRO)" : "Phản đối (CON)"} chưa có dữ liệu ghi âm giọng nói hoặc camera.`
+                    : "Trận đấu này chưa có dữ liệu ghi âm giọng nói hoặc camera."
+                }
+                summary={deliverySideTab === "PRO" ? proDelivery : conDelivery}
+              />
+            </div>
           ) : null}
 
           {/* Decision */}
