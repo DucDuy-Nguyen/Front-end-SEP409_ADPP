@@ -174,66 +174,84 @@ const RemoteVideoTile: React.FC<{
         <button
           type="button"
           onClick={handleUnlockAudio}
-          className="absolute bottom-2.5 right-2.5 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-amber-500 hover:bg-amber-400 text-slate-950 text-[11px] font-bold shadow cursor-pointer"
+          className="absolute bottom-9 right-2 z-20 inline-flex items-center gap-1 px-2 py-1 rounded-full bg-amber-500 hover:bg-amber-400 text-slate-950 text-[10px] font-bold shadow cursor-pointer"
         >
-          <Volume2 size={12} />
+          <Volume2 size={11} />
           <span>{peer.isOpponent ? "Bật tiếng đối thủ" : "Bật tiếng đồng đội"}</span>
         </button>
       )}
 
-      {/* Top-left participant & side badge */}
-      <div className="absolute top-2.5 left-2.5 flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-slate-900/80 backdrop-blur-xs text-[11px] font-semibold text-white border border-white/10 max-w-[78%]">
-        <span
-          className={`w-2 h-2 rounded-full shrink-0 ${
-            isSpeaking
-              ? "bg-emerald-400 animate-ping"
-              : state === "connected"
-              ? "bg-emerald-400"
-              : "bg-amber-400 animate-pulse"
-          }`}
-        />
-        <span className="truncate">{peer.name}</span>
-        {!peer.isOpponent && (
-          <span className="px-1.5 py-0.2 rounded bg-emerald-500/20 text-emerald-300 text-[9px] font-bold shrink-0">
-            Đồng đội
-          </span>
-        )}
-        <span className="text-[10px] text-slate-300 shrink-0">· {peer.sideLabel}</span>
+      {/* Top status bar: teammate tag (left) & live/disconnect badge (right) — never overlaps name */}
+      <div className="absolute inset-x-2 top-2 z-10 flex items-center justify-between gap-1 pointer-events-none">
+        <div className="flex items-center gap-1 min-w-0">
+          {!peer.isOpponent && (
+            <span className="px-1.5 py-0.5 rounded-full bg-emerald-600/90 text-white text-[9px] font-bold shrink-0 shadow-xs">
+              Đồng đội
+            </span>
+          )}
+        </div>
+        <div className="flex items-center gap-1 shrink-0">
+          {isSpeaking && (
+            <div className="px-2 py-0.5 rounded-full bg-emerald-600 text-[9px] font-bold text-white uppercase tracking-wide animate-pulse shadow-xs">
+              Đang nói
+            </div>
+          )}
+          {!isSpeaking && (peer.connectionStatus === "Disconnected" || peer.connectionStatus === "LeftMatch" || peer.connectionStatus === "Reconnecting") && (
+            <div
+              data-testid={`p2p-peer-status-${peer.userId}`}
+              className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[9px] font-bold text-white shadow-xs ${
+                peer.connectionStatus === "Disconnected"
+                  ? "bg-rose-600/90"
+                  : peer.connectionStatus === "Reconnecting"
+                    ? "bg-blue-600/90"
+                    : "bg-amber-600/90"
+              }`}
+            >
+              {peer.connectionStatus === "Disconnected" ? (
+                <WifiOff size={9} aria-hidden="true" />
+              ) : peer.connectionStatus === "Reconnecting" ? (
+                <RefreshCw size={9} className="animate-spin" aria-hidden="true" />
+              ) : (
+                <LogOut size={9} aria-hidden="true" />
+              )}
+              <span>
+                {peer.connectionStatus === "Disconnected"
+                  ? "Mất kết nối"
+                  : peer.connectionStatus === "Reconnecting"
+                    ? "Đang kết nối lại"
+                    : "Đã rời trận"}
+              </span>
+            </div>
+          )}
+        </div>
       </div>
 
-      {isSpeaking && (
-        <div className="absolute top-2.5 right-2.5 z-10 px-2 py-0.5 rounded-full bg-emerald-600 text-[10px] font-bold text-white uppercase tracking-wide animate-pulse">
-          Đang nói
-        </div>
-      )}
-
-      {!isSpeaking && (peer.connectionStatus === "Disconnected" || peer.connectionStatus === "LeftMatch" || peer.connectionStatus === "Reconnecting") && (
-        <div
-          data-testid={`p2p-peer-status-${peer.userId}`}
-          className={`absolute top-2.5 right-2.5 z-10 inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold text-white ${
-            peer.connectionStatus === "Disconnected"
-              ? "bg-rose-600/90"
-              : peer.connectionStatus === "Reconnecting"
-                ? "bg-blue-600/90"
-                : "bg-amber-600/90"
-          }`}
-        >
-          {peer.connectionStatus === "Disconnected" ? (
-            <WifiOff size={10} aria-hidden="true" />
-          ) : peer.connectionStatus === "Reconnecting" ? (
-            <RefreshCw size={10} className="animate-spin" aria-hidden="true" />
-          ) : (
-            <LogOut size={10} aria-hidden="true" />
-          )}
-          <span>
-            {peer.connectionStatus === "Disconnected"
-              ? "Mất kết nối"
-              : peer.connectionStatus === "Reconnecting"
-                ? "Đang kết nối lại"
-                : "Đã rời trận"}
+      {/* Bottom full-width name & side bar — always clearly readable in both 1v1 and 2v2 */}
+      <div className="absolute inset-x-0 bottom-0 z-10 flex items-center justify-between gap-1.5 bg-gradient-to-t from-black/80 via-black/45 to-transparent px-2.5 pb-2 pt-6 pointer-events-none">
+        <div className="flex items-center gap-1.5 min-w-0">
+          <span
+            className={`w-2 h-2 rounded-full shrink-0 ${
+              isSpeaking
+                ? "bg-emerald-400 animate-ping"
+                : state === "connected"
+                ? "bg-emerald-400"
+                : "bg-amber-400 animate-pulse"
+            }`}
+          />
+          <span className="truncate text-[11px] font-semibold text-white drop-shadow-xs" title={peer.name}>
+            {peer.name}
           </span>
         </div>
-      )}
+        <span
+          className={`shrink-0 rounded-full px-1.5 py-px text-[9px] font-bold ${
+            peer.sideLabel === "Ủng hộ"
+              ? "bg-blue-500/85 text-white"
+              : "bg-rose-500/85 text-white"
+          }`}
+        >
+          {peer.sideLabel === "Ủng hộ" ? "PRO" : "CON"}
+        </span>
+      </div>
     </div>
   );
 };
@@ -459,32 +477,56 @@ const P2pCameraPanel: React.FC<P2pCameraPanelProps> = ({
           </div>
         )}
 
-        {/* Top-left my label */}
-        <div className="absolute top-2.5 left-2.5 flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-slate-900/80 backdrop-blur-xs text-[11px] font-semibold text-white border border-white/10 max-w-[65%]">
-          {isRecording && <span className="w-2 h-2 rounded-full bg-rose-500 animate-pulse shrink-0" />}
-          <span className="truncate">{myName} (Bạn)</span>
-          <span className="text-[10px] text-slate-300 shrink-0">· {mySideLabel}</span>
+        {/* Top status bar: compact mute / speaking badges — never overlaps bottom name bar */}
+        <div className="absolute inset-x-2 top-2 z-10 flex items-center justify-between gap-1 pointer-events-none">
+          <div className="flex items-center gap-1">
+            {isRecording && (
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-600 text-[9px] font-bold text-white uppercase tracking-wide animate-pulse shadow-xs">
+                <span className="w-1.5 h-1.5 rounded-full bg-white" />
+                Đang nói
+              </span>
+            )}
+          </div>
+          {!effectiveMicOn && (
+            <div
+              title={isMicLockedByTurn ? micLockLabel : "Mic đang tắt"}
+              className="pointer-events-auto inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-slate-900/85 border border-rose-400/40 text-[9px] font-semibold text-rose-300 shadow-xs"
+            >
+              <MicOff size={9} aria-hidden="true" />
+              <span>Mic tắt</span>
+            </div>
+          )}
         </div>
 
-        {/* Top-right auto-mute badge when locked by turn/teammate */}
-        {!effectiveMicOn && (
-          <div className="absolute top-2.5 right-2.5 z-10 inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-slate-900/85 border border-rose-400/40 text-[10px] font-semibold text-rose-300">
-            <MicOff size={10} />
-            <span>{isMicLockedByTurn ? micLockLabel : "Mic tắt"}</span>
+        {/* Bottom full-width name & side bar — always clearly readable */}
+        <div className="absolute inset-x-0 bottom-0 z-10 flex items-center justify-between gap-1.5 bg-gradient-to-t from-black/80 via-black/45 to-transparent px-2.5 pb-2 pt-6 pointer-events-none">
+          <div className="flex items-center gap-1.5 min-w-0">
+            {isRecording ? (
+              <span className="w-2 h-2 rounded-full bg-rose-500 animate-pulse shrink-0" />
+            ) : (
+              <span className="w-2 h-2 rounded-full bg-emerald-400 shrink-0" />
+            )}
+            <span className="truncate text-[11px] font-semibold text-white drop-shadow-xs" title={`${myName} (Bạn)`}>
+              {myName} (Bạn)
+            </span>
           </div>
-        )}
-        {isRecording && (
-          <div className="absolute bottom-2.5 right-2.5 z-10 px-2 py-0.5 rounded-full bg-emerald-600 text-[10px] font-bold text-white uppercase tracking-wide animate-pulse">
-            Đang nói
-          </div>
-        )}
+          <span
+            className={`shrink-0 rounded-full px-1.5 py-px text-[9px] font-bold ${
+              mySideLabel === "Ủng hộ"
+                ? "bg-blue-500/85 text-white"
+                : "bg-rose-500/85 text-white"
+            }`}
+          >
+            {mySideLabel === "Ủng hộ" ? "PRO" : "CON"}
+          </span>
+        </div>
 
         {/* Single-person camera integrity warning for this participant's personal camera */}
         {showRecordingVideo && cameraIntegrity?.warningMessage ? (
           <div
             role="alert"
             data-testid="p2p-camera-integrity-warning"
-            className={`absolute bottom-2.5 left-2.5 right-2.5 px-3 py-1.5 rounded-xl border backdrop-blur-xs text-[11px] font-medium text-center ${
+            className={`absolute bottom-9 left-2 right-2 z-20 px-2.5 py-1.5 rounded-xl border backdrop-blur-xs text-[10px] font-medium text-center ${
               cameraIntegrity.status === "MULTIPLE_FACES" || cameraIntegrity.status === "CAMERA_DISCONNECTED"
                 ? "bg-rose-950/90 border-rose-400/60 text-rose-100"
                 : "bg-amber-950/90 border-amber-400/50 text-amber-200"
@@ -495,14 +537,14 @@ const P2pCameraPanel: React.FC<P2pCameraPanelProps> = ({
         ) : showRecordingVideo && cameraIntegrity?.recoveryMessage ? (
           <div
             role="status"
-            className="absolute bottom-2.5 left-2.5 right-2.5 px-3 py-1.5 rounded-xl bg-emerald-950/90 border border-emerald-400/50 backdrop-blur-xs text-[11px] font-medium text-emerald-200 text-center"
+            className="absolute bottom-9 left-2 right-2 z-20 px-2.5 py-1.5 rounded-xl bg-emerald-950/90 border border-emerald-400/50 backdrop-blur-xs text-[10px] font-medium text-emerald-200 text-center"
           >
             {cameraIntegrity.recoveryMessage}
           </div>
         ) : showRecordingVideo && liveFrameAnalysis && !liveFrameAnalysis.face_detected ? (
           <div
             role="status"
-            className="absolute bottom-2.5 left-2.5 right-2.5 px-3 py-1.5 rounded-xl bg-amber-950/90 border border-amber-400/50 backdrop-blur-xs text-[11px] font-medium text-amber-200 text-center"
+            className="absolute bottom-9 left-2 right-2 z-20 px-2.5 py-1.5 rounded-xl bg-amber-950/90 border border-amber-400/50 backdrop-blur-xs text-[10px] font-medium text-amber-200 text-center"
           >
             Không nhận diện được khuôn mặt — vui lòng di chuyển vào giữa khung hình.
           </div>
