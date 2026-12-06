@@ -1287,11 +1287,8 @@ const DebateRoom: React.FC = () => {
           : null
       : null;
   const hasTaskGuides = Boolean(sessionDetails?.proGuide?.trim() || sessionDetails?.conGuide?.trim());
-  // AI room: "Nhiệm vụ của bạn" is a tab of the right panel (the main column stays for the debate)
-  const aiTaskGuide =
-    isAiSession && taskSide && hasTaskGuides
-      ? { side: taskSide, proGuide: sessionDetails?.proGuide, conGuide: sessionDetails?.conGuide }
-      : null;
+  // Both AI and P2P rooms show "Nhiệm vụ của bạn" as a floating popup above the debate area
+  const aiTaskGuide = null;
 
   // ONE source for the session data sent to the AI services: the Backend session first, then the URL.
   const backendLearnerSide: BackendDebateSide | null =
@@ -6623,7 +6620,7 @@ const DebateRoom: React.FC = () => {
               />
             )}
 
-            {taskSide && hasTaskGuides && !isAiDeviceSetup && !isAiSession && (
+            {taskSide && hasTaskGuides && !isAiDeviceSetup && (
               <TaskGuidePanel
                 floating
                 side={taskSide}

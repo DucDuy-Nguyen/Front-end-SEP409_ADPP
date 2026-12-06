@@ -69,8 +69,6 @@ const AiCameraPanel: React.FC<AiCameraPanelProps> = ({
   isDebateCompleted,
   liveFrameAnalysis,
   cameraIntegrity = null,
-  liveInterimTranscript,
-  liveSttStatus,
   recordingWarning = null,
   micLevel,
   micLabel,
@@ -118,7 +116,24 @@ const AiCameraPanel: React.FC<AiCameraPanelProps> = ({
           </div>
         </div>
 
-        {isRecording ? (
+        <div className="flex items-center gap-1.5 shrink-0">
+          {(canStartRecording || isRecording) && onToggleRecording && (
+            <button
+              type="button"
+              data-testid="ai-camera-record-btn"
+              onClick={onToggleRecording}
+              title={isRecording ? "Dừng nói" : "Bắt đầu nói"}
+              className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-bold shadow-xs transition-colors cursor-pointer ${
+                isRecording
+                  ? "bg-rose-600 hover:bg-rose-700 text-white"
+                  : "bg-emerald-600 hover:bg-emerald-700 text-white"
+              }`}
+            >
+              {isRecording ? <Square size={10} className="fill-current" /> : <Mic size={11} />}
+              <span>{isRecording ? "Dừng nói" : "Bắt đầu nói"}</span>
+            </button>
+          )}
+          {isRecording ? (
           <span
             data-testid="rec-status-badge"
             className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold bg-rose-100 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300"
@@ -153,6 +168,7 @@ const AiCameraPanel: React.FC<AiCameraPanelProps> = ({
             {canStartRecording ? "Sẵn sàng" : "Chờ lượt"}
           </span>
         )}
+        </div>
       </div>
 
       {/* Main Camera Viewport */}
@@ -402,28 +418,9 @@ const AiCameraPanel: React.FC<AiCameraPanelProps> = ({
       </div>
 
       {/* Live STT, Mic Meter & Always-Accessible Red Stop Recording Button */}
+      {/* Compact LIVE & Mic Meter Bar during recording (synced with 1v1/2v2) */}
       {isRecording && (
-        <div className="rounded-xl bg-slate-900 text-slate-200 border border-rose-500/40 p-3 space-y-2.5 text-xs shrink-0">
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-rose-400 font-semibold flex items-center gap-1.5">
-              <span className="w-2 h-2 rounded-full bg-rose-500 animate-ping" />
-              {liveSttStatus === "connecting" ? "Đang kết nối nhận diện giọng nói..." : "Đang ghi âm"}
-            </span>
-            <div className="flex items-center gap-1.5 text-[11px] text-slate-400" title={micLabel || "Microphone"}>
-              <span className="font-mono text-slate-300">{formatElapsed(recordingSeconds)}</span>
-              <div className="w-16 h-1.5 bg-slate-700 rounded-full overflow-hidden">
-                <div
-                  className="h-full bg-emerald-400 transition-all duration-75"
-                  style={{ width: `${Math.min(100, Math.max(0, micLevel))}%` }}
-                />
-              </div>
-            </div>
-          </div>
-
-          <p className="text-[11px] text-amber-200/90 font-medium">
-            Đang ghi âm – Bấm Dừng ghi âm khi bạn nói xong
-          </p>
-
+        <div className="shrink-0 space-y-2">
           {recordingWarning && (
             <div
               role="alert"
@@ -433,28 +430,25 @@ const AiCameraPanel: React.FC<AiCameraPanelProps> = ({
               {recordingWarning}
             </div>
           )}
-
-          <p className="text-xs leading-relaxed min-h-[20px] max-h-20 overflow-y-auto">
-            {liveInterimTranscript ? (
-              <span className="italic text-slate-200">{liveInterimTranscript}</span>
-            ) : (
-              <span className="text-slate-400">
-                {micLevel > 2
-                  ? "Đang nhận tín hiệu giọng nói..."
-                  : `Đang lắng nghe (${micLabel || "Mic mặc định"})...`}
-              </span>
-            )}
-          </p>
-
-          <button
-            type="button"
-            data-testid="stop-recording-btn"
-            onClick={onToggleRecording}
-            className="w-full py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-2 shadow-md shadow-rose-950/40 transition-colors cursor-pointer"
+          <div
+            data-testid="ai-live-mic-bar"
+            className="rounded-xl bg-slate-900 text-slate-200 border border-slate-800 px-3 py-2 flex items-center justify-between gap-2 text-xs"
           >
-            <Square size={14} className="fill-current" />
-            <span>Dừng ghi âm</span>
-          </button>
+            <span className="inline-flex items-center gap-1.5 font-bold text-rose-400 tracking-wide">
+              <span className="w-2 h-2 rounded-full bg-rose-500 animate-pulse" />
+              LIVE
+            </span>
+            <div className="flex items-center gap-2 text-[11px] text-slate-300" title={micLabel || "Microphone"}>
+              <Mic size={13} className="text-emerald-400 shrink-0" aria-hidden="true" />
+              <div className="w-24 h-1.5 bg-slate-700 rounded-full overflow-hidden">
+                <div
+                  className="h-full bg-emerald-400 transition-all duration-75"
+                  style={{ width: `${Math.min(100, Math.max(0, micLevel))}%` }}
+                />
+              </div>
+              <span className="font-mono text-[11px] text-slate-400">{formatElapsed(recordingSeconds)}</span>
+            </div>
+          </div>
         </div>
       )}
 

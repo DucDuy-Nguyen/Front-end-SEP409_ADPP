@@ -55,7 +55,6 @@ const DebateComposer: React.FC<DebateComposerProps> = ({
   isTranscribingWhisper = false,
   canRetryWhisper = false,
   liveInterimTranscript = "",
-  liveSttStatus = "idle",
   recordingWarning = null,
   micLevel = 0,
   micLabel = "",
@@ -187,33 +186,26 @@ const DebateComposer: React.FC<DebateComposerProps> = ({
                       : "Đang thu âm giọng nói từ microphone. Bấm Dừng ghi âm khi nói xong."}
                   </p>
                 ) : null}
-                {isRecording && (liveInterimTranscript || liveSttStatus === "connecting" || liveSttStatus === "connected") && (
-                  <div className="text-[11px] text-slate-200 bg-slate-800/80 border border-slate-700/70 rounded-lg px-2.5 py-1 max-w-xl space-y-1">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-blue-400 font-semibold">
-                        {liveSttStatus === "connecting" ? "Đang kết nối STT..." : "Live STT:"}
+                {isRecording && (
+                  <div className="text-[11px] text-slate-200 bg-slate-800/80 border border-slate-700/70 rounded-lg px-2.5 py-1.5 max-w-xl space-y-1">
+                    <div className="flex items-center justify-between gap-3">
+                      <span className="inline-flex items-center gap-1.5 text-rose-400 font-bold tracking-wide">
+                        <span className="w-2 h-2 rounded-full bg-rose-500 animate-pulse" />
+                        LIVE
                       </span>
                       <div className="flex items-center gap-1.5 text-[10px] text-slate-400" title={micLabel || "Microphone"}>
-                        <span>Mic</span>
-                        <div className="w-16 h-1.5 bg-slate-700 rounded-full overflow-hidden">
+                        <Mic size={11} className="text-emerald-400" aria-hidden="true" />
+                        <div className="w-20 h-1.5 bg-slate-700 rounded-full overflow-hidden">
                           <div
-                            className="h-full bg-blue-400 transition-all duration-75"
+                            className="h-full bg-emerald-400 transition-all duration-75"
                             style={{ width: `${Math.min(100, Math.max(0, micLevel))}%` }}
                           />
                         </div>
                       </div>
                     </div>
-                    <p>
-                      {liveInterimTranscript ? (
-                        <span className="italic text-slate-300">{liveInterimTranscript}</span>
-                      ) : (
-                        <span className="text-slate-400">
-                          {micLevel > 2
-                            ? "Đang nhận tín hiệu giọng nói..."
-                            : `Đang lắng nghe (${micLabel || "Mic mặc định"})...`}
-                        </span>
-                      )}
-                    </p>
+                    {liveInterimTranscript && (
+                      <p className="italic text-slate-300">{liveInterimTranscript}</p>
+                    )}
                   </div>
                 )}
               </div>
