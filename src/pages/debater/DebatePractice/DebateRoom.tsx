@@ -4065,8 +4065,12 @@ const DebateRoom: React.FC = () => {
   useEffect(() => {
     const recorder = turnRecorderRef.current;
     if (!shouldRecordTurn) {
-      if (recorder?.isRecording) recorder.dispose();
-      recordedTurnKeyRef.current = null;
+      // Never discard an active recording while the player is actively submitting their turn
+      // (prevents SignalR SessionCompleted from wiping the final Round 3 recording before upload).
+      if (recorder?.isRecording && !isSubmittingRef.current) {
+        recorder.dispose();
+        recordedTurnKeyRef.current = null;
+      }
       return;
     }
     if (recorder?.isRecording && recordedTurnKeyRef.current === currentTurnKey) return;
@@ -5144,6 +5148,13 @@ const DebateRoom: React.FC = () => {
     // 1. Persist the argument to Backend .NET DebateController BEFORE touching local state
     let submittedSession: DebateSessionResponse | undefined;
     if (isBackendSession && !argumentsSubmittedRoundsRef.current.has(roundAtSubmission)) {
+      // Stop and capture the turn recording BEFORE awaiting submitArgument so that a fast SignalR
+      // SessionCompleted event on the final Round 3 turn can never race and discard the recording.
+      let pendingTurnRecording: Promise<FinishedRecording | null> | null = null;
+      if (turnRecorderRef.current?.isRecording) {
+        recordedTurnKeyRef.current = null;
+        pendingTurnRecording = turnRecorderRef.current.stop();
+      }
       try {
         const res = await debateApi.submitArgument(numSessionId, {
           content: currentText,
@@ -5154,15 +5165,14 @@ const DebateRoom: React.FC = () => {
           abortSubmission(getDebateErrorMessage(res, "Máy chủ từ chối lập luận của bạn. Vui lòng thử lại."));
           return;
         }
-        // My turn's recording: stopped now; on the final round (Round 3) wait up to 5s so the upload finishes before room teardown
-        if (turnRecorderRef.current?.isRecording) {
-          recordedTurnKeyRef.current = null;
+        // Upload the captured turn recording; on the final round (Round 3) wait up to 8s so upload completes before room teardown
+        if (pendingTurnRecording) {
           const uploadPromise = saveTurnRecording(
-            turnRecorderRef.current.stop(),
+            pendingTurnRecording,
             (res.data as { argumentId?: number } | undefined)?.argumentId
           );
           if (roundAtSubmission >= 3) {
-            await Promise.race([uploadPromise, new Promise((r) => window.setTimeout(r, 5000))]);
+            await Promise.race([uploadPromise, new Promise((r) => window.setTimeout(r, 8000))]);
           }
         }
         argumentsSubmittedRoundsRef.current.add(roundAtSubmission);

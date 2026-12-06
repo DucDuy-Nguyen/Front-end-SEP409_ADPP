@@ -51,7 +51,12 @@ export class TurnRecorder {
     if (audio.length === 0) return false;
     const video = liveTracks(stream, "video");
     this.kindValue = video.length > 0 ? "video" : "audio";
-    this.tracks = [...video, ...audio].map((t) => t.clone());
+    this.tracks = [...video, ...audio].map((t) => {
+      const cloned = t.clone();
+      // Ensure cloned audio/video track is unmuted even if the room stream was muted at the end of the previous round
+      cloned.enabled = true;
+      return cloned;
+    });
     const mimeType = pickRecordingMimeType(this.kindValue);
     try {
       const recorder = new MediaRecorder(new MediaStream(this.tracks), mimeType ? { mimeType } : undefined);
