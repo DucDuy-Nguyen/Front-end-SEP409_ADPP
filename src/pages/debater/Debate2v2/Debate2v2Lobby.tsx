@@ -1,10 +1,11 @@
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import {
   Shield,
   Flame,
   Swords,
   CheckCircle2,
+  ArrowDown,
   ArrowRight,
   Layers,
   Loader2,
@@ -94,6 +95,37 @@ const Debate2v2Lobby: React.FC = () => {
   const [roomTitle, setRoomTitle] = useState<string>("");
   const [timeLimit, setTimeLimit] = useState<number>(180);
   const [roomVisibility, setRoomVisibility] = useState<"public" | "private" | null>(null);
+  const createSubmitRef = useRef<HTMLButtonElement | null>(null);
+  const [isSubmitVisible, setIsSubmitVisible] = useState<boolean>(false);
+
+  const isCreateFormReady = Boolean(selectedTopic && roomVisibility !== null);
+
+  useEffect(() => {
+    if (activeTab !== "create" || !isCreateFormReady) {
+      setIsSubmitVisible(false);
+      return;
+    }
+    const el = createSubmitRef.current;
+    if (!el || typeof IntersectionObserver === "undefined") {
+      setIsSubmitVisible(false);
+      return;
+    }
+    const observer = new IntersectionObserver(
+      (entries) => {
+        const entry = entries[0];
+        if (!entry) return;
+        setIsSubmitVisible(entry.isIntersecting);
+      },
+      { threshold: 0.4 }
+    );
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [activeTab, isCreateFormReady]);
+
+  const scrollToCreateButton = () => {
+    createSubmitRef.current?.scrollIntoView?.({ behavior: "smooth", block: "center" });
+    createSubmitRef.current?.focus?.({ preventScroll: true });
+  };
 
   // 2v2 History & Active Rooms State
   const [historyList, setHistoryList] = useState<DebateHistoryItemDto[]>([]);
@@ -822,6 +854,7 @@ const Debate2v2Lobby: React.FC = () => {
             <span>Nhập mã phòng</span>
           </button>
           <button
+            ref={createSubmitRef}
             type="button"
             onClick={handleCreate2v2Session}
             disabled={isCreating2v2 || !selectedTopic || roomVisibility === null}
@@ -833,6 +866,19 @@ const Debate2v2Lobby: React.FC = () => {
           </button>
         </div>
       </div>
+
+      {isCreateFormReady && !isSubmitVisible && (
+        <button
+          type="button"
+          data-testid="d2v2-floating-scroll-create-btn"
+          onClick={scrollToCreateButton}
+          className="fixed bottom-6 right-6 z-40 inline-flex cursor-pointer items-center gap-2 rounded-full bg-accent px-5 py-3 text-sm font-semibold text-accent-contrast shadow-xl ring-4 ring-accent/20 transition-all hover:bg-accent-hover active:scale-[0.97]"
+        >
+          <span className="inline-flex items-center rounded-full bg-white/20 px-2 py-0.5 text-xs font-bold">2/2</span>
+          <span>Đi tới nút Tạo phòng</span>
+          <ArrowDown size={16} className="animate-bounce motion-reduce:animate-none" aria-hidden="true" />
+        </button>
+      )}
       </div>
       )}
 
