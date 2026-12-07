@@ -5,7 +5,7 @@ import organizerApi from "../../../api/organizerApi";
 import competitionApi from "../../../api/competitionApi";
 import debateApi from "../../../api/debateApi";
 import { AuthContext } from "../../../context/AuthContext";
-import type { CompetitionJudge, DebateTranscriptResponse, FinalizeDecisionRequest, MatchReviewDossier, RoundRubricRow } from "../../../types";
+import type { CompetitionJudge, DebateIntegrityEventDto, DebateIntegritySummaryDto, DebateTranscriptResponse, FinalizeDecisionRequest, MatchReviewDossier, RoundRubricRow } from "../../../types";
 import { useMyMatchEvents } from "../../../hooks/useCompetitionStarted";
 import { MatchStatusBadge } from "../../../components/competition/bracket/BracketMatchCard";
 import { errorMessage, primaryBtn, surface } from "../shared/organizerUi";
@@ -28,6 +28,8 @@ import {
 import MatchRecordings from "./MatchRecordings";
 import { JUDGING_PATH, useBackLink } from "../shared/organizerNav";
 import DeliveryEvaluationPanel from "../../../components/debate/grading/DeliveryEvaluationPanel";
+import IntegritySummaryCard from "../../../components/debate/integrity/IntegritySummaryCard";
+import IntegrityReviewPanel from "../../../components/debate/integrity/IntegrityReviewPanel";
 import { buildSideDeliverySummary } from "../../../utils/deliverySummary";
 
 type Mode = "ACCEPT" | "OVERRIDE" | "MANUAL_FINALIZE";
@@ -87,6 +89,8 @@ const MatchReview: React.FC = () => {
   const back = useBackLink(JUDGING_PATH);
   const [review, setReview] = useState<MatchReviewDossier | null>(null);
   const [transcript, setTranscript] = useState<DebateTranscriptResponse | null>(null);
+  const [integritySummary, setIntegritySummary] = useState<DebateIntegritySummaryDto | null>(null);
+  const [integrityLoading, setIntegrityLoading] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [submitError, setSubmitError] = useState("");
@@ -142,6 +146,16 @@ const MatchReview: React.FC = () => {
   const filledFor = useRef<string | null>(null);
   const transcriptFor = useRef<number | null>(null);
 
+  const handleIntegrityEventUpdated = useCallback((updated: DebateIntegrityEventDto) => {
+    setIntegritySummary((prev) => {
+      if (!prev) return prev;
+      return {
+        ...prev,
+        events: prev.events.map((ev) => (ev.eventId === updated.eventId ? updated : ev)),
+      };
+    });
+  }, []);
+
   const load = useCallback(
     async (silent = false) => {
       const loadId = ++loadIdRef.current;
@@ -170,6 +184,20 @@ const MatchReview: React.FC = () => {
             .getTranscript(data.debateSessionId)
             .then((t) => setTranscript(t?.success && t.data ? t.data : null))
             .catch(() => setTranscript(null));
+          if (typeof debateApi.getIntegritySummary === "function") {
+            setIntegrityLoading(true);
+            debateApi
+              .getIntegritySummary(data.debateSessionId)
+              .then((resIntegrity) => {
+                if (resIntegrity?.success && resIntegrity.data) {
+                  setIntegritySummary(resIntegrity.data);
+                } else {
+                  setIntegritySummary(null);
+                }
+              })
+              .catch(() => setIntegritySummary(null))
+              .finally(() => setIntegrityLoading(false));
+          }
         }
       } catch (err) {
         if (!silent && loadId === loadIdRef.current) setError(errorMessage(err, "Không tải được hồ sơ chấm."));
@@ -245,6 +273,12 @@ const MatchReview: React.FC = () => {
   const totals = gridTotals(scores, participants, criteria);
   const proTotal = totals.get(byside("PRO")?.matchParticipantId ?? -1) ?? 0;
   const conTotal = totals.get(byside("CON")?.matchParticipantId ?? -1) ?? 0;
+  const roundCount = rounds.length > 0 ? rounds.length : 3;
+  const weightSumPerRound =
+    criteria.length > 0
+      ? criteria.reduce((acc, c) => acc + (Number.isFinite(Number(c.weight)) ? Number(c.weight) : 1), 0)
+      : 5;
+  const maxWeightedTotal = Math.round(roundCount * weightSumPerRound * 5 * 100) / 100;
   // Only a complete grid is judged too close (an empty one is not "0 – 0")
   const gridComplete = rounds.length > 0 && buildFinalizeScores(rounds, participants, criteria, scores) !== null;
   const gridTooClose = gridComplete && isTooClose(proTotal, conTotal, margin);
@@ -320,6 +354,7 @@ const MatchReview: React.FC = () => {
             <div className="grid grid-cols-2 gap-(--s-3)" data-testid="ai-scores">
               {(["PRO", "CON"] as const).map((side) => {
                 const score = side === "PRO" ? review.aiScorePro : review.aiScoreCon;
+                const weightedScore = side === "PRO" ? review.acceptScorePro : review.acceptScoreCon;
                 const suggested = suggestedSide === side;
                 return (
                   <div
@@ -329,9 +364,30 @@ const MatchReview: React.FC = () => {
                     <p className="text-(length:--text-caption) font-medium text-label-secondary">
                       <span className={side === "PRO" ? "text-accent" : "text-ap-danger"}>{side}</span> · {nameOf(side)}
                     </p>
-                    <p className="text-(length:--text-title) font-semibold tabular-nums">{score != null ? Number(score).toFixed(1) : "—"}</p>
+                    <p className="text-(length:--text-title) font-semibold tabular-nums">
+                      {score != null ? (
+                        <>
+                          {Number(score).toFixed(1)}
+                          <span className="ml-1 text-(length:--text-callout) font-normal text-label-secondary">/10</span>
+                        </>
+                      ) : (
+                        "—"
+                      )}
+                    </p>
+                    <p className="text-(length:--text-caption) text-label-secondary">
+                      Trung bình AI thang 10
+                      {weightedScore != null ? (
+                        <>
+                          {" "}
+                          · Tổng trọng số {roundCount} vòng:{" "}
+                          <span className="font-semibold tabular-nums text-label">
+                            {formatScore(weightedScore)}/{formatScore(maxWeightedTotal)}
+                          </span>
+                        </>
+                      ) : null}
+                    </p>
                     {suggested && (
-                      <p className="inline-flex items-center gap-1 text-(length:--text-caption) font-medium text-accent">
+                      <p className="mt-1 inline-flex items-center gap-1 text-(length:--text-caption) font-medium text-accent">
                         <Trophy size={13} aria-hidden="true" /> AI đề xuất {nameOf(side)} thắng
                       </p>
                     )}
@@ -461,6 +517,21 @@ const MatchReview: React.FC = () => {
             </div>
           ) : null}
 
+          {/* Camera Integrity Monitoring Summary & Judge Review (No face / Multiple faces alerts) */}
+          {review.debateSessionId ? (
+            <div className="space-y-4" data-testid="judge-integrity-section">
+              <IntegritySummaryCard summary={integritySummary} loading={integrityLoading} />
+              {integritySummary?.canReview && (
+                <IntegrityReviewPanel
+                  sessionId={review.debateSessionId}
+                  events={integritySummary.events}
+                  canReview={integritySummary.canReview}
+                  onEventUpdated={handleIntegrityEventUpdated}
+                />
+              )}
+            </div>
+          ) : null}
+
           {/* Decision */}
           <section aria-labelledby="decision-title" className={`${surface} space-y-(--s-4) p-(--s-5)`}>
             <h2 id="decision-title" className="text-(length:--text-headline) font-semibold">
@@ -477,14 +548,42 @@ const MatchReview: React.FC = () => {
                 <div className="grid grid-cols-2 gap-(--s-3)">
                   {(["PRO", "CON"] as const).map((side) => {
                     const p = byside(side);
+                    const aiSideScore10 = side === "PRO" ? review.aiScorePro : review.aiScoreCon;
+                    const normalized10 =
+                      p?.finalScore != null && maxWeightedTotal > 0
+                        ? Math.round((Number(p.finalScore) / maxWeightedTotal) * 10 * 10) / 10
+                        : null;
                     return (
                       <div key={side} className={`rounded-ap-lg p-(--s-4) ${p?.isWinner ? "bg-accent-soft ring-1 ring-accent/40" : "bg-canvas-secondary"}`}>
                         <p className="text-(length:--text-caption) font-medium text-label-secondary">
                           {side} · {nameOf(side)}
                         </p>
-                        <p className="text-(length:--text-title) font-semibold tabular-nums">{p?.finalScore != null ? Number(p.finalScore).toFixed(1) : "—"}</p>
+                        <p className="text-(length:--text-title) font-semibold tabular-nums">
+                          {p?.finalScore != null ? (
+                            <>
+                              {Number(p.finalScore).toFixed(1)}
+                              <span className="ml-1 text-(length:--text-callout) font-normal text-label-secondary">/{formatScore(maxWeightedTotal)}</span>
+                            </>
+                          ) : (
+                            "—"
+                          )}
+                        </p>
+                        <p className="text-(length:--text-caption) text-label-secondary">
+                          Tổng điểm trọng số {roundCount} vòng
+                          {String(review.decisionType ?? "") === "ACCEPT" && aiSideScore10 != null ? (
+                            <>
+                              {" "}
+                              · Thang 10 AI: <span className="font-semibold tabular-nums text-label">{Number(aiSideScore10).toFixed(1)}/10</span>
+                            </>
+                          ) : normalized10 != null ? (
+                            <>
+                              {" "}
+                              · Quy đổi thang 10: <span className="font-semibold tabular-nums text-label">~{normalized10.toFixed(1)}/10</span>
+                            </>
+                          ) : null}
+                        </p>
                         {p?.isWinner && (
-                          <p className="inline-flex items-center gap-1 text-(length:--text-caption) font-medium text-accent">
+                          <p className="mt-1 inline-flex items-center gap-1 text-(length:--text-caption) font-medium text-accent">
                             <Trophy size={13} aria-hidden="true" /> Thắng
                           </p>
                         )}
