@@ -5,7 +5,7 @@ import organizerApi from "../../../api/organizerApi";
 import competitionApi from "../../../api/competitionApi";
 import debateApi from "../../../api/debateApi";
 import { AuthContext } from "../../../context/AuthContext";
-import type { CompetitionJudge, DebateIntegrityEventDto, DebateIntegritySummaryDto, DebateTranscriptResponse, FinalizeDecisionRequest, MatchReviewDossier, RoundRubricRow } from "../../../types";
+import type { CompetitionJudge, DebateIntegritySummaryDto, DebateTranscriptResponse, FinalizeDecisionRequest, MatchReviewDossier, RoundRubricRow } from "../../../types";
 import { useMyMatchEvents } from "../../../hooks/useCompetitionStarted";
 import { MatchStatusBadge } from "../../../components/competition/bracket/BracketMatchCard";
 import { errorMessage, primaryBtn, surface } from "../shared/organizerUi";
@@ -29,7 +29,6 @@ import MatchRecordings from "./MatchRecordings";
 import { JUDGING_PATH, useBackLink } from "../shared/organizerNav";
 import DeliveryEvaluationPanel from "../../../components/debate/grading/DeliveryEvaluationPanel";
 import IntegritySummaryCard from "../../../components/debate/integrity/IntegritySummaryCard";
-import IntegrityReviewPanel from "../../../components/debate/integrity/IntegrityReviewPanel";
 import { buildSideDeliverySummary } from "../../../utils/deliverySummary";
 
 type Mode = "ACCEPT" | "OVERRIDE" | "MANUAL_FINALIZE";
@@ -137,24 +136,51 @@ const MatchReview: React.FC = () => {
   // A speech clicked in the transcript: its recording scrolls into view and plays
   const [playRequest, setPlayRequest] = useState<{ argumentId: number; nonce: number } | null>(null);
   const [deliverySideTab, setDeliverySideTab] = useState<"PRO" | "CON">("PRO");
+  const [integritySideTab, setIntegritySideTab] = useState<"PRO" | "CON">("PRO");
   const proDelivery = useMemo(() => buildSideDeliverySummary(transcript?.arguments, "PRO"), [transcript]);
   const conDelivery = useMemo(() => buildSideDeliverySummary(transcript?.arguments, "CON"), [transcript]);
+
+  const buildSideIntegritySummary = useCallback(
+    (summary: DebateIntegritySummaryDto | null, side: "PRO" | "CON", sideUserId?: number | null): DebateIntegritySummaryDto | null => {
+      if (!summary) return null;
+      const sideEvents = (summary.events ?? []).filter((ev) => {
+        if (ev.participantSide) return sideOf(ev.participantSide) === side;
+        if (sideUserId != null) return Number(ev.userId) === Number(sideUserId);
+        return false;
+      });
+      const multipleFaceEventCount = sideEvents.filter((e) => e.eventType === "MULTIPLE_FACES").length;
+      const noFaceEventCount = sideEvents.filter((e) => e.eventType === "NO_FACE").length;
+      const cameraUnavailableSeconds = sideEvents
+        .filter((e) => e.eventType === "CAMERA_DISCONNECTED" || e.eventType === "CAMERA_DISABLED")
+        .reduce((acc, e) => acc + Math.max(0, Number(e.durationSeconds) || 0), 0);
+      const totalAnomalySeconds = sideEvents.reduce((acc, e) => acc + Math.max(0, Number(e.durationSeconds) || 0), 0);
+      const totalMonitoredSeconds = summary.totalMonitoredSeconds;
+      const singleFaceSeconds = Math.max(0, totalMonitoredSeconds - totalAnomalySeconds);
+      const singleFaceRatio =
+        totalMonitoredSeconds > 0
+          ? Math.round((singleFaceSeconds / totalMonitoredSeconds) * 1000) / 10
+          : summary.singleFaceRatio;
+      return {
+        ...summary,
+        totalMonitoredSeconds,
+        singleFaceSeconds,
+        singleFaceRatio,
+        multipleFaceEventCount,
+        noFaceEventCount,
+        totalAnomalySeconds,
+        cameraUnavailableSeconds,
+        canReview: false,
+        events: sideEvents,
+      };
+    },
+    []
+  );
   // Bumped on every load and on unmount, so a late response is ignored
   const loadIdRef = useRef(0);
   useEffect(() => () => void (loadIdRef.current += 1), []);
   // The grid is (re)filled from the AI only when the AI result changed (a refresh keeps the judge's edits)
   const filledFor = useRef<string | null>(null);
   const transcriptFor = useRef<number | null>(null);
-
-  const handleIntegrityEventUpdated = useCallback((updated: DebateIntegrityEventDto) => {
-    setIntegritySummary((prev) => {
-      if (!prev) return prev;
-      return {
-        ...prev,
-        events: prev.events.map((ev) => (ev.eventId === updated.eventId ? updated : ev)),
-      };
-    });
-  }, []);
 
   const load = useCallback(
     async (silent = false) => {
@@ -517,20 +543,41 @@ const MatchReview: React.FC = () => {
             </div>
           ) : null}
 
-          {/* Camera Integrity Monitoring Summary & Judge Review (No face / Multiple faces alerts) */}
-          {review.debateSessionId ? (
-            <div className="space-y-4" data-testid="judge-integrity-section">
-              <IntegritySummaryCard summary={integritySummary} loading={integrityLoading} />
-              {integritySummary?.canReview && (
-                <IntegrityReviewPanel
-                  sessionId={review.debateSessionId}
-                  events={integritySummary.events}
-                  canReview={integritySummary.canReview}
-                  onEventUpdated={handleIntegrityEventUpdated}
-                />
-              )}
-            </div>
-          ) : null}
+          {/* Camera Integrity Monitoring Alerts (PRO vs CON, alert-only view without review actions) */}
+          {review.debateSessionId ? (() => {
+            const proIntegrity = buildSideIntegritySummary(integritySummary, "PRO", byside("PRO")?.userId);
+            const conIntegrity = buildSideIntegritySummary(integritySummary, "CON", byside("CON")?.userId);
+            const activeIntegrity = integritySideTab === "PRO" ? proIntegrity : conIntegrity;
+            return (
+              <div className="space-y-3" data-testid="judge-integrity-section">
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setIntegritySideTab("PRO")}
+                    className={`px-3.5 py-1.5 rounded-full text-xs font-bold transition-colors cursor-pointer ${
+                      integritySideTab === "PRO"
+                        ? "bg-emerald-600 text-white shadow-xs"
+                        : "bg-slate-100 text-slate-600 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-300"
+                    }`}
+                  >
+                    Ủng hộ (PRO){proIntegrity ? ` · ${proIntegrity.events.length} cảnh báo` : ""}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setIntegritySideTab("CON")}
+                    className={`px-3.5 py-1.5 rounded-full text-xs font-bold transition-colors cursor-pointer ${
+                      integritySideTab === "CON"
+                        ? "bg-rose-600 text-white shadow-xs"
+                        : "bg-slate-100 text-slate-600 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-300"
+                    }`}
+                  >
+                    Phản đối (CON){conIntegrity ? ` · ${conIntegrity.events.length} cảnh báo` : ""}
+                  </button>
+                </div>
+                <IntegritySummaryCard summary={activeIntegrity} loading={integrityLoading} hideReviewStatus />
+              </div>
+            );
+          })() : null}
 
           {/* Decision */}
           <section aria-labelledby="decision-title" className={`${surface} space-y-(--s-4) p-(--s-5)`}>
