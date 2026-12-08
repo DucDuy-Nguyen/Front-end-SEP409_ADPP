@@ -38,10 +38,11 @@ const STANCE_TEXT = { supports: "xác nhận", contradicts: "trái ngược" } a
 
 const URL_PATTERN = /https?:\/\/\S+/;
 
-const CitationSource: React.FC<{ citation: EvidenceCitation["citation"] }> = ({ citation }) => {
-  if (!citation) return null;
-  const url = citation.match(URL_PATTERN)?.[0]?.replace(/[).,;]+$/, "");
-  const name = (url ? citation.replace(url, "") : citation).replace(/[\s-]+$/, "").trim();
+const CitationSource: React.FC<{ citation: EvidenceCitation["citation"]; url?: string | null }> = ({ citation, url: explicitUrl }) => {
+  if (!citation && !explicitUrl) return null;
+  const parsedUrl = citation?.match(URL_PATTERN)?.[0]?.replace(/[).,;]+$/, "");
+  const url = explicitUrl?.trim() || parsedUrl;
+  const name = (parsedUrl && citation ? citation.replace(parsedUrl, "") : citation || "").replace(/[\s-]+$/, "").trim();
   return (
     <span className="text-slate-500 dark:text-slate-400">
       {name || "Nguồn"}
@@ -156,7 +157,7 @@ const EvidenceCheckPanel: React.FC<EvidenceCheckPanelProps> = ({ rounds }) => {
                                   )}
                                   {fact.content}
                                 </p>
-                                <CitationSource citation={fact.citation} />
+                                <CitationSource citation={fact.citation} url={(fact as EvidenceCitation & { url?: string | null }).url} />
                               </li>
                             ))}
                           </ul>
