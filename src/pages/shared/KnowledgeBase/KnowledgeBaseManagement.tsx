@@ -1264,7 +1264,7 @@ const KnowledgeBaseManagement: React.FC = () => {
 
       <CreateSourceModal
         isOpen={isCreateModalOpen}
-        isAdmin={canCreateSource}
+        isAdmin={isAdmin}
         onClose={() => setIsCreateModalOpen(false)}
         onSubmit={handleCreateSource}
         onUploadFile={handleUploadSourceFile}
