@@ -4,7 +4,7 @@ import { Topic } from "../../../types";
 import { difficultyOf } from "../../../utils/topicDifficulty";
 import { AiDifficultyCards } from "../../../components/debate/AiDifficulty";
 import { DEFAULT_AI_DIFFICULTY, type AIDifficultyLevel } from "../../../constants/aiDifficulty";
-import { ArrowRight, BookOpen, ChevronLeft, FileText, Loader2, Play } from "lucide-react";
+import { ArrowRight, ChevronLeft, Loader2, Play } from "lucide-react";
 import topicApi from "../../../api/topicApi";
 import { debateApi } from "../../../api";
 import { useCredit } from "../../../hooks/useCredit";
@@ -31,7 +31,6 @@ const TopicDetail: React.FC = () => {
   );
   const [loading, setLoading] = useState<boolean>(!topic);
 
-  const [activeTab, setActiveTab] = useState<"overview" | "materials">("overview");
   // "Học lại" from the practice page brings the side of the last time
   const [selectedSide, setSelectedSide] = useState<"Ủng hộ" | "Phản đối">(
     (location.state as { defaultSide?: string } | null)?.defaultSide === "CON" ? "Phản đối" : "Ủng hộ"
@@ -228,82 +227,36 @@ const TopicDetail: React.FC = () => {
             </div>
           </section>
 
-          {/* Tabs */}
-          <div role="tablist" aria-label="Nội dung chủ đề" className="inline-flex max-w-full shrink-0 gap-1 self-start overflow-x-auto rounded-ap-pill bg-canvas-secondary p-1">
-            {(
-              [
-                { id: "overview" as const, label: "Tổng quan", icon: BookOpen },
-                { id: "materials" as const, label: "Tài liệu tham khảo", icon: FileText },
-              ]
-            ).map(({ id: tabId, label, icon: Icon }) => (
-              <button
-                key={tabId}
-                type="button"
-                role="tab"
-                id={`topic-tab-${tabId}`}
-                aria-selected={activeTab === tabId}
-                aria-controls={`topic-panel-${tabId}`}
-                onClick={() => setActiveTab(tabId)}
-                className={`inline-flex min-h-10 shrink-0 cursor-pointer items-center gap-(--s-2) rounded-ap-pill px-(--s-4) text-(length:--text-callout) font-medium transition-[background-color,box-shadow,color] duration-(--t-base) ease-ap focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-accent/30 ${
-                  activeTab === tabId ? "bg-elevated text-label shadow-ap-sm" : "text-label-secondary hover:text-label"
-                }`}
-              >
-                <Icon size={16} aria-hidden="true" />
-                <span>{label}</span>
-              </button>
-            ))}
-          </div>
+          {/* Overview content */}
+          <div id="topic-panel-overview" className="min-h-0 flex-1 space-y-(--s-4) lg:overflow-y-auto lg:pr-1">
+            <TopicGuides proGuide={topic.proGuide} conGuide={topic.conGuide} />
 
-          {/* The panel: it scrolls inside itself if a text is opened */}
-          {activeTab === "overview" && (
-            <div id="topic-panel-overview" role="tabpanel" aria-labelledby="topic-tab-overview" className="min-h-0 flex-1 space-y-(--s-4) lg:overflow-y-auto lg:pr-1">
-              <TopicGuides proGuide={topic.proGuide} conGuide={topic.conGuide} />
-
-              {background && (
-                <section className={`${surface} space-y-(--s-2)`}>
-                  <h2 className={sectionLabel}>Bối cảnh &amp; Mục tiêu</h2>
-                  <div className={`grid grid-cols-1 gap-(--s-4) ${topic.imageUrl ? "sm:grid-cols-12" : ""} items-start`}>
-                    <div className={topic.imageUrl ? "sm:col-span-9" : ""}>
-                      <p className={`text-(length:--text-callout) leading-(--leading-body) ${backgroundOpen ? "" : "line-clamp-3"}`}>{background}</p>
-                      {background.length > 150 && (
-                        <button
-                          type="button"
-                          aria-expanded={backgroundOpen}
-                          onClick={() => setBackgroundOpen((v) => !v)}
-                          className="mt-(--s-1) inline-flex min-h-8 cursor-pointer items-center text-(length:--text-caption) font-medium text-accent hover:underline focus-visible:outline-none focus-visible:underline"
-                        >
-                          {backgroundOpen ? "Thu gọn" : "Xem thêm"}
-                        </button>
-                      )}
-                    </div>
-                    {topic.imageUrl && (
-                      <div className="h-24 overflow-hidden rounded-ap-lg bg-canvas-secondary sm:col-span-3">
-                        <img src={topic.imageUrl} alt={topic.title} className="h-full w-full object-cover" />
-                      </div>
+            {background && (
+              <section className={`${surface} space-y-(--s-2)`}>
+                <h2 className={sectionLabel}>Bối cảnh &amp; Mục tiêu</h2>
+                <div className={`grid grid-cols-1 gap-(--s-4) ${topic.imageUrl ? "sm:grid-cols-12" : ""} items-start`}>
+                  <div className={topic.imageUrl ? "sm:col-span-9" : ""}>
+                    <p className={`text-(length:--text-callout) leading-(--leading-body) ${backgroundOpen ? "" : "line-clamp-3"}`}>{background}</p>
+                    {background.length > 150 && (
+                      <button
+                        type="button"
+                        aria-expanded={backgroundOpen}
+                        onClick={() => setBackgroundOpen((v) => !v)}
+                        className="mt-(--s-1) inline-flex min-h-8 cursor-pointer items-center text-(length:--text-caption) font-medium text-accent hover:underline focus-visible:outline-none focus-visible:underline"
+                      >
+                        {backgroundOpen ? "Thu gọn" : "Xem thêm"}
+                      </button>
                     )}
                   </div>
-                </section>
-              )}
-            </div>
-          )}
-
-          {activeTab === "materials" && (
-            <div id="topic-panel-materials" role="tabpanel" aria-labelledby="topic-tab-materials" className={`${surface} min-h-0 flex-1 space-y-(--s-3) lg:overflow-y-auto`}>
-              <h2 className={sectionLabel}>Tài liệu tham khảo</h2>
-              {topic.materials && topic.materials.length > 0 ? (
-                <div className="space-y-(--s-3)">
-                  {topic.materials.map((mat) => (
-                    <div key={mat.id} className="space-y-(--s-1) rounded-ap-lg bg-canvas-secondary p-(--s-4)">
-                      <h3 className="text-(length:--text-callout) font-semibold">{mat.title}</h3>
-                      <p className="text-(length:--text-callout) leading-(--leading-body) text-label-secondary">{mat.content}</p>
+                  {topic.imageUrl && (
+                    <div className="h-24 overflow-hidden rounded-ap-lg bg-canvas-secondary sm:col-span-3">
+                      <img src={topic.imageUrl} alt={topic.title} className="h-full w-full object-cover" />
                     </div>
-                  ))}
+                  )}
                 </div>
-              ) : (
-                <p className="py-(--s-7) text-center text-(length:--text-callout) text-label-secondary">Chưa có tài liệu đính kèm.</p>
-              )}
-            </div>
-          )}
+              </section>
+            )}
+          </div>
         </div>
 
         {/* ── Right: the setup, one button ── */}
