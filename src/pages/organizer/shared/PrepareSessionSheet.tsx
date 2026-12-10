@@ -23,25 +23,23 @@ interface Props {
   defaultTurnPrepSeconds?: number | null;
   /** True when this match already has an external Tier-2 judge assigned. */
   hasExternalJudge?: boolean;
+  /** The competition owner: may edit the match timing and assign a judge from here. A judge prepares only. */
+  isOwner?: boolean;
   onDone: (message: string) => void;
   onClose: () => void;
 }
 
 /** Pick a topic, then POST /api/competitions/matches/{matchId}/prepare-debate. Errors stay in the sheet. */
-const PrepareSessionSheet: React.FC<Props> = ({ competitionId, roundNumber, matchId, title, defaultPrepSeconds, defaultTurnSeconds, defaultTurnPrepSeconds, hasExternalJudge = false, onDone, onClose }) => {
+const PrepareSessionSheet: React.FC<Props> = ({ competitionId, roundNumber, matchId, title, defaultPrepSeconds, defaultTurnSeconds, defaultTurnPrepSeconds, hasExternalJudge = false, isOwner = true, onDone, onClose }) => {
   const { user } = useAuth();
-  const isAdmin = Boolean(
-    user &&
-      (["admin", "administrator"].includes((user.role || "").toLowerCase()) ||
-        user.roles?.some((r) => ["admin", "administrator"].includes(r.toLowerCase())))
-  );
   const [assignedJudgeId, setAssignedJudgeId] = useState<number | null>(null);
   const [invitedJudges, setInvitedJudges] = useState<CompetitionJudge[]>([]);
   const [assigningJudge, setAssigningJudge] = useState(false);
-  const showTier1Warning = Boolean(user && !user.canJudgeMatches && !isAdmin && !hasExternalJudge && assignedJudgeId == null);
+  // The owner never finalizes: a match without a judge cannot be closed, whatever the owner's tier
+  const showNoJudgeWarning = Boolean(isOwner && user && !hasExternalJudge && assignedJudgeId == null);
 
   useEffect(() => {
-    if (!showTier1Warning) return;
+    if (!showNoJudgeWarning) return;
     let cancelled = false;
     competitionApi
       .getJudges(competitionId)
@@ -56,7 +54,7 @@ const PrepareSessionSheet: React.FC<Props> = ({ competitionId, roundNumber, matc
     return () => {
       cancelled = true;
     };
-  }, [competitionId, showTier1Warning, user?.userId]);
+  }, [competitionId, showNoJudgeWarning, user?.userId]);
 
   const assignQuickJudge = async (judgeId: number) => {
     setAssigningJudge(true);
@@ -127,17 +125,14 @@ const PrepareSessionSheet: React.FC<Props> = ({ competitionId, roundNumber, matc
             <X size={16} aria-hidden="true" />
           </button>
         </div>
-        {showTier1Warning && (
+        {showNoJudgeWarning && (
           <div
             role="note"
             className="flex items-start gap-(--s-3) rounded-ap-md bg-ap-warning/15 p-(--s-3) text-(length:--text-caption) leading-(--leading-body) text-label"
           >
             <AlertTriangle size={16} className="mt-0.5 shrink-0 text-ap-warning" aria-hidden="true" />
             <div className="min-w-0 flex-1 space-y-2">
-              <p>
-                Tài khoản của bạn đang ở <strong>Bậc 1</strong> (chỉ được chốt theo điểm AI). Khuyến nghị chọn hoặc mời thêm{" "}
-                <strong>Giám khảo Bậc 2</strong> trước khi bắt đầu để phòng trường hợp AI chấm hòa (≤ 0,5 điểm) hoặc cần chấm lại thủ công.
-              </p>
+              <p>Trận này chưa có giám khảo. Hãy phân công giám khảo để trận được chấm và chốt kết quả.</p>
               {invitedJudges.length > 0 && (
                 <div className="flex flex-wrap items-center gap-(--s-2)">
                   <label htmlFor="prepare-sheet-quick-judge" className="font-medium text-label">
@@ -152,7 +147,7 @@ const PrepareSessionSheet: React.FC<Props> = ({ competitionId, roundNumber, matc
                     }}
                     className="h-9 min-w-[200px] flex-1 cursor-pointer rounded-ap-md bg-elevated px-(--s-3) text-(length:--text-caption) text-label shadow-ap-sm outline-none focus-visible:ring-4 focus-visible:ring-accent/30"
                   >
-                    <option value="">— Chọn Giám khảo Bậc 2 đã mời —</option>
+                    <option value="">— Chọn giám khảo đã mời —</option>
                     {invitedJudges.map((j) => (
                       <option key={j.userId} value={j.userId}>
                         {j.fullName}
@@ -167,14 +162,7 @@ const PrepareSessionSheet: React.FC<Props> = ({ competitionId, roundNumber, matc
                   onClick={() => close.current()}
                   className="font-semibold text-accent hover:underline"
                 >
-                  Mời Giám khảo Bậc 2 →
-                </Link>
-                <Link
-                  to="/organizer/verification"
-                  onClick={() => close.current()}
-                  className="font-medium text-label-secondary hover:text-accent hover:underline"
-                >
-                  Đăng ký xác minh Bậc 2
+                  Mời giám khảo →
                 </Link>
               </div>
             </div>
@@ -189,13 +177,16 @@ const PrepareSessionSheet: React.FC<Props> = ({ competitionId, roundNumber, matc
           onError={setError}
           disabled={busy}
         />
-        <MatchTimingSection
-          competitionId={competitionId}
-          matchId={matchId}
-          defaultPrepSeconds={defaultPrepSeconds}
-          defaultTurnSeconds={defaultTurnSeconds}
-          defaultTurnPrepSeconds={defaultTurnPrepSeconds}
-        />
+        {/* Match timing: the owner only */}
+        {isOwner && (
+          <MatchTimingSection
+            competitionId={competitionId}
+            matchId={matchId}
+            defaultPrepSeconds={defaultPrepSeconds}
+            defaultTurnSeconds={defaultTurnSeconds}
+            defaultTurnPrepSeconds={defaultTurnPrepSeconds}
+          />
+        )}
         <DialogError message={error} />
         <div className="flex justify-end gap-(--s-2)">
           <button type="button" onClick={() => close.current()} disabled={busy} className={secondaryBtn}>

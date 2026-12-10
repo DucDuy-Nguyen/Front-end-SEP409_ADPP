@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useState } from "react";
 import { Link, NavLink, useLocation } from "react-router-dom";
 import { resolveAvatarUrl } from "../../utils/avatarImage";
 import { useAuth } from "../../hooks/useAuth";
+import { isJudgeOnly, JUDGE_HOME } from "../../utils/judgeOnly";
 import { ROLES } from "../../utils/constants";
 import {
   ACTIVE_DEBATE_CHANGED_EVENT,
@@ -200,6 +201,19 @@ const Sidebar: React.FC<SidebarProps> = ({
             { label: "Quản lý giao dịch", path: "/admin/payments", icon: CreditCard },
             { label: "Nhật ký & Giám sát", path: "/admin/audit-monitoring", icon: Activity },
             { label: "Cấu hình hệ thống", path: "/admin/system", icon: Sliders },
+          ],
+        },
+      ];
+    }
+
+    // A judge-only account (created by a judge invitation): its assigned matches and its profile, nothing else
+    if (activeWorkspace === "Organizer" && isJudgeOnly(user)) {
+      return [
+        {
+          title: "GIÁM KHẢO",
+          items: [
+            { label: "Trận được phân công", path: JUDGE_HOME, icon: Gavel },
+            { label: "Hồ sơ cá nhân", path: "/organizer/profile", icon: UserIcon },
           ],
         },
       ];

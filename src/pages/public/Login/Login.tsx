@@ -13,7 +13,8 @@ const Login: React.FC = () => {
   const location = useLocation();
   const { login, googleLogin } = useAuth();
 
-  const [email, setEmail] = useState("");
+  // Prefilled after a judge account sets its password (/judge-setup)
+  const [email, setEmail] = useState(() => (location.state as { email?: string } | null)?.email ?? "");
   const [password, setPassword] = useState("");
   const [rememberMe, setRememberMe] = useState(true);
   const [error, setError] = useState("");

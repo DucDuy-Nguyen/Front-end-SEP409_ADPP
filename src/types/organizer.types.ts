@@ -41,6 +41,8 @@ export interface OrganizerMatchItem {
   /** FORFEIT when a side was declared absent. */
   decisionType?: string | null;
   assignedJudgeName?: string | null;
+  /** null = no judge yet (the owner cannot finalize: a judge must be assigned first). */
+  assignedJudgeUserId?: number | null;
   myRole?: OrganizerRole;
   canFinalize?: boolean;
   /** Planned time (UTC ISO). */
@@ -85,6 +87,45 @@ export interface AddCompetitionMemberRequest {
   userCode?: string;
   email?: string;
   note?: string;
+}
+
+/** One row of POST /api/competitions/:id/judges/invite. fullName is only required for an email without an account. */
+export interface JudgeInviteRow {
+  email: string;
+  fullName?: string;
+}
+
+export interface InviteJudgesRequest {
+  judges: JudgeInviteRow[];
+  /** Where the BE points the "set your password" link: window.location.origin. */
+  frontendOrigin: string;
+}
+
+export type JudgeInviteOutcome = "AccountCreated" | "Added" | "AlreadyJudge" | "Failed";
+
+export interface JudgeInviteResult {
+  email: string;
+  outcome: JudgeInviteOutcome;
+  message?: string | null;
+  userId?: number | null;
+  fullName?: string | null;
+  setupLinkSent?: boolean;
+}
+
+export interface InviteJudgesResponse {
+  results: JudgeInviteResult[];
+}
+
+/** GET /api/judge-accounts/setup?token= (public). */
+export interface JudgeSetupInfo {
+  fullName: string;
+  email: string;
+}
+
+/** POST /api/judge-accounts/setup (public). */
+export interface JudgeSetupRequest {
+  token: string;
+  newPassword: string;
 }
 
 /** One AI rubric score (FLAT list from the BE): one round × one side × one criterion. */

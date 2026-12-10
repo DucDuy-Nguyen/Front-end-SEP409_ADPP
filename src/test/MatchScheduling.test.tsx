@@ -122,7 +122,67 @@ describe("BracketTab match footer", () => {
     expect(f2.getByRole("button", { name: "Đổi lịch trận 2" })).toBeInTheDocument();
 
     expect((await footer(3)).getByRole("link", { name: "Xem trận" })).toHaveAttribute("href", "/organizer/sessions/703/watch");
-    expect((await footer(4)).getByRole("link", { name: "Chấm điểm" })).toHaveAttribute("href", "/organizer/competitions/5/matches/104/review");
+    // The owner never grades: no "Chấm điểm"; a match without a judge says it must be assigned first
+    const f4 = await footer(4);
+    expect(f4.queryByRole("link", { name: "Chấm điểm" })).not.toBeInTheDocument();
+    expect(f4.getByTestId("no-judge-104")).toHaveTextContent("Chưa có giám khảo – cần phân công trước khi chốt kết quả");
+    // Unassigned: the dropdown sits on the owner's own entry ("Chưa phân công")
+    const select = (await screen.findAllByTestId("match-footer-101"))[0].querySelector("select");
+    expect(select).toHaveValue("");
+    expect(select?.querySelector('option[value=""]')).toHaveTextContent("Chưa phân công (chủ giải)");
+  });
+
+  it("picking 'Chưa phân công (chủ giải)' unassigns: the owner's id is sent", async () => {
+    api.getBracket.mockResolvedValue(ok(bracket([match(1, "Ready", { assignedJudgeUserId: 7 })])));
+    org.getMatches.mockResolvedValue(ok([]));
+    org.assignMatchJudge.mockResolvedValue(ok({}));
+    render(
+      <MemoryRouter>
+        <BracketTab
+          competition={{ ...competition, createdBy: 1 }}
+          judges={[{ competitionJudgeId: 1, competitionId: 5, userId: 7, fullName: "Thầy Minh", email: "m@x.vn", assignedAt: "" }]}
+          isOwner
+          onChanged={vi.fn()}
+        />
+      </MemoryRouter>
+    );
+    const select = (await screen.findAllByTestId("match-footer-101"))[0].querySelector("select")!;
+    expect(select).toHaveValue("7");
+    fireEvent.change(select, { target: { value: "" } });
+    await waitFor(() => expect(org.assignMatchJudge).toHaveBeenCalledWith(5, 101, 1));
+  });
+
+  it("the owner sees 'Chờ giám khảo chốt' on an assigned match being graded, without the no-judge label", async () => {
+    api.getBracket.mockResolvedValue(ok(bracket([match(4, "Evaluating", { debateSessionId: 704, assignedJudgeUserId: 7 })])));
+    org.getMatches.mockResolvedValue(ok([]));
+    renderTab();
+    const f4 = within((await screen.findAllByTestId("match-footer-104"))[0]);
+    expect(f4.getByText("Chờ giám khảo chốt")).toBeInTheDocument();
+    expect(f4.queryByTestId("no-judge-104")).not.toBeInTheDocument();
+    expect(f4.queryByRole("link", { name: "Chấm điểm" })).not.toBeInTheDocument();
+  });
+
+  it("a judge only gets a footer (and 'Chấm điểm') on the matches assigned to them", async () => {
+    api.getBracket.mockResolvedValue(
+      ok(
+        bracket([
+          match(1, "Evaluating", { debateSessionId: 701, assignedJudgeUserId: 1 }),
+          match(2, "Evaluating", { debateSessionId: 702, assignedJudgeUserId: 7 }),
+          match(3, "Ready", { assignedJudgeUserId: 7 }),
+        ])
+      )
+    );
+    org.getMatches.mockResolvedValue(ok([]));
+    render(
+      <MemoryRouter>
+        <BracketTab competition={competition} judges={[]} isOwner={false} isJudge onChanged={vi.fn()} />
+      </MemoryRouter>
+    );
+    const mine = within((await screen.findAllByTestId("match-footer-101"))[0]);
+    expect(mine.getByRole("link", { name: "Chấm điểm" })).toHaveAttribute("href", "/organizer/competitions/5/matches/101/review");
+    expect(mine.queryByRole("combobox")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("match-footer-102")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("match-footer-103")).not.toBeInTheDocument();
   });
 
   it("'Công bố đề' (retry while still Waiting) asks first, then calls the session start and reloads", async () => {

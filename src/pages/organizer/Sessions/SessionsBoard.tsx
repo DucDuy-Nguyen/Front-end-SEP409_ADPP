@@ -11,6 +11,7 @@ import AppToast, { type AppToastProps } from "../../../components/common/AppToas
 import StartMatchSheet, { type StartMatchTarget } from "../shared/StartMatchSheet";
 import ForfeitSheet from "../shared/ForfeitSheet";
 import PrepareSessionSheet from "../shared/PrepareSessionSheet";
+import { isAssignedTo } from "../shared/matchAccess";
 import { errorMessage, surface } from "../shared/organizerUi";
 import MatchSessionCard from "./MatchSessionCard";
 import { applyCheckIn, applyPresence, applyStatus, groupByRound, matchesFilter, playChime, SESSION_FILTERS, SESSIONS_POLL_MS, type SessionFilter } from "./sessionLogic";
@@ -33,11 +34,6 @@ const startTarget = (m: MatchSession): StartMatchTarget | null =>
 /** Live board of a competition's match sessions: presence, "ready", start, forfeit. */
 const SessionsBoard: React.FC<Props> = ({ competitionId, embedded = false }) => {
   const { user: currentUser } = useAuth();
-  const isAdmin = Boolean(
-    currentUser &&
-      (["admin", "administrator"].includes((currentUser.role || "").toLowerCase()) ||
-        currentUser.roles?.some((r) => ["admin", "administrator"].includes(r.toLowerCase())))
-  );
   const [board, setBoard] = useState<CompetitionSessionsBoard | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -158,7 +154,17 @@ const SessionsBoard: React.FC<Props> = ({ competitionId, embedded = false }) => 
     },
   });
 
-  const visible = useMemo(() => (board ? board.matches.filter((m) => matchesFilter(m, filter)) : []), [board, filter]);
+  const isOwner = board?.myRole === "Owner";
+  // A judge only sees the matches assigned to them; the owner sees them all
+  const visible = useMemo(
+    () =>
+      board
+        ? board.matches.filter(
+            (m) => matchesFilter(m, filter) && (board.myRole === "Owner" || isAssignedTo(m.assignedJudgeUserId, currentUser?.userId))
+          )
+        : [],
+    [board, filter, currentUser?.userId]
+  );
   const rounds = useMemo(() => groupByRound(visible), [visible]);
   const Heading = embedded ? "h2" : "h1";
   const clock = new Date(now).toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
@@ -227,8 +233,6 @@ const SessionsBoard: React.FC<Props> = ({ competitionId, embedded = false }) => 
         )}
 
         {currentUser &&
-          !currentUser.canJudgeMatches &&
-          !isAdmin &&
           board.myRole === "Owner" &&
           !board.matches.some((m) => m.assignedJudgeUserId != null && Number(m.assignedJudgeUserId) !== Number(currentUser.userId)) && (
             <div
@@ -238,7 +242,7 @@ const SessionsBoard: React.FC<Props> = ({ competitionId, embedded = false }) => 
               <div className="flex min-w-0 flex-1 items-start gap-(--s-2)">
                 <AlertTriangle size={16} className="mt-0.5 shrink-0 text-ap-warning" aria-hidden="true" />
                 <p className="leading-(--leading-body)">
-                  Tài khoản <strong>Bậc 1</strong> chỉ chốt được theo điểm AI. Nên mời thêm <strong>Giám khảo Bậc 2</strong> trước khi mở phiên để xử lý khi AI chấm hòa (≤ 0,5 điểm).
+                  Chưa có trận nào được phân công giám khảo. Chủ giải không chốt kết quả, nên hãy mời và phân công giám khảo trước khi mở phiên.
                 </p>
               </div>
               <div className="flex shrink-0 flex-wrap items-center gap-(--s-3) text-(length:--text-caption)">
@@ -246,10 +250,7 @@ const SessionsBoard: React.FC<Props> = ({ competitionId, embedded = false }) => 
                   to={`/organizer/competitions/${board.competitionId}?tab=judges`}
                   className="font-semibold text-accent hover:underline"
                 >
-                  Mời Giám khảo Bậc 2
-                </Link>
-                <Link to="/organizer/verification" className="font-medium text-label-secondary hover:text-accent hover:underline">
-                  Đăng ký Bậc 2
+                  Mời giám khảo
                 </Link>
               </div>
             </div>
@@ -276,6 +277,8 @@ const SessionsBoard: React.FC<Props> = ({ competitionId, embedded = false }) => 
                   onPrepare={setPreparing}
                   onStart={(match) => setStarting(startTarget(match))}
                   onForfeit={setForfeiting}
+                  myUserId={currentUser?.userId ?? null}
+                  isOwner={isOwner}
                 />
               ))}
             </div>
@@ -291,8 +294,9 @@ const SessionsBoard: React.FC<Props> = ({ competitionId, embedded = false }) => 
           title={`Trận ${preparing.bracketPosition}`}
           hasExternalJudge={Boolean(
             preparing.assignedJudgeUserId != null &&
-              Number(preparing.assignedJudgeUserId) !== Number(currentUser?.userId)
+              (!isOwner || Number(preparing.assignedJudgeUserId) !== Number(currentUser?.userId))
           )}
+          isOwner={isOwner}
           onDone={(message) => {
             setPreparing(null);
             setToast({ message });

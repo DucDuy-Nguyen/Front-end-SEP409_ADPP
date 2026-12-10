@@ -25,6 +25,7 @@ import {
   sideOf,
   type ScoreCell,
 } from "./reviewLogic";
+import { isAssignedTo, NO_JUDGE_LABEL } from "../shared/matchAccess";
 import MatchRecordings from "./MatchRecordings";
 import { JUDGING_PATH, useBackLink } from "../shared/organizerNav";
 import DeliveryEvaluationPanel from "../../../components/debate/grading/DeliveryEvaluationPanel";
@@ -239,6 +240,9 @@ const MatchReview: React.FC = () => {
   }, [load]);
 
   const finalized = review?.status === "Completed";
+  // Only the judge assigned to this match reviews and finalizes it (never the owner). An answer without the field
+  // (older BE) leaves it to the server.
+  const canDecide = review?.assignedJudgeUserId === undefined || isAssignedTo(review?.assignedJudgeUserId, currentUser?.userId);
   const evalStatus = review?.evaluationStatus ?? null;
   const pending = Boolean(review) && !finalized && isPending(evalStatus);
 
@@ -640,6 +644,16 @@ const MatchReview: React.FC = () => {
                 </div>
                 {winner && <p className="sr-only">Người thắng: {winner.displayName || winner.teamName}</p>}
               </div>
+            ) : !canDecide ? (
+              <p
+                data-testid="not-assigned-judge"
+                className="flex items-start gap-(--s-2) rounded-ap-md bg-ap-warning/15 p-(--s-3) text-(length:--text-callout) leading-(--leading-body) text-label"
+              >
+                <AlertTriangle size={16} className="mt-0.5 shrink-0 text-ap-warning" aria-hidden="true" />
+                {review.assignedJudgeUserId == null
+                  ? NO_JUDGE_LABEL
+                  : "Chỉ giám khảo được phân công cho trận này mới được chấm và chốt kết quả."}
+              </p>
             ) : pending ? (
               <p className="flex items-center gap-(--s-2) rounded-ap-md bg-canvas-secondary p-(--s-3) text-(length:--text-callout) text-label-secondary">
                 <Loader2 size={16} className="animate-spin motion-reduce:animate-none" aria-hidden="true" />

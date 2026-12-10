@@ -14,13 +14,16 @@ import Notifications from "../pages/shared/Notifications/Notifications";
 import KnowledgeBaseManagement from "../pages/shared/KnowledgeBase/KnowledgeBaseManagement";
 import RoleProtectedRoute from "./RoleProtectedRoute";
 import { ROLES } from "../utils/constants";
+import { NotJudgeOnly, OrganizerHome } from "./JudgeOnlyGuard";
 
 const OrganizerRoutes: React.FC = () => {
   return (
     <Routes>
       {/* Competition workspace: open to every signed-in user (owners, judges), the API checks rights */}
-      <Route index element={<Navigate to="competitions" replace />} />
-      <Route path="competitions" element={<OrganizerCompetitions />} />
+      <Route index element={<OrganizerHome />} />
+      <Route element={<NotJudgeOnly />}>
+        <Route path="competitions" element={<OrganizerCompetitions />} />
+      </Route>
       {/* One competition = one workspace; each tab has its URL (…/sessions is its live sessions board) */}
       <Route path="competitions/:id" element={<OrganizerCompetitionDetail />} />
       <Route path="competitions/:id/:tab" element={<OrganizerCompetitionDetail />} />
@@ -35,15 +38,17 @@ const OrganizerRoutes: React.FC = () => {
       {/* Organizer only. Payments and settings: an Organizer has no /debater access,
           but still tops up credit to create competitions. */}
       <Route element={<RoleProtectedRoute allowedRoles={[ROLES.ORGANIZER]} />}>
-        <Route path="dashboard" element={<OrganizerDashboard />} />
-        <Route path="verification" element={<OrganizerVerificationPage />} />
-        <Route path="knowledge-base" element={<KnowledgeBaseManagement />} />
+        <Route element={<NotJudgeOnly />}>
+          <Route path="dashboard" element={<OrganizerDashboard />} />
+          <Route path="verification" element={<OrganizerVerificationPage />} />
+          <Route path="knowledge-base" element={<KnowledgeBaseManagement />} />
+          <Route path="payments" element={<Payments workspace="organizer" />} />
+        </Route>
         <Route path="profile" element={<OrganizerProfile />} />
-        <Route path="payments" element={<Payments workspace="organizer" />} />
         <Route path="settings" element={<DebaterSettings />} />
       </Route>
 
-      <Route path="*" element={<Navigate to="/organizer/competitions" replace />} />
+      <Route path="*" element={<OrganizerHome />} />
     </Routes>
   );
 };

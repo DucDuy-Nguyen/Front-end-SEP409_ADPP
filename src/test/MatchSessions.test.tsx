@@ -176,12 +176,43 @@ describe("sessions board: card actions follow the flags", () => {
     expect(screen.queryByRole("button", { name: "Xử thua…" })).not.toBeInTheDocument();
   });
 
-  it("canPrepare, canWatch, canForfeit and Evaluating each show their action", () => {
-    card(session({ canPrepare: true, canWatch: true, canForfeit: true, status: "Evaluating", debateSessionStatus: "Completed" }));
+  it("canPrepare, canWatch, canForfeit and Evaluating each show their action (Chấm điểm: the assigned judge only)", () => {
+    render(
+      <MemoryRouter>
+        <MatchSessionCard
+          competitionId={5}
+          match={session({ canPrepare: true, canWatch: true, canForfeit: true, status: "Evaluating", debateSessionStatus: "Completed", assignedJudgeUserId: 8 })}
+          now={Date.now()}
+          onPrepare={vi.fn()}
+          onStart={vi.fn()}
+          onForfeit={vi.fn()}
+          myUserId={8}
+        />
+      </MemoryRouter>
+    );
     expect(screen.getByRole("button", { name: "Chuẩn bị phiên" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /Quan sát/ })).toHaveAttribute("href", "/organizer/sessions/900/watch");
     expect(screen.getByRole("link", { name: "Chấm điểm" })).toHaveAttribute("href", "/organizer/competitions/5/matches/101/review");
     expect(screen.getByRole("button", { name: "Xử thua…" })).toBeInTheDocument();
+  });
+
+  it("the owner gets no 'Chấm điểm', and a match without a judge says it needs one", () => {
+    render(
+      <MemoryRouter>
+        <MatchSessionCard
+          competitionId={5}
+          match={session({ status: "Evaluating", debateSessionStatus: "Completed", assignedJudgeUserId: null })}
+          now={Date.now()}
+          onPrepare={vi.fn()}
+          onStart={vi.fn()}
+          onForfeit={vi.fn()}
+          myUserId={1}
+          isOwner
+        />
+      </MemoryRouter>
+    );
+    expect(screen.queryByRole("link", { name: "Chấm điểm" })).not.toBeInTheDocument();
+    expect(screen.getByTestId("no-judge-101")).toHaveTextContent("Chưa có giám khảo – cần phân công trước khi chốt kết quả");
   });
 
   it("past the deadline with both absent: orange banner", () => {

@@ -2,6 +2,7 @@ import React, { useState, useRef, useEffect } from "react";
 import { UserCodeTag } from "../common/UserCode";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "../../hooks/useAuth";
+import { isJudgeOnly } from "../../utils/judgeOnly";
 import { ROLES } from "../../utils/constants";
 import { resolveAvatarUrl } from "../../utils/avatarImage";
 import { resolveActiveWorkspace } from "../../utils/roleRedirect";
@@ -181,14 +182,16 @@ const UserAvatarDropdown: React.FC<UserAvatarDropdownProps> = ({ className = "" 
               </Link>
             )}
 
-            <Link
-              to={paymentLinkPath}
-              onClick={() => setIsOpen(false)}
-              className="flex min-h-11 items-center gap-2.5 px-4 text-(length:--text-callout) font-medium text-label hover:bg-canvas-secondary transition-colors focus-visible:outline-none focus-visible:bg-canvas-secondary"
-            >
-              <Coins size={16} className="text-ap-warning" />
-              <span>{paymentLinkLabel}</span>
-            </Link>
+            {!isJudgeOnly(user) && (
+              <Link
+                to={paymentLinkPath}
+                onClick={() => setIsOpen(false)}
+                className="flex min-h-11 items-center gap-2.5 px-4 text-(length:--text-callout) font-medium text-label hover:bg-canvas-secondary transition-colors focus-visible:outline-none focus-visible:bg-canvas-secondary"
+              >
+                <Coins size={16} className="text-ap-warning" />
+                <span>{paymentLinkLabel}</span>
+              </Link>
+            )}
 
             <Link
               to={getProfilePath()}

@@ -29,12 +29,13 @@ import { formatMatchTime } from "../../../../utils/competitionTime";
 import type { OrganizerMatchItem } from "../../../../types";
 import { Bracket, BracketMatch, CompetitionDetail, CompetitionJudge } from "../../../../types";
 import { dangerBtn, errorMessage, primaryBtn, secondaryBtn } from "../../shared/organizerUi";
+import { hasNoJudge, isAssignedTo, NO_JUDGE_LABEL } from "../../shared/matchAccess";
 
 interface Props {
   competition: CompetitionDetail;
   judges: CompetitionJudge[];
   isOwner: boolean;
-  /** A judge of this competition: sees check-in, start and forfeit (not scheduling). */
+  /** A judge of this competition: on the matches assigned to them only, sees check-in, prepare, start, forfeit and grading. */
   isJudge?: boolean;
   /** The competition status changed (draw, start). */
   onChanged?: () => void | Promise<void>;
@@ -44,15 +45,10 @@ const NO_JUDGE_ASSIGN = ["Bye", "Completed", "Cancelled"];
 
 const BracketTab: React.FC<Props> = ({ competition, judges, isOwner, isJudge = false, onChanged }) => {
   const { user: currentUser } = useAuth();
-  const isAdmin = Boolean(
-    currentUser &&
-      (["admin", "administrator"].includes((currentUser.role || "").toLowerCase()) ||
-        currentUser.roles?.some((r) => ["admin", "administrator"].includes(r.toLowerCase())))
-  );
-  const isTier1Only = Boolean(currentUser && !currentUser.canJudgeMatches && !isAdmin);
   const id = competition.competitionId;
   const ownerId = competition.createdBy ?? (isOwner ? currentUser?.userId : null);
   const invitedJudges = judges.filter((j) => ownerId == null || Number(j.userId) !== Number(ownerId));
+  const myId = currentUser?.userId ?? null;
   const fromHere = useFromHere();
   const [reloadKey, setReloadKey] = useState(0);
   const [busy, setBusy] = useState<string | null>(null);
@@ -206,7 +202,7 @@ const BracketTab: React.FC<Props> = ({ competition, judges, isOwner, isJudge = f
     void run(
       `judge-${m.matchId}`,
       () => organizerApi.assignMatchJudge(id, m.matchId, value === "" ? ownerUserId : Number(value)),
-      `Đã giao trận ${m.bracketPosition} cho ${value === "" ? "chủ giải" : judgeName(Number(value))}.`
+      value === "" ? `Đã bỏ phân công giám khảo trận ${m.bracketPosition}.` : `Đã giao trận ${m.bracketPosition} cho ${judgeName(Number(value))}.`
     );
   };
 
@@ -302,7 +298,10 @@ const BracketTab: React.FC<Props> = ({ competition, judges, isOwner, isJudge = f
   /** Under each card: time, judge, then the one next step for this match. */
   const renderMatchFooter = (m: BracketMatch) => {
     const status = String(m.status);
-    if ((!isOwner && !isJudge) || ["Completed", "Bye", "Cancelled"].includes(status)) return null;
+    // A judge only acts on the matches assigned to them: the others show no footer at all
+    const mine = isAssignedTo(m.assignedJudgeUserId, myId);
+    if ((!isOwner && !(isJudge && mine)) || ["Completed", "Bye", "Cancelled"].includes(status)) return null;
+    const noJudge = hasNoJudge(m.assignedJudgeUserId, ownerId);
     const org = orgMatches.get(m.matchId);
     const sessionId = m.debateSessionId ?? org?.debateSessionId ?? null;
     const sessionStatus = org?.debateSessionStatus ?? m.debateSessionStatus ?? null;
@@ -342,10 +341,13 @@ const BracketTab: React.FC<Props> = ({ competition, judges, isOwner, isJudge = f
         </Link>
       );
     } else if (status === "Evaluating") {
-      step = (
+      // Only the assigned judge grades and finalizes; the owner waits for them
+      step = mine ? (
         <Link to={reviewPath(id, m.matchId)} state={fromHere} className={softBtn}>
           Chấm điểm
         </Link>
+      ) : noJudge ? null : (
+        <span className="text-(length:--text-caption) text-label-secondary">Chờ giám khảo chốt</span>
       );
     }
 
@@ -373,6 +375,15 @@ const BracketTab: React.FC<Props> = ({ competition, judges, isOwner, isJudge = f
             )}
           </div>
         )}
+        {isOwner && noJudge && (
+          <p
+            data-testid={`no-judge-${m.matchId}`}
+            className="truncate rounded-ap-sm bg-ap-warning/15 px-(--s-2) py-0.5 text-(length:--text-caption) font-medium text-label"
+            title={NO_JUDGE_LABEL}
+          >
+            {NO_JUDGE_LABEL}
+          </p>
+        )}
         {isOwner && !NO_JUDGE_ASSIGN.includes(status) && (
           <>
             <label htmlFor={selectId} className="sr-only">
@@ -380,12 +391,13 @@ const BracketTab: React.FC<Props> = ({ competition, judges, isOwner, isJudge = f
             </label>
             <select
               id={selectId}
-              value={m.assignedJudgeUserId == null ? "" : String(m.assignedJudgeUserId)}
+              value={noJudge ? "" : String(m.assignedJudgeUserId)}
               onChange={(e) => assign(m, e.target.value)}
               disabled={busy !== null}
               className="h-8 w-full cursor-pointer rounded-ap-md bg-canvas-secondary px-(--s-2) text-(length:--text-caption) text-label outline-none focus-visible:ring-4 focus-visible:ring-accent/30"
             >
-              <option value="">Giám khảo: Chủ giải</option>
+              {/* The owner's own entry: picking it unassigns the match */}
+              <option value="">Giám khảo: Chưa phân công (chủ giải)</option>
               {invitedJudges.map((j) => (
                 <option key={j.userId} value={j.userId}>
                   Giám khảo: {j.fullName}
@@ -434,7 +446,7 @@ const BracketTab: React.FC<Props> = ({ competition, judges, isOwner, isJudge = f
         </div>
       )}
 
-      {isOwner && isTier1Only && invitedJudges.length === 0 && (
+      {isOwner && invitedJudges.length === 0 && (
         <div
           role="note"
           className="flex flex-wrap items-center justify-between gap-(--s-3) rounded-ap-md bg-ap-warning/15 p-(--s-3) text-(length:--text-callout) text-label"
@@ -442,15 +454,12 @@ const BracketTab: React.FC<Props> = ({ competition, judges, isOwner, isJudge = f
           <div className="flex min-w-0 flex-1 items-start gap-(--s-2)">
             <AlertTriangle size={16} className="mt-0.5 shrink-0 text-ap-warning" aria-hidden="true" />
             <p className="leading-(--leading-body)">
-              Tài khoản <strong>Bậc 1</strong> chỉ chốt được theo điểm AI. Khuyến nghị mời thêm <strong>Giám khảo Bậc 2</strong> trước khi mở phiên để xử lý khi AI chấm hòa (≤ 0,5 điểm).
+              Giải chưa có giám khảo. Chủ giải không chốt kết quả, nên mỗi trận cần một giám khảo được phân công trước khi chấm.
             </p>
           </div>
           <div className="flex shrink-0 flex-wrap items-center gap-(--s-3) text-(length:--text-caption)">
             <Link to={`/organizer/competitions/${id}?tab=judges`} className="font-semibold text-accent hover:underline">
-              Mời Giám khảo Bậc 2
-            </Link>
-            <Link to="/organizer/verification" className="font-medium text-label-secondary hover:text-accent hover:underline">
-              Đăng ký Bậc 2
+              Mời giám khảo
             </Link>
           </div>
         </div>
@@ -481,9 +490,12 @@ const BracketTab: React.FC<Props> = ({ competition, judges, isOwner, isJudge = f
         reloadKey={reloadKey}
         renderActions={renderActions}
         renderMatchFooter={isOwner || isJudge ? renderMatchFooter : undefined}
-        footerHeight={isOwner ? 150 : 84}
+        footerHeight={isOwner ? 176 : 84}
+        // Review / finalize: the assigned judge only, never the owner
         matchLink={(m) =>
-          m.matchId > 0 && (m.status === "Evaluating" || m.status === "Completed") ? reviewPath(id, m.matchId) : null
+          isJudge && isAssignedTo(m.assignedJudgeUserId, myId) && m.matchId > 0 && (m.status === "Evaluating" || m.status === "Completed")
+            ? reviewPath(id, m.matchId)
+            : null
         }
       />
       )}
@@ -616,7 +628,6 @@ const BracketTab: React.FC<Props> = ({ competition, judges, isOwner, isJudge = f
               </button>
             </div>
             {isOwner &&
-              isTier1Only &&
               !(preparing.assignedJudgeUserId != null && Number(preparing.assignedJudgeUserId) !== Number(ownerId ?? currentUser?.userId)) && (
                 <div
                   role="note"
@@ -624,10 +635,7 @@ const BracketTab: React.FC<Props> = ({ competition, judges, isOwner, isJudge = f
                 >
                   <AlertTriangle size={16} className="mt-0.5 shrink-0 text-ap-warning" aria-hidden="true" />
                   <div className="min-w-0 flex-1 space-y-2">
-                    <p>
-                      Tài khoản của bạn đang ở <strong>Bậc 1</strong> (chỉ được chốt theo điểm AI). Khuyến nghị chọn hoặc mời thêm{" "}
-                      <strong>Giám khảo Bậc 2</strong> trước khi bắt đầu để phòng trường hợp AI chấm hòa (≤ 0,5 điểm) hoặc cần chấm lại thủ công.
-                    </p>
+                    <p>Trận này chưa có giám khảo. Hãy phân công giám khảo để trận được chấm và chốt kết quả.</p>
                     {invitedJudges.length > 0 && (
                       <div className="flex flex-wrap items-center gap-(--s-2)">
                         <label htmlFor="prepare-quick-judge" className="font-medium text-label">
@@ -651,7 +659,7 @@ const BracketTab: React.FC<Props> = ({ competition, judges, isOwner, isJudge = f
                           }}
                           className="h-9 min-w-[200px] flex-1 cursor-pointer rounded-ap-md bg-elevated px-(--s-3) text-(length:--text-caption) text-label shadow-ap-sm outline-none focus-visible:ring-4 focus-visible:ring-accent/30"
                         >
-                          <option value="">— Chọn Giám khảo Bậc 2 đã mời —</option>
+                          <option value="">— Chọn giám khảo đã mời —</option>
                           {invitedJudges.map((j) => (
                             <option key={j.userId} value={j.userId}>
                               {j.fullName}
@@ -666,14 +674,7 @@ const BracketTab: React.FC<Props> = ({ competition, judges, isOwner, isJudge = f
                         onClick={() => setPreparing(null)}
                         className="font-semibold text-accent hover:underline"
                       >
-                        Mời Giám khảo Bậc 2 →
-                      </Link>
-                      <Link
-                        to="/organizer/verification"
-                        onClick={() => setPreparing(null)}
-                        className="font-medium text-label-secondary hover:text-accent hover:underline"
-                      >
-                        Đăng ký xác minh Bậc 2
+                        Mời giám khảo →
                       </Link>
                     </div>
                   </div>
@@ -688,13 +689,16 @@ const BracketTab: React.FC<Props> = ({ competition, judges, isOwner, isJudge = f
               onError={setDialogError}
               disabled={busy !== null}
             />
-            <MatchTimingSection
-              competitionId={id}
-              matchId={preparing.matchId}
-              defaultPrepSeconds={competition.matchPrepSeconds}
-              defaultTurnSeconds={competition.matchTurnSeconds}
-              defaultTurnPrepSeconds={competition.matchTurnPrepSeconds}
-            />
+            {/* Match timing: the owner only */}
+            {isOwner && (
+              <MatchTimingSection
+                competitionId={id}
+                matchId={preparing.matchId}
+                defaultPrepSeconds={competition.matchPrepSeconds}
+                defaultTurnSeconds={competition.matchTurnSeconds}
+                defaultTurnPrepSeconds={competition.matchTurnPrepSeconds}
+              />
+            )}
             <DialogError message={dialogError} />
             <div className="flex justify-end gap-(--s-2)">
               <button type="button" onClick={() => setPreparing(null)} disabled={busy !== null} className={secondaryBtn}>

@@ -6,6 +6,10 @@ import {
   CompetitionCandidate,
   CompetitionSessionsBoard,
   FinalizeDecisionRequest,
+  InviteJudgesRequest,
+  InviteJudgesResponse,
+  JudgeSetupInfo,
+  JudgeSetupRequest,
   MatchReviewDossier,
   OrganizerCompetitionItem,
   OrganizerMatchFilter,
@@ -38,10 +42,14 @@ const organizerApi = {
   addJudge: (competitionId: number | string, data: AddCompetitionMemberRequest): Promise<ApiResponse<object>> =>
     axiosClient.post(`/competitions/${competitionId}/judges`, data),
 
+  /** Invite judges by email (up to 50): an unknown email gets an account and a "set your password" link. */
+  inviteJudges: (competitionId: number | string, data: InviteJudgesRequest): Promise<ApiResponse<InviteJudgesResponse>> =>
+    axiosClient.post(`/competitions/${competitionId}/judges/invite`, data),
+
   removeJudge: (competitionId: number | string, userId: number | string): Promise<ApiResponse<object>> =>
     axiosClient.delete(`/competitions/${competitionId}/judges/${userId}`),
 
-  /** judgeUserId null = the owner judges the match (unassign). */
+  /** Picking the owner (or null) unassigns the match: it then has no judge until one is assigned. */
   assignMatchJudge: (
     competitionId: number | string,
     matchId: number | string,
@@ -66,6 +74,15 @@ const organizerApi = {
     data: FinalizeDecisionRequest
   ): Promise<ApiResponse<object>> =>
     axiosClient.post(`/competitions/${competitionId}/matches/${matchId}/finalize`, data),
+};
+
+/** Public (no sign-in): the judge account created by an invitation sets its password. */
+export const judgeAccountApi = {
+  getSetup: (token: string): Promise<ApiResponse<JudgeSetupInfo>> =>
+    axiosClient.get("/judge-accounts/setup", { params: { token } }),
+
+  completeSetup: (data: JudgeSetupRequest): Promise<ApiResponse<object>> =>
+    axiosClient.post("/judge-accounts/setup", data),
 };
 
 export default organizerApi;

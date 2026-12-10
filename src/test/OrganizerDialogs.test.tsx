@@ -116,7 +116,7 @@ describe("JudgesTab remove sheet", () => {
     render(<JudgesTab competitionId={5} judges={judges} onChanged={vi.fn()} />);
     fireEvent.click(screen.getByRole("button", { name: "Xóa giám khảo Thầy Minh" }));
     const sheet = screen.getByRole("alertdialog");
-    expect(sheet).toHaveTextContent("Các trận chưa chấm của người này sẽ trả về chủ giải.");
+    expect(sheet).toHaveTextContent("Các trận chưa chấm của người này sẽ trở về trạng thái chưa có giám khảo.");
     fireEvent.click(within(sheet).getByRole("button", { name: "Xóa giám khảo" }));
     expect(await within(sheet).findByRole("alert")).toHaveTextContent("Giám khảo đang chấm một trận.");
     expect(screen.getByRole("alertdialog")).toBeInTheDocument();

@@ -1,9 +1,9 @@
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useContext, useEffect, useMemo, useState } from "react";
 import { Link, useLocation, useSearchParams } from "react-router-dom";
 import { AlertCircle, ChevronRight, Gavel, RefreshCw, Trophy } from "lucide-react";
 import organizerApi from "../../../api/organizerApi";
 import type { OrganizerCompetitionItem, OrganizerMatchItem } from "../../../types";
-import { badge, errorMessage, fieldClass, primaryBtn, roleLabel, surface } from "../shared/organizerUi";
+import { badge, errorMessage, fieldClass, primaryBtn, surface } from "../shared/organizerUi";
 import { reviewPath, useFromHere } from "../shared/organizerNav";
 import { DECISION_LABEL } from "../Review/reviewLogic";
 import { MatchStatusBadge } from "../../../components/competition/bracket/BracketMatchCard";
@@ -12,6 +12,16 @@ import { useNotificationCreated } from "../../../hooks/useNotificationCreated";
 import { formatMatchTime } from "../../../utils/competitionTime";
 import { parseApiDate } from "../../../utils/formatDate";
 import AppToast from "../../../components/common/AppToast";
+import { AuthContext } from "../../../context/AuthContext";
+import { isJudgeOnly } from "../../../utils/judgeOnly";
+import { isAssignedTo } from "../shared/matchAccess";
+
+/**
+ * Only the matches assigned to me: the owner never reviews or finalizes. Without assignedJudgeUserId in the answer
+ * (older BE), my role on the match decides.
+ */
+const assignedToMe = (m: OrganizerMatchItem, userId: number | string | null | undefined) =>
+  m.assignedJudgeUserId !== undefined ? isAssignedTo(m.assignedJudgeUserId, userId) : m.myRole === "Judge";
 
 type View = "pending" | "done";
 
@@ -44,7 +54,7 @@ const MatchNames: React.FC<{ m: OrganizerMatchItem }> = ({ m }) => {
 };
 
 /**
- * /organizer/judging ("Chấm điểm"): the matches I grade.
+ * /organizer/judging ("Chấm điểm", "Trận được phân công" for a judge-only account): the matches assigned to me.
  * - Chờ chấm: debates over, waiting for the decision (AI grading, AI done, AI failed).
  * - Đã chấm: the history of decided matches: winner, scores, how it was decided; each opens its grading page.
  * Starting matches, check-in and forfeits are run from the competition ("Phiên thi đấu" tab), not here.
@@ -53,6 +63,8 @@ const JudgingQueue: React.FC = () => {
   const [searchParams, setSearchParams] = useSearchParams();
   const location = useLocation();
   const fromHere = useFromHere();
+  const user = useContext(AuthContext)?.user ?? null;
+  const myId = user?.userId ?? null;
   const view: View = searchParams.get("view") === "done" ? "done" : "pending";
   const competitionId = searchParams.get("competitionId") ?? "";
 
@@ -146,17 +158,26 @@ const JudgingQueue: React.FC = () => {
   });
 
   // Waiting longest first; history newest first
-  const pendingSorted = useMemo(() => [...(pending ?? [])].sort((a, b) => timeOf(a.scheduledAt) - timeOf(b.scheduledAt)), [pending]);
-  const doneSorted = useMemo(() => [...(done ?? [])].sort((a, b) => timeOf(b.completedAt) - timeOf(a.completedAt)), [done]);
+  const pendingSorted = useMemo(
+    () => (pending ?? []).filter((m) => assignedToMe(m, myId)).sort((a, b) => timeOf(a.scheduledAt) - timeOf(b.scheduledAt)),
+    [pending, myId]
+  );
+  const doneSorted = useMemo(
+    () => (done ?? []).filter((m) => assignedToMe(m, myId)).sort((a, b) => timeOf(b.completedAt) - timeOf(a.completedAt)),
+    [done, myId]
+  );
   const list = view === "pending" ? pendingSorted : doneSorted;
   const loading = (view === "pending" ? pending : done) === null;
-  const toGrade = (pending ?? []).filter((m) => m.canFinalize).length;
+  const toGrade = pendingSorted.filter((m) => m.canFinalize).length;
+  const judgeOnly = isJudgeOnly(user);
 
   return (
     <div className="mx-auto max-w-5xl space-y-(--s-6) pb-(--s-8)">
       <section className="space-y-(--s-2) pt-(--s-4)">
-        <h1 className="text-(length:--text-hero) font-bold leading-(--leading-tight) tracking-(--tracking-display)">Chấm điểm</h1>
-        <p className="text-(length:--text-body) text-label-secondary">Các trận bạn được giao chấm hoặc thuộc giải bạn làm chủ.</p>
+        <h1 className="text-(length:--text-hero) font-bold leading-(--leading-tight) tracking-(--tracking-display)">
+          {judgeOnly ? "Trận được phân công" : "Chấm điểm"}
+        </h1>
+        <p className="text-(length:--text-body) text-label-secondary">Các trận bạn được phân công chấm và chốt kết quả.</p>
       </section>
 
       <div className="flex flex-col gap-(--s-3) sm:flex-row sm:items-end sm:justify-between">
@@ -253,10 +274,12 @@ const JudgingQueue: React.FC = () => {
                 )}
 
                 <div className="flex w-full items-center justify-between gap-(--s-3) sm:w-auto sm:justify-end">
-                  <span className="text-(length:--text-caption) text-label-secondary">
-                    {m.assignedJudgeName || "Chủ giải"}
-                    {m.myRole && <span className={`${badge} ml-(--s-2) bg-canvas-secondary`}>{roleLabel(m.myRole)}</span>}
-                  </span>
+                  <Link
+                    to={`/organizer/competitions/${m.competitionId}/bracket`}
+                    className="text-(length:--text-caption) font-medium text-label-secondary hover:text-accent hover:underline"
+                  >
+                    Mở giải
+                  </Link>
                   {view === "pending" && m.canFinalize ? (
                     <Link to={reviewPath(m.competitionId, m.matchId)} state={fromHere} className={`${primaryBtn} min-h-10`}>
                       Chấm

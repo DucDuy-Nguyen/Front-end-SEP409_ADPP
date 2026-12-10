@@ -15,6 +15,7 @@ import Register from "../pages/public/Register/Register";
 import RegisterRoleSelect from "../pages/public/Register/RegisterRoleSelect";
 import ForgotPassword from "../pages/public/ForgotPassword/ForgotPassword";
 import ResetPassword from "../pages/public/ResetPassword/ResetPassword";
+import JudgeSetup from "../pages/public/JudgeSetup/JudgeSetup";
 import VerifyOtp from "../pages/public/VerifyOtp/VerifyOtp";
 import NotFound from "../pages/public/NotFound/NotFound";
 import Unauthorized from "../pages/public/Unauthorized/Unauthorized";
@@ -110,6 +111,8 @@ const AppRoutes: React.FC = () => {
         <Route path="/terms/:type" element={<TermsPage />} />
         <Route path="/verify-certificate" element={<VerifyCertificatePage />} />
         <Route path="/verify-certificate/:certificateCode" element={<VerifyCertificatePage />} />
+        {/* A judge invited by email sets the password of the account created for them (no sign-in) */}
+        <Route path="/judge-setup" element={<JudgeSetup />} />
 
         {/* Guest Only Routes (Redirects to role dashboard if already authenticated) */}
         <Route element={<GuestRoute />}>

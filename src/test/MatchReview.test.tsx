@@ -199,6 +199,8 @@ describe("match review page", () => {
   describe("scores too close (≤ 0.5 apart) cannot be finalized", () => {
     // Weights 2,1,1,1,1: a PRO/CON gap on "Lập luận" counts twice
     const WEIGHTED = CRITERIA.map((c) => ({ ...c, weight: c.criteriaId === 1 ? 2 : 1 }));
+    // Filling the 30-cell grid takes several seconds; under a full parallel run it can pass the 15 s default
+    const GRID_TEST_TIMEOUT = 30_000;
     const setAll = (side: "PRO" | "CON", value: string) => {
       for (const round of [1, 2, 3])
         for (const c of CRITERIA) fireEvent.change(screen.getByLabelText(`Vòng ${round}, ${c.name}, ${side}`), { target: { value } });
@@ -258,7 +260,7 @@ describe("match review page", () => {
       fireEvent.click(screen.getByRole("button", { name: "Chốt kết quả" }));
       expect(await screen.findByRole("alert")).toHaveTextContent(CLOSE_TEXT);
       expect(org.finalizeMatch).not.toHaveBeenCalled();
-    });
+    }, GRID_TEST_TIMEOUT);
 
     it("weighted totals 0.51 apart can be sent", async () => {
       // Weight 0.51 on 'Lập luận': one point more for PRO there → exactly 0.51 apart
@@ -275,7 +277,7 @@ describe("match review page", () => {
       fireEvent.change(screen.getByLabelText(/Lý do quyết định/), { target: { value: "Chấm lại" } });
       fireEvent.click(screen.getByRole("button", { name: "Chốt kết quả" }));
       await waitFor(() => expect(org.finalizeMatch).toHaveBeenCalledTimes(1));
-    });
+    }, GRID_TEST_TIMEOUT);
 
     it("the weight decides: equal raw sums but a 2× criterion puts them more than 0.5 apart", async () => {
       org.getMatchReview.mockResolvedValue(ok(review({ criteria: WEIGHTED })));
@@ -288,7 +290,7 @@ describe("match review page", () => {
       fireEvent.change(screen.getByLabelText("Vòng 1, Bằng chứng, PRO"), { target: { value: "2" } });
       expect(screen.getByTestId("grid-totals")).toHaveTextContent("PRO 55 – CON 54");
       expect(screen.getByTestId("grid-totals")).not.toHaveAttribute("data-too-close");
-    });
+    }, GRID_TEST_TIMEOUT);
 
     it("an empty grid (AI failed, nothing scored yet) is not flagged as too close", async () => {
       org.getMatchReview.mockResolvedValue(ok(review({ evaluationStatus: "Failed", roundRubrics: [], rounds: [{ roundId: 20, roundNumber: 1, stage: "opening" }] })));
@@ -403,6 +405,41 @@ describe("match review page", () => {
     expect(done).toHaveTextContent("61.0");
     expect(within(done).getByText("Thắng")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Chốt/ })).not.toBeInTheDocument();
+  });
+
+  describe("only the assigned judge finalizes", () => {
+    const renderAs = (userId: number) =>
+      render(
+        <AuthContext.Provider value={{ user: { id: String(userId), userId, role: "Organizer", roles: ["Organizer"], canJudgeMatches: true } } as never}>
+          <MemoryRouter initialEntries={["/organizer/competitions/5/matches/11/review"]}>
+            <Routes>
+              <Route path="/organizer/competitions/:id/matches/:mid/review" element={<MatchReview />} />
+            </Routes>
+          </MemoryRouter>
+        </AuthContext.Provider>
+      );
+
+    it("someone else (the owner, another judge): no way to finalize, a short notice instead", async () => {
+      org.getMatchReview.mockResolvedValue(ok(review({ assignedJudgeUserId: 7 })));
+      renderAs(10);
+      expect(await screen.findByTestId("not-assigned-judge")).toHaveTextContent("Chỉ giám khảo được phân công cho trận này mới được chấm và chốt kết quả.");
+      expect(screen.queryByRole("button", { name: /Chốt/ })).not.toBeInTheDocument();
+      expect(screen.queryByRole("radio", { name: "Chấm lại" })).not.toBeInTheDocument();
+    });
+
+    it("no judge assigned: says one must be assigned before finalizing", async () => {
+      org.getMatchReview.mockResolvedValue(ok(review({ assignedJudgeUserId: null })));
+      renderAs(10);
+      expect(await screen.findByTestId("not-assigned-judge")).toHaveTextContent("Chưa có giám khảo – cần phân công trước khi chốt kết quả");
+      expect(screen.queryByRole("button", { name: /Chốt/ })).not.toBeInTheDocument();
+    });
+
+    it("the assigned judge finalizes as before", async () => {
+      org.getMatchReview.mockResolvedValue(ok(review({ assignedJudgeUserId: 7 })));
+      renderAs(7);
+      expect(await screen.findByRole("button", { name: "Chốt theo kết quả AI" })).toBeInTheDocument();
+      expect(screen.queryByTestId("not-assigned-judge")).not.toBeInTheDocument();
+    });
   });
 
   it("Organizer without Tier-2 verification (canJudgeMatches=false): only sees 'Chốt theo kết quả AI', never 'Chấm lại'", async () => {

@@ -10,6 +10,7 @@ import MatchPresence, { SessionStatusBanner } from "./MatchPresence";
 import { countdown, isWaitingRoom, sessionBanner, sessionStatusInfo } from "./sessionLogic";
 import { reviewPath, useFromHere, watchPath } from "../shared/organizerNav";
 import ReadyWaitStep, { sessionReadyProgress } from "../shared/ReadyWaitStep";
+import { isAssignedTo, NO_JUDGE_LABEL, NO_JUDGE_STATUSES_HIDDEN } from "../shared/matchAccess";
 
 interface Props {
   competitionId: number;
@@ -23,13 +24,17 @@ interface Props {
   onForfeit: (m: MatchSession) => void;
   /** For "Chưa diễn ra" (both sides known, competition not started). */
   competitionStatus?: string | null;
+  /** Signed-in user: "Chấm điểm" is only for the judge assigned to this match. */
+  myUserId?: number | string | null;
+  /** The competition owner: sees the "no judge yet" label. */
+  isOwner?: boolean;
 }
 
 const linkAction =
   "inline-flex min-h-11 cursor-pointer items-center gap-(--s-2) rounded-ap-pill px-(--s-4) text-(length:--text-callout) font-medium text-accent transition-colors duration-(--t-fast) hover:bg-accent-soft focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-accent/30";
 
 /** One match of the sessions board: time, countdowns, PRO | CON presence, status banner and the allowed actions. */
-const MatchSessionCard: React.FC<Props> = ({ competitionId, match: m, now, highlighted, onPrepare, onStart, onForfeit, competitionStatus }) => {
+const MatchSessionCard: React.FC<Props> = ({ competitionId, match: m, now, highlighted, onPrepare, onStart, onForfeit, competitionStatus, myUserId = null, isOwner = false }) => {
   const fromHere = useFromHere();
   const banner = sessionBanner(m, now);
   const info = sessionStatusInfo(m, competitionStatus);
@@ -37,6 +42,8 @@ const MatchSessionCard: React.FC<Props> = ({ competitionId, match: m, now, highl
   const toStart = countdown(m.scheduledAt, now);
   const toDeadline = waiting ? countdown(m.checkInDeadline, now) : null;
   const title = `Trận ${m.bracketPosition}`;
+  const mine = isAssignedTo(m.assignedJudgeUserId, myUserId);
+  const noJudge = isOwner && !NO_JUDGE_STATUSES_HIDDEN.includes(String(m.status)) && (m.assignedJudgeUserId == null || isAssignedTo(m.assignedJudgeUserId, myUserId));
 
   return (
     <article
@@ -80,6 +87,12 @@ const MatchSessionCard: React.FC<Props> = ({ competitionId, match: m, now, highl
         )}
       </div>
 
+      {noJudge && (
+        <p data-testid={`no-judge-${m.matchId}`} className={`${badge} bg-ap-warning/15 text-label whitespace-normal`}>
+          {NO_JUDGE_LABEL}
+        </p>
+      )}
+
       <MatchPresence match={m} />
 
       {banner && <SessionStatusBanner banner={banner} />}
@@ -97,7 +110,7 @@ const MatchSessionCard: React.FC<Props> = ({ competitionId, match: m, now, highl
             <Eye size={15} aria-hidden="true" /> Quan sát
           </Link>
         )}
-        {m.status === "Evaluating" && (
+        {m.status === "Evaluating" && mine && (
           <Link to={reviewPath(competitionId, m.matchId)} state={fromHere} className={linkAction}>
             Chấm điểm
           </Link>

@@ -21,6 +21,7 @@ import UserAvatarDropdown from "./UserAvatarDropdown";
 import NotificationBell from "../notifications/NotificationBell";
 import { useTheme } from "../../hooks/useTheme";
 import { useAuth } from "../../hooks/useAuth";
+import { isJudgeOnly } from "../../utils/judgeOnly";
 import { useCredit } from "../../hooks/useCredit";
 import paymentApi from "../../api/paymentApi";
 import type { RewardStatusResponse } from "../../types";
@@ -271,7 +272,8 @@ const DashboardHeader: React.FC<DashboardHeaderProps> = ({
       <div className="flex items-center gap-2 sm:gap-3">
         {action && <div>{action}</div>}
 
-        {user && !isAdminWorkspace && (
+        {/* A judge-only account buys nothing: no credit, rights or payments */}
+        {user && !isAdminWorkspace && !isJudgeOnly(user) && (
           <div className="relative flex items-center gap-2" ref={popoverRef}>
             <button
               type="button"

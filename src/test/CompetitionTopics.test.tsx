@@ -26,6 +26,8 @@ vi.mock("../api/competitionApi", () => ({
     deleteTopic: vi.fn(),
     getCompetitionById: vi.fn(),
     prepareDebate: vi.fn(),
+    // The sheet lists the invited judges when the match has none yet
+    getJudges: vi.fn().mockResolvedValue({ success: true, data: [] }),
   },
 }));
 vi.mock("../api/topicApi", () => ({ default: { getAll: vi.fn() } }));
