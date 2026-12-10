@@ -22,7 +22,7 @@ const LABEL_STYLE: Record<EvidenceLabel, string> = {
     "bg-blue-50 text-blue-700 border-blue-200 dark:bg-blue-950/30 dark:text-blue-300 dark:border-blue-800/50",
   CONTRADICTED: "bg-red-50 text-red-700 border-red-200 dark:bg-red-950/30 dark:text-red-300 dark:border-red-800/50",
   NOT_FOUND:
-    "bg-slate-100 text-slate-600 border-slate-200 dark:bg-slate-800/60 dark:text-slate-300 dark:border-slate-700",
+    "bg-slate-100 text-slate-700 border-slate-200 dark:bg-slate-800/60 dark:text-slate-300 dark:border-slate-700",
   CONFLICTING:
     "bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-950/30 dark:text-amber-300 dark:border-amber-800/50",
 };
@@ -44,7 +44,7 @@ const CitationSource: React.FC<{ citation: EvidenceCitation["citation"]; url?: s
   const url = explicitUrl?.trim() || parsedUrl;
   const name = (parsedUrl && citation ? citation.replace(parsedUrl, "") : citation || "").replace(/[\s-]+$/, "").trim();
   return (
-    <span className="text-slate-500 dark:text-slate-400">
+    <span className="text-slate-600 dark:text-slate-400">
       {name || "Nguồn"}
       {url && (
         <>
@@ -108,11 +108,11 @@ const EvidenceCheckPanel: React.FC<EvidenceCheckPanelProps> = ({ rounds }) => {
           return (
             <div key={round.stage} data-testid={`evidence-round-${round.stage}`} className="space-y-2">
               <div className="flex flex-wrap items-baseline justify-between gap-2">
-                <p className="text-xs font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider">
+                <p className="text-xs font-bold text-slate-800 dark:text-slate-300 uppercase tracking-wider">
                   Vòng {round.label}
                 </p>
                 {scoreChanged && (
-                  <p data-testid={`evidence-score-${round.stage}`} className="text-[11px] text-slate-500 dark:text-slate-400">
+                  <p data-testid={`evidence-score-${round.stage}`} className="text-[11px] text-slate-600 dark:text-slate-400">
                     Điểm Evidence: {round.scoreBefore} → {round.scoreAfter}
                     {round.ruleApplied && ` (${round.ruleApplied})`}
                   </p>
@@ -126,9 +126,9 @@ const EvidenceCheckPanel: React.FC<EvidenceCheckPanelProps> = ({ rounds }) => {
                     key={turn.turnIndex}
                     className="p-3 bg-slate-50 dark:bg-[#060d1a] rounded-2xl border border-slate-200/80 dark:border-slate-800 space-y-2 text-xs"
                   >
-                    <p className="text-slate-500 dark:text-slate-400 italic line-clamp-2">&ldquo;{turn.excerpt}&rdquo;</p>
+                    <p className="text-slate-600 dark:text-slate-400 italic line-clamp-2">&ldquo;{turn.excerpt}&rdquo;</p>
                     {statusMessage && (
-                      <p data-testid={`evidence-status-${turn.status}`} className="text-slate-600 dark:text-slate-300">
+                      <p data-testid={`evidence-status-${turn.status}`} className="text-slate-700 dark:text-slate-300">
                         {statusMessage}
                       </p>
                     )}
@@ -143,15 +143,15 @@ const EvidenceCheckPanel: React.FC<EvidenceCheckPanelProps> = ({ rounds }) => {
                           <p className="font-semibold text-slate-800 dark:text-slate-200 leading-relaxed">{claim.claim}</p>
                         </div>
                         {claim.reason && (
-                          <p className="text-slate-600 dark:text-slate-300 leading-relaxed">{claim.reason}</p>
+                          <p className="text-slate-700 dark:text-slate-300 leading-relaxed">{claim.reason}</p>
                         )}
                         {claim.citations.length > 0 && (
                           <ul className="space-y-1 pl-2 border-l-2 border-slate-200 dark:border-slate-700">
                             {claim.citations.map((fact) => (
                               <li key={fact.fact_id} className="text-[11px] leading-relaxed space-y-0.5">
-                                <p className="text-slate-600 dark:text-slate-300 line-clamp-3">
+                                <p className="text-slate-700 dark:text-slate-300 line-clamp-3">
                                   {fact.stance && (
-                                    <span className="font-bold text-slate-700 dark:text-slate-200">
+                                    <span className="font-bold text-slate-800 dark:text-slate-200">
                                       Nguồn {STANCE_TEXT[fact.stance]}:{" "}
                                     </span>
                                   )}
@@ -172,7 +172,7 @@ const EvidenceCheckPanel: React.FC<EvidenceCheckPanelProps> = ({ rounds }) => {
         })}
       </div>
 
-      <p className="pt-3 border-t border-slate-100 dark:border-slate-800 text-[11px] text-slate-500 dark:text-slate-400">
+      <p className="pt-3 border-t border-slate-100 dark:border-slate-800 text-[11px] text-slate-600 dark:text-slate-400">
         Không tìm thấy ≠ sai. Kho dữ kiện chỉ gồm nguồn đã được Organizer duyệt.
       </p>
     </section>

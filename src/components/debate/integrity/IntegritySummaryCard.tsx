@@ -23,7 +23,7 @@ const EVENT_TYPE_LABELS: Record<string, string> = {
 const REVIEW_STATUS_BADGES: Record<string, { label: string; className: string }> = {
   PENDING: {
     label: "Chờ rà soát",
-    className: "bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300",
+    className: "bg-slate-100 text-slate-800 dark:bg-slate-800 dark:text-slate-300",
   },
   CONFIRMED: {
     label: "Đã xác nhận",
@@ -31,7 +31,7 @@ const REVIEW_STATUS_BADGES: Record<string, { label: string; className: string }>
   },
   DISMISSED: {
     label: "Đã bỏ qua",
-    className: "bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300",
+    className: "bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300",
   },
 };
 
@@ -102,7 +102,7 @@ export const IntegritySummaryCard: React.FC<IntegritySummaryCardProps> = ({
           <div
             className={`w-10 h-10 rounded-2xl flex items-center justify-center shrink-0 ${
               !hasMonitoredData
-                ? "bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400"
+                ? "bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400"
                 : hasAnomalies
                   ? "bg-amber-100 text-amber-700 dark:bg-amber-950/50 dark:text-amber-300"
                   : "bg-emerald-100 text-[#008A64] dark:bg-emerald-950/50 dark:text-[#34D399]"
@@ -120,18 +120,18 @@ export const IntegritySummaryCard: React.FC<IntegritySummaryCardProps> = ({
             <h2 className="text-base sm:text-lg font-extrabold text-slate-900 dark:text-[#F8FAFC]">
               Giám sát tính hợp lệ
             </h2>
-            <p className="text-xs text-slate-500 dark:text-slate-400">
+            <p className="text-xs text-slate-600 dark:text-slate-400">
               Báo cáo giám sát camera một người tham gia trong phiên tranh biện
             </p>
           </div>
         </div>
 
         {loading ? (
-          <span className="text-xs text-slate-400">Đang tải dữ liệu giám sát...</span>
+          <span className="text-xs text-slate-600">Đang tải dữ liệu giám sát...</span>
         ) : !hasMonitoredData ? (
           <span
             data-testid="integrity-insufficient-badge"
-            className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300"
+            className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300"
           >
             {CAMERA_INTEGRITY_MESSAGES.insufficientData}
           </span>
@@ -149,10 +149,10 @@ export const IntegritySummaryCard: React.FC<IntegritySummaryCardProps> = ({
       {/* Metrics Grid */}
       {!loading && !hasMonitoredData ? (
         <div className="rounded-2xl bg-slate-50 dark:bg-slate-900/60 border border-slate-200/70 dark:border-slate-800 p-4 text-center space-y-1">
-          <p className="text-sm font-semibold text-slate-700 dark:text-slate-200">
+          <p className="text-sm font-semibold text-slate-800 dark:text-slate-200">
             {CAMERA_INTEGRITY_MESSAGES.insufficientData}
           </p>
-          <p className="text-xs text-slate-500 dark:text-slate-400">
+          <p className="text-xs text-slate-600 dark:text-slate-400">
             Phiên này chưa bật camera hoặc chưa ghi nhận đủ khung hình để thống kê tỷ lệ hợp lệ.
           </p>
         </div>
@@ -160,7 +160,7 @@ export const IntegritySummaryCard: React.FC<IntegritySummaryCardProps> = ({
         <>
           <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
             <div className="rounded-2xl bg-slate-50 dark:bg-slate-900/50 border border-slate-200/70 dark:border-slate-800 p-3.5">
-              <div className="flex items-center gap-1.5 text-[11px] font-medium text-slate-500 dark:text-slate-400 mb-1">
+              <div className="flex items-center gap-1.5 text-[11px] font-medium text-slate-600 dark:text-slate-400 mb-1">
                 <Clock size={13} />
                 <span>Thời gian giám sát</span>
               </div>
@@ -170,7 +170,7 @@ export const IntegritySummaryCard: React.FC<IntegritySummaryCardProps> = ({
             </div>
 
             <div className="rounded-2xl bg-slate-50 dark:bg-slate-900/50 border border-slate-200/70 dark:border-slate-800 p-3.5">
-              <div className="flex items-center gap-1.5 text-[11px] font-medium text-slate-500 dark:text-slate-400 mb-1">
+              <div className="flex items-center gap-1.5 text-[11px] font-medium text-slate-600 dark:text-slate-400 mb-1">
                 <ShieldCheck size={13} />
                 <span>Tỷ lệ một khuôn mặt</span>
               </div>
@@ -185,7 +185,7 @@ export const IntegritySummaryCard: React.FC<IntegritySummaryCardProps> = ({
             </div>
 
             <div className="rounded-2xl bg-slate-50 dark:bg-slate-900/50 border border-slate-200/70 dark:border-slate-800 p-3.5">
-              <div className="flex items-center gap-1.5 text-[11px] font-medium text-slate-500 dark:text-slate-400 mb-1">
+              <div className="flex items-center gap-1.5 text-[11px] font-medium text-slate-600 dark:text-slate-400 mb-1">
                 <Users size={13} />
                 <span>Nhiều khuôn mặt</span>
               </div>
@@ -202,7 +202,7 @@ export const IntegritySummaryCard: React.FC<IntegritySummaryCardProps> = ({
             </div>
 
             <div className="rounded-2xl bg-slate-50 dark:bg-slate-900/50 border border-slate-200/70 dark:border-slate-800 p-3.5">
-              <div className="flex items-center gap-1.5 text-[11px] font-medium text-slate-500 dark:text-slate-400 mb-1">
+              <div className="flex items-center gap-1.5 text-[11px] font-medium text-slate-600 dark:text-slate-400 mb-1">
                 <UserX size={13} />
                 <span>Không thấy khuôn mặt</span>
               </div>
@@ -212,7 +212,7 @@ export const IntegritySummaryCard: React.FC<IntegritySummaryCardProps> = ({
             </div>
 
             <div className="rounded-2xl bg-slate-50 dark:bg-slate-900/50 border border-slate-200/70 dark:border-slate-800 p-3.5">
-              <div className="flex items-center gap-1.5 text-[11px] font-medium text-slate-500 dark:text-slate-400 mb-1">
+              <div className="flex items-center gap-1.5 text-[11px] font-medium text-slate-600 dark:text-slate-400 mb-1">
                 <VideoOff size={13} />
                 <span>Tổng thời lượng bất thường</span>
               </div>
@@ -225,7 +225,7 @@ export const IntegritySummaryCard: React.FC<IntegritySummaryCardProps> = ({
           {/* Round-by-round breakdown */}
           {roundSummaries.length > 0 && (
             <div className="space-y-2">
-              <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+              <h3 className="text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-400">
                 Ghi nhận theo từng vòng
               </h3>
               <div className="flex flex-wrap gap-2">
@@ -237,7 +237,7 @@ export const IntegritySummaryCard: React.FC<IntegritySummaryCardProps> = ({
                     <span className="font-bold text-slate-800 dark:text-slate-200">
                       Vòng {r.roundId ?? idx + 1}
                     </span>
-                    <span className="text-slate-500 dark:text-slate-400">
+                    <span className="text-slate-600 dark:text-slate-400">
                       {r.multipleFacesCount > 0 ? `${r.multipleFacesCount} nhiều khuôn mặt` : ""}
                       {r.multipleFacesCount > 0 && r.noFaceCount > 0 ? " · " : ""}
                       {r.noFaceCount > 0 ? `${r.noFaceCount} không thấy mặt` : ""}
@@ -253,7 +253,7 @@ export const IntegritySummaryCard: React.FC<IntegritySummaryCardProps> = ({
           {/* Event Timeline */}
           {summary.events.length > 0 && (
             <div className="space-y-2">
-              <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+              <h3 className="text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-400">
                 Danh sách sự kiện bất thường ({summary.events.length})
               </h3>
               <div className="divide-y divide-slate-100 dark:divide-slate-800/80 rounded-2xl border border-slate-200/70 dark:border-slate-800 overflow-hidden">
@@ -272,11 +272,11 @@ export const IntegritySummaryCard: React.FC<IntegritySummaryCardProps> = ({
                           {EVENT_TYPE_LABELS[ev.eventType] ?? ev.eventType}
                         </span>
                         {ev.detectedFaceCount > 1 && (
-                          <span className="text-slate-500 dark:text-slate-400">
+                          <span className="text-slate-600 dark:text-slate-400">
                             ({ev.detectedFaceCount} khuôn mặt)
                           </span>
                         )}
-                        <span className="text-slate-500 dark:text-slate-400">
+                        <span className="text-slate-600 dark:text-slate-400">
                           {formatTime(ev.startedAt)}
                           {ev.endedAt ? ` – ${formatTime(ev.endedAt)}` : ""} · {formatDuration(ev.durationSeconds)}
                         </span>
@@ -296,8 +296,8 @@ export const IntegritySummaryCard: React.FC<IntegritySummaryCardProps> = ({
       ) : null}
 
       {/* Non-punitive & Privacy Disclaimer */}
-      <div className="flex items-start gap-2 rounded-2xl bg-slate-50 dark:bg-slate-900/40 border border-slate-200/60 dark:border-slate-800/80 px-3.5 py-2.5 text-[11px] text-slate-500 dark:text-slate-400">
-        <Info size={14} className="shrink-0 mt-0.5 text-slate-400" />
+      <div className="flex items-start gap-2 rounded-2xl bg-slate-50 dark:bg-slate-900/40 border border-slate-200/60 dark:border-slate-800/80 px-3.5 py-2.5 text-[11px] text-slate-600 dark:text-slate-400">
+        <Info size={14} className="shrink-0 mt-0.5 text-slate-600" />
         <span>
           Dữ liệu giám sát tính hợp lệ được tách biệt hoàn toàn và <strong>không ảnh hưởng</strong> đến điểm đánh giá tranh biện của AI Evaluator. Hệ thống không lưu ảnh khuôn mặt hay dữ liệu sinh trắc học.
         </span>

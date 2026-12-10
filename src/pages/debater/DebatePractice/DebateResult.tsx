@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useLocation, useParams } from "react-router-dom";
-import ScoreBreakdown from "../../../components/debate/ScoreBreakdown";
+import { CriterionCard, InsightCard, SummaryTile } from "../../../components/debate/result/ResultCards";
 import EvidenceCheckPanel from "../../../components/debate/EvidenceCheckPanel";
 import DeliveryEvaluationPanel from "../../../components/debate/grading/DeliveryEvaluationPanel";
 import IntegritySummaryCard from "../../../components/debate/integrity/IntegritySummaryCard";
@@ -8,7 +8,7 @@ import IntegrityReviewPanel from "../../../components/debate/integrity/Integrity
 import type { DebateIntegrityEventDto, DebateIntegritySummaryDto, DebateSessionResponse } from "../../../types/debate.types";
 import GradingOverlay from "../../../components/debate/GradingOverlay";
 import { AiDifficultyBadge } from "../../../components/debate/AiDifficulty";
-import { CheckCircle2, AlertCircle, RotateCcw, ArrowRight, FileText, Lightbulb, Layers } from "lucide-react";
+import { CheckCircle2, AlertCircle, RotateCcw, ArrowRight, FileText, Lightbulb, Mic, FileSearch, ShieldCheck } from "lucide-react";
 import CompetitionMatchEnded from "../../../components/competition/common/CompetitionMatchEnded";
 import { getCompetitionMatchEnded, getNotParticipantMessage, type CompetitionMatchEndedInfo } from "../../../utils/debateErrors";
 import AccessDeniedScreen from "../../../components/debate/AccessDeniedScreen";
@@ -84,7 +84,7 @@ function sideOf(value: unknown): "pro" | "con" | null {
 const OUTCOME_TEXT: Record<MatchOutcome["result"], { title: string; style: string }> = {
   win: {
     title: "Bạn thắng",
-    style: "bg-[#EAF2FF] text-[#1d4ed8] border-[#0B5ED7]/30 dark:bg-[rgba(59,130,246,0.12)] dark:text-[#60A5FA] dark:border-[#60A5FA]/30",
+    style: "bg-[#EAF2FF] text-[#1d4ed8] border-[#0B5ED7]/50 dark:bg-[rgba(59,130,246,0.12)] dark:text-[#60A5FA] dark:border-[#60A5FA]/30",
   },
   lose: {
     title: "Bạn thua",
@@ -114,12 +114,9 @@ const MatchOutcomeBanner: React.FC<{ outcome: MatchOutcome }> = ({ outcome }) =>
     <section
       data-testid="match-outcome"
       aria-labelledby="match-outcome-title"
-      className={`rounded-3xl border p-5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 ${text.style}`}
+      className={`rounded-2xl border px-4 py-3 flex flex-wrap items-center justify-between gap-3 ${text.style}`}
     >
-      <div className="space-y-1">
-        <h2 id="match-outcome-title" data-testid="match-outcome-title" className="text-xl font-black tracking-tight">{text.title}</h2>
-        <p className="text-xs font-medium">Kết quả theo điểm tổng do AI chấm cho hai phe.</p>
-      </div>
+      <h2 id="match-outcome-title" data-testid="match-outcome-title" className="text-lg font-black tracking-tight">{text.title}</h2>
       <div className="flex items-center gap-4 text-sm font-semibold" style={{ fontVariantNumeric: "tabular-nums" }}>
         <div className="text-center">
           <span className="block text-[11px] font-medium">Bạn</span>
@@ -144,6 +141,29 @@ async function loadCompetitionMatch(sessionId: number): Promise<CompetitionMatch
   const res = await debateApi.getCompetitionMatch(sessionId);
   if (!res?.success) throw getNotParticipantMessage(res) ? res : new Error(res?.message || "không kiểm tra được loại phiên");
   return res.data ?? null;
+}
+
+type DetailPanel = "delivery" | "evidence" | "integrity";
+
+/** "3/5 hợp lệ": supported claims over all checked claims; null when nothing was checked. */
+function evidenceTileValue(rounds: DebateResultData["evidenceRounds"]): string | null {
+  if (!rounds?.length) return null;
+  let total = 0;
+  let supported = 0;
+  for (const r of rounds)
+    for (const t of r.turns)
+      for (const c of t.claims) {
+        total += 1;
+        if (c.label === "SUPPORTED") supported += 1;
+      }
+  return total > 0 ? `${supported}/${total} hợp lệ` : "Không có nhận định";
+}
+
+function integrityTileValue(summary: DebateIntegritySummaryDto | null, loading: boolean): string {
+  if (loading && !summary) return "Đang tải...";
+  if (!summary || summary.singleFaceRatio === null) return "Chưa đủ dữ liệu";
+  const warnings = summary.multipleFaceEventCount + summary.noFaceEventCount;
+  return warnings > 0 ? `${warnings} cảnh báo` : `${summary.singleFaceRatio.toFixed(0)}% ổn định`;
 }
 
 const DebateResult: React.FC = () => {
@@ -171,6 +191,8 @@ const DebateResult: React.FC = () => {
   // Number of the latest load; 0 once the page is gone. An answer of an older load (or after leaving) is ignored.
   const latestLoadRef = useRef(0);
   const [activeTab, setActiveTab] = useState<string>("overview");
+  // The detail panel opened from the summary tiles (delivery, evidence, camera); all stay mounted, only one is shown
+  const [openPanel, setOpenPanel] = useState<DetailPanel | null>(null);
   const roundSectionRef = useRef<HTMLElement | null>(null);
 
   useEffect(() => () => {
@@ -306,24 +328,24 @@ const DebateResult: React.FC = () => {
 
     return (
       <div data-testid="cancelled-result-view" className="max-w-3xl mx-auto py-10 px-4 space-y-6">
-        <div className="rounded-3xl border border-slate-200 dark:border-slate-700 bg-slate-50/90 dark:bg-slate-900/70 p-6 sm:p-8 text-center space-y-3 shadow-sm">
+        <div className="rounded-3xl border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-900/70 p-6 sm:p-8 text-center space-y-3 shadow-sm">
           <div className="w-14 h-14 mx-auto rounded-2xl bg-amber-100 dark:bg-amber-950/60 text-amber-600 dark:text-amber-300 flex items-center justify-center">
             <AlertCircle size={28} />
           </div>
           <h1 className="text-xl sm:text-2xl font-black text-slate-900 dark:text-white">
             Trận đấu đã bị hủy
           </h1>
-          <p className="text-xs sm:text-sm font-medium text-slate-600 dark:text-slate-300">
+          <p className="text-xs sm:text-sm font-medium text-slate-700 dark:text-slate-300">
             Trận đấu đã bị hủy do có người chơi rời trận hoặc mất kết nối quá thời gian chờ. Không ghi nhận phe thắng hoặc phe thua.
           </p>
-          <p className="text-[11px] text-slate-500 dark:text-slate-400">
+          <p className="text-[11px] text-slate-600 dark:text-slate-400">
             Hệ thống không tiến hành chấm điểm AI cho trận đấu đã bị hủy.
           </p>
         </div>
 
         {(cancelledSession.motion || cancelledSession.title) && (
-          <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0F1726] p-4">
-            <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Kiến nghị trận đấu</p>
+          <div className="rounded-2xl border border-slate-300 dark:border-slate-800 bg-white dark:bg-[#0F1726] p-4">
+            <p className="text-[11px] font-bold uppercase tracking-wider text-slate-600 dark:text-slate-400">Kiến nghị trận đấu</p>
             <p className="text-sm font-bold text-slate-900 dark:text-slate-100 mt-1">
               {cancelledSession.motion || cancelledSession.title}
             </p>
@@ -337,12 +359,12 @@ const DebateResult: React.FC = () => {
           ].map((team) => (
             <div
               key={team.label}
-              className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0F1726] p-4 space-y-2"
+              className="rounded-2xl border border-slate-300 dark:border-slate-800 bg-white dark:bg-[#0F1726] p-4 space-y-2"
             >
               <span className="text-xs font-bold text-slate-800 dark:text-slate-100">{team.label}</span>
               <ul className="space-y-1">
                 {team.list.map((p) => (
-                  <li key={p.participantId} className="text-xs text-slate-700 dark:text-slate-300 flex items-center justify-between">
+                  <li key={p.participantId} className="text-xs text-slate-800 dark:text-slate-300 flex items-center justify-between">
                     <span>
                       {p.speakerName}
                       {currentUserId != null && String(p.userId) === String(currentUserId) ? " (Bạn)" : ""}
@@ -362,7 +384,7 @@ const DebateResult: React.FC = () => {
         <div className="flex items-center justify-center gap-3 pt-2">
           <Link
             to="/debater/history"
-            className="inline-flex items-center gap-2 px-5 py-2.5 border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0F1726] hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs font-bold rounded-2xl"
+            className="inline-flex items-center gap-2 px-5 py-2.5 border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#0F1726] hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-800 dark:text-slate-200 text-xs font-bold rounded-2xl"
           >
             Lịch sử tranh biện
           </Link>
@@ -381,7 +403,7 @@ const DebateResult: React.FC = () => {
   if (!result && loadError) {
     return (
       <div data-testid="result-load-error" className="space-y-3 max-w-4xl mx-auto py-16 text-center">
-        <AlertCircle size={36} className="mx-auto text-amber-500" />
+        <AlertCircle size={36} className="mx-auto text-amber-600" />
         <p className="text-sm font-bold text-slate-900 dark:text-[#F8FAFC]">{loadError}</p>
         <div className="flex items-center justify-center gap-3 pt-2">
           <button
@@ -395,7 +417,7 @@ const DebateResult: React.FC = () => {
           </button>
           <Link
             to="/debater/history"
-            className="px-5 py-2.5 border border-slate-200 text-slate-700 dark:text-slate-200 text-xs font-bold rounded-2xl"
+            className="px-5 py-2.5 border border-slate-300 text-slate-800 dark:text-slate-200 text-xs font-bold rounded-2xl"
           >
             Lịch sử tranh biện
           </Link>
@@ -409,7 +431,7 @@ const DebateResult: React.FC = () => {
       <div className="space-y-6 max-w-4xl mx-auto py-16 text-center">
         <FileText size={40} className="mx-auto text-slate-300" />
         <h2 className="text-lg font-black text-slate-900 dark:text-[#F8FAFC]">Không tìm thấy kết quả đánh giá</h2>
-        <p className="text-xs text-slate-500 dark:text-[#94A3B8] mt-1">
+        <p className="text-xs text-slate-600 dark:text-[#94A3B8] mt-1">
           Phiên tranh biện này chưa có dữ liệu chấm điểm từ AI hoặc phiên chưa kết thúc.
         </p>
         <Link
@@ -423,8 +445,6 @@ const DebateResult: React.FC = () => {
     );
   }
 
-  const scoredCriteriaCount = result.criteria.filter((c) => c.score !== null).length;
-  const explainedCriteria = result.criteria.filter((c) => c.score !== null);
   const roundDetails = result.roundDetails ?? [];
   const selectedRound = roundDetails.find((r) => r.stage === activeTab) ?? null;
 
@@ -436,21 +456,26 @@ const DebateResult: React.FC = () => {
   const scoreStrokeColor =
     result.overallScore >= 80 ? "#10B981" : result.overallScore >= 60 ? "#0B5ED7" : "#F59E0B";
 
+  const evidenceValue = evidenceTileValue(result.evidenceRounds);
+  const togglePanel = (panel: DetailPanel) => setOpenPanel((cur) => (cur === panel ? null : panel));
+
   const selectRoundTab = (stage: string) => {
     setActiveTab(stage);
     roundSectionRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
   };
 
   return (
-    <div className="space-y-6 max-w-6xl mx-auto pb-12">
-      {result.matchOutcome && <MatchOutcomeBanner outcome={result.matchOutcome} />}
-
-      {/* 1. HERO OVERVIEW CARD: Large Progress Ring + 3 Clickable Round KPI Cards */}
-      <section className="bg-white dark:bg-[#0C1627] p-6 sm:p-8 rounded-3xl border border-slate-200 dark:border-slate-800 shadow-xs space-y-6">
+    <div className="space-y-5 max-w-6xl mx-auto pb-12">
+      {/* 1. RESULT CARD: outcome (P2P), score ring, topic, one-line verdict, 3 round tiles */}
+      <section className="bg-white dark:bg-[#0C1627] p-5 sm:p-6 rounded-3xl border border-slate-300 dark:border-slate-800 shadow-xs space-y-5">
+        {result.matchOutcome && <MatchOutcomeBanner outcome={result.matchOutcome} />}
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6">
           {/* Left: Overall Score Progress Ring + Topic */}
-          <div className="flex flex-col sm:flex-row items-center sm:items-center gap-6">
-            <div className="relative w-36 h-36 shrink-0 flex items-center justify-center">
+          <div className="flex flex-col sm:flex-row items-center sm:items-center gap-5">
+            <div
+              className="relative w-32 h-32 shrink-0 flex items-center justify-center"
+              title="Điểm tổng do AI đánh giá toàn diện, không phải trung bình các tiêu chí"
+            >
               <svg className="w-full h-full -rotate-90" viewBox="0 0 132 132" aria-hidden="true">
                 <circle
                   cx="66"
@@ -481,32 +506,34 @@ const DebateResult: React.FC = () => {
                 >
                   {result.overallScore}
                 </span>
-                <span className="text-xs font-bold text-slate-500 dark:text-[#94A3B8] mt-1">
+                <span className="text-xs font-bold text-slate-600 dark:text-[#94A3B8] mt-1">
                   / {PERCENT_MAX}
                 </span>
               </div>
             </div>
 
-            <div className="space-y-2.5 text-center sm:text-left">
+            <div className="space-y-2 text-center sm:text-left min-w-0">
               <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2">
                 <h1 className="text-xl sm:text-2xl font-black text-slate-900 dark:text-[#F8FAFC] tracking-tight">
                   Kết quả tranh biện
                 </h1>
-                <span className="px-3 py-1 rounded-full text-xs font-bold bg-[#EAF2FF] text-[#0B5ED7] dark:bg-[rgba(59,130,246,0.15)] dark:text-[#60A5FA] border border-[#0B5ED7]/30">
+                <span className="px-3 py-1 rounded-full text-xs font-bold bg-[#EAF2FF] text-[#0A4FB4] dark:bg-[rgba(59,130,246,0.15)] dark:text-[#60A5FA] border border-[#0B5ED7]/50">
                   {result.ratingText}
                 </span>
+                <AiDifficultyBadge difficulty={result.difficulty} />
               </div>
-              <p className="text-sm text-slate-600 dark:text-[#94A3B8] max-w-xl leading-relaxed">
-                Chủ đề:{" "}
-                <span className="font-semibold text-[#0B5ED7] dark:text-[#60A5FA]">
-                  &ldquo;{result.topicTitle}&rdquo;
-                </span>
+              <p className="text-sm font-semibold text-[#0A4FB4] dark:text-[#60A5FA] max-w-xl line-clamp-2" title={result.topicTitle}>
+                &ldquo;{result.topicTitle}&rdquo;
               </p>
-              <AiDifficultyBadge difficulty={result.difficulty} />
-              <p className="text-xs text-slate-500 dark:text-[#94A3B8]">
-                Điểm tổng được AI Evaluator đánh giá toàn diện, không phải trung bình cộng các tiêu chí
-                {scoredCriteriaCount > 0 && ` • Rubric ${scoredCriteriaCount} tiêu chí`}.
-              </p>
+              {result.progressTrend && (
+                <p
+                  data-testid="result-progress-trend"
+                  className="text-sm text-slate-700 dark:text-[#94A3B8] max-w-xl line-clamp-2"
+                  title={result.progressTrend}
+                >
+                  {result.progressTrend}
+                </p>
+              )}
             </div>
           </div>
 
@@ -525,29 +552,29 @@ const DebateResult: React.FC = () => {
                     onClick={() => hasRoundDetail && selectRoundTab(s.stage)}
                     className={`p-3.5 rounded-2xl border text-left transition-all flex flex-col justify-between gap-2 ${
                       isSelected
-                        ? "border-[#0B5ED7] bg-[#EAF2FF]/60 dark:bg-blue-950/40 ring-2 ring-[#0B5ED7]/25"
-                        : "border-slate-200/80 dark:border-slate-800 bg-slate-50/80 dark:bg-[#081020] hover:border-[#0B5ED7]/50"
+                        ? "border-[#0B5ED7] bg-[#EAF2FF] dark:bg-blue-950/40 ring-2 ring-[#0B5ED7]/25"
+                        : "border-slate-300 dark:border-slate-800 bg-slate-100 dark:bg-[#081020] hover:border-[#0B5ED7]/50"
                     } ${hasRoundDetail ? "cursor-pointer" : "cursor-default"}`}
                   >
                     <div className="space-y-0.5">
-                      <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500 block">
+                      <span className="text-[11px] font-bold uppercase tracking-wider text-slate-600 dark:text-slate-500 block">
                         Vòng {idx + 1}
                       </span>
-                      <span className="text-xs font-bold text-slate-700 dark:text-slate-200 block truncate">
+                      <span className="text-xs font-bold text-slate-800 dark:text-slate-200 block truncate">
                         {s.label}
                       </span>
                     </div>
                     {s.score === null ? (
-                      <span className="text-xs font-semibold text-slate-400 dark:text-slate-500">
+                      <span className="text-xs font-semibold text-slate-600 dark:text-slate-500">
                         Không phát biểu
                       </span>
                     ) : (
                       <div className="space-y-1.5">
-                        <span className="text-lg font-black font-mono text-[#0B5ED7] dark:text-[#60A5FA] block leading-none">
+                        <span className="text-lg font-black font-mono text-[#0A4FB4] dark:text-[#60A5FA] block leading-none">
                           {s.score}
-                          <span className="text-xs font-bold text-slate-400">/{s.maxScore}</span>
+                          <span className="text-xs font-bold text-slate-600">/{s.maxScore}</span>
                         </span>
-                        <div className="w-full h-1.5 rounded-full bg-slate-200/80 dark:bg-slate-800 overflow-hidden">
+                        <div className="w-full h-1.5 rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden">
                           <div
                             className="h-full rounded-full bg-[#0B5ED7] dark:bg-[#60A5FA] transition-all"
                             style={{ width: `${Math.min(100, Math.max(0, pct))}%` }}
@@ -567,17 +594,17 @@ const DebateResult: React.FC = () => {
       <section
         ref={roundSectionRef}
         data-testid="result-round-details"
-        className="bg-white dark:bg-[#0C1627] rounded-3xl border border-slate-200 dark:border-slate-800 shadow-xs overflow-hidden"
+        className="bg-white dark:bg-[#0C1627] rounded-3xl border border-slate-300 dark:border-slate-800 shadow-xs overflow-hidden"
       >
         {/* Tab Bar */}
-        <div className="px-4 sm:px-6 pt-4 pb-0 border-b border-slate-200/80 dark:border-slate-800 bg-slate-50/60 dark:bg-[#081020] flex items-center gap-2 overflow-x-auto">
+        <div className="px-4 sm:px-6 pt-4 pb-0 border-b border-slate-300 dark:border-slate-800 bg-slate-100 dark:bg-[#081020] flex items-center gap-2 overflow-x-auto">
           <button
             type="button"
             onClick={() => setActiveTab("overview")}
             className={`px-4 py-2.5 text-sm font-bold border-b-2 transition-colors whitespace-nowrap cursor-pointer ${
               activeTab === "overview"
-                ? "border-[#0B5ED7] text-[#0B5ED7] dark:text-[#60A5FA]"
-                : "border-transparent text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200"
+                ? "border-[#0B5ED7] text-[#0A4FB4] dark:text-[#60A5FA]"
+                : "border-transparent text-slate-600 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200"
             }`}
           >
             Tổng quan cả trận
@@ -589,8 +616,8 @@ const DebateResult: React.FC = () => {
               onClick={() => setActiveTab(round.stage)}
               className={`px-4 py-2.5 text-sm font-bold border-b-2 transition-colors whitespace-nowrap flex items-center gap-2 cursor-pointer ${
                 activeTab === round.stage
-                  ? "border-[#0B5ED7] text-[#0B5ED7] dark:text-[#60A5FA]"
-                  : "border-transparent text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200"
+                  ? "border-[#0B5ED7] text-[#0A4FB4] dark:text-[#60A5FA]"
+                  : "border-transparent text-slate-600 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200"
               }`}
             >
               <span>
@@ -599,10 +626,10 @@ const DebateResult: React.FC = () => {
               <span
                 className={`px-2 py-0.5 rounded-full text-xs font-mono font-bold ${
                   round.score === null
-                    ? "bg-slate-200/80 dark:bg-slate-800 text-slate-500"
+                    ? "bg-slate-200 dark:bg-slate-800 text-slate-600"
                     : activeTab === round.stage
-                    ? "bg-[#EAF2FF] dark:bg-blue-950/60 text-[#0B5ED7] dark:text-[#60A5FA]"
-                    : "bg-slate-200/70 dark:bg-slate-800 text-slate-600 dark:text-slate-300"
+                    ? "bg-[#EAF2FF] dark:bg-blue-950/60 text-[#0A4FB4] dark:text-[#60A5FA]"
+                    : "bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300"
                 }`}
               >
                 {round.score === null ? "—" : `${round.score}/${round.maxScore}`}
@@ -612,235 +639,104 @@ const DebateResult: React.FC = () => {
         </div>
 
         {/* Tab Content */}
-        <div className="p-6 sm:p-8">
+        <div className="p-5 sm:p-6">
           {activeTab === "overview" || !selectedRound ? (
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
-              {/* Left 6 cols: Criteria Bars + Readable Reasoning */}
-              <div className="lg:col-span-6 space-y-5">
-                <h2 className="text-lg font-black text-slate-900 dark:text-[#F8FAFC] tracking-tight">
-                  Điểm theo tiêu chí
-                </h2>
-                <ScoreBreakdown criteria={result.criteria} />
-
-                {explainedCriteria.length > 0 && (
-                  <div className="space-y-3 pt-4 border-t border-slate-100 dark:border-slate-800">
-                    <h3 className="text-sm font-bold text-slate-800 dark:text-slate-200">
-                      Giải trình chi tiết từng tiêu chí
-                    </h3>
-                    <div className="space-y-2.5">
-                      {explainedCriteria.map((c) => (
-                        <div
-                          key={c.key}
-                          className="p-3.5 bg-slate-50 dark:bg-[#081020] rounded-2xl border border-slate-200/70 dark:border-slate-800 space-y-1"
-                        >
-                          <div className="flex items-center justify-between text-sm font-bold text-slate-800 dark:text-slate-200">
-                            <span>{c.label}</span>
-                            <span className="font-mono text-[#0B5ED7] dark:text-[#60A5FA]">
-                              {c.score}/{c.maxScore}
-                            </span>
-                          </div>
-                          {c.reasoning && (
-                            <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
-                              {c.reasoning}
-                            </p>
-                          )}
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                )}
+            <div className="space-y-5">
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3" data-testid="result-criteria-cards">
+                {result.criteria.map((c) => (
+                  <CriterionCard key={c.key} criterion={c} />
+                ))}
               </div>
 
-              {/* Right 6 cols: Overall Summary + Strengths + Improvements */}
-              <div className="lg:col-span-6 space-y-5">
-                <h2 className="text-lg font-black text-slate-900 dark:text-[#F8FAFC] tracking-tight">
-                  Nhận xét tổng kết
-                </h2>
-
-                {result.progressTrend && (
-                  <div className="p-4 bg-blue-50/70 dark:bg-blue-950/25 rounded-2xl border border-blue-200/80 dark:border-blue-800/40 space-y-1.5">
-                    <span className="text-xs font-bold text-[#0B5ED7] dark:text-[#60A5FA] flex items-center gap-1.5 uppercase tracking-wider">
-                      <CheckCircle2 size={14} className="text-[#0B5ED7]" />
-                      Tổng quan chất lượng
-                    </span>
-                    <p className="text-sm text-slate-700 dark:text-slate-200 leading-relaxed">
-                      {result.progressTrend}
-                    </p>
-                  </div>
-                )}
-
-                {/* Điểm mạnh */}
-                <div className="p-4 rounded-2xl bg-slate-50 dark:bg-[#081020] border border-slate-200/70 dark:border-slate-800 space-y-2.5">
-                  <span className="text-xs font-bold text-blue-800 dark:text-blue-400 flex items-center gap-1.5 uppercase tracking-wider">
-                    <CheckCircle2 size={15} className="text-[#0B5ED7]" />
-                    Điểm mạnh
-                  </span>
-                  <ul className="space-y-2">
-                    {result.strengths.length === 0 && (
-                      <li className="text-sm text-slate-400">Chưa có dữ liệu.</li>
-                    )}
-                    {result.strengths.map((str, idx) => (
-                      <li
-                        key={idx}
-                        className="text-sm text-slate-700 dark:text-slate-300 leading-relaxed flex items-start gap-2"
-                      >
-                        <span className="text-[#0B5ED7] font-bold mt-0.5">•</span>
-                        <span>{str}</span>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-
-                {/* Cần cải thiện */}
-                <div className="p-4 rounded-2xl bg-slate-50 dark:bg-[#081020] border border-slate-200/70 dark:border-slate-800 space-y-2.5">
-                  <span className="text-xs font-bold text-amber-800 dark:text-amber-400 flex items-center gap-1.5 uppercase tracking-wider">
-                    <AlertCircle size={15} className="text-amber-500" />
-                    Cần cải thiện
-                  </span>
-                  <ul className="space-y-2">
-                    {result.improvements.length === 0 && (
-                      <li className="text-sm text-slate-400">Chưa có dữ liệu.</li>
-                    )}
-                    {result.improvements.map((imp, idx) => (
-                      <li
-                        key={idx}
-                        className="text-sm text-slate-700 dark:text-slate-300 leading-relaxed flex items-start gap-2"
-                      >
-                        <span className="text-amber-500 font-bold mt-0.5">•</span>
-                        <span>{imp}</span>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                <InsightCard
+                  testId="result-strengths"
+                  title="Điểm mạnh"
+                  tone="blue"
+                  icon={<CheckCircle2 size={15} className="text-[#0A4FB4]" aria-hidden="true" />}
+                  items={result.strengths}
+                />
+                <InsightCard
+                  testId="result-improvements"
+                  title="Cần cải thiện"
+                  tone="amber"
+                  icon={<AlertCircle size={15} className="text-amber-600" aria-hidden="true" />}
+                  items={result.improvements}
+                />
               </div>
             </div>
           ) : (
             /* Single Selected Round View */
-            <div data-testid={`round-detail-${selectedRound.stage}`} className="space-y-6">
-              <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-slate-200/70 dark:border-slate-800">
-                <div className="flex items-center gap-3">
-                  <div className="w-9 h-9 rounded-xl bg-[#EAF2FF] dark:bg-blue-950/60 text-[#0B5ED7] dark:text-[#60A5FA] flex items-center justify-center">
-                    <Layers size={18} />
-                  </div>
-                  <div>
-                    <h2 className="text-lg font-black text-slate-900 dark:text-slate-100">
-                      Vòng {selectedRound.roundNumber} · {selectedRound.label}
-                    </h2>
-                    <p className="text-xs text-slate-500 dark:text-slate-400">
-                      Đánh giá chi tiết từ AI Evaluator cho vòng này
-                    </p>
-                  </div>
-                </div>
+            <div data-testid={`round-detail-${selectedRound.stage}`} className="space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <h2 className="text-base font-black text-slate-900 dark:text-slate-100">
+                  Vòng {selectedRound.roundNumber} · {selectedRound.label}
+                </h2>
                 {selectedRound.score === null ? (
-                  <span className="px-4 py-1.5 rounded-full text-sm font-semibold bg-slate-200/70 dark:bg-slate-800 text-slate-500 dark:text-slate-400">
+                  <span className="px-3 py-1 rounded-full text-sm font-semibold bg-slate-200 dark:bg-slate-800 text-slate-600 dark:text-slate-400">
                     Không phát biểu
                   </span>
                 ) : (
-                  <span className="px-4 py-1.5 rounded-full text-base font-black font-mono bg-[#EAF2FF] dark:bg-blue-950/60 text-[#0B5ED7] dark:text-[#60A5FA] border border-[#0B5ED7]/25">
-                    {selectedRound.score}/{selectedRound.maxScore} điểm
+                  <span className="px-3 py-1 rounded-full text-sm font-black font-mono bg-[#EAF2FF] dark:bg-blue-950/60 text-[#0A4FB4] dark:text-[#60A5FA] border border-[#0B5ED7]/50">
+                    {selectedRound.score}/{selectedRound.maxScore}
                   </span>
                 )}
               </div>
 
               {selectedRound.score === null ? (
-                <p className="text-sm text-slate-500 dark:text-slate-400 italic py-4">
-                  Bạn không gửi lập luận ở vòng này nên không có điểm đánh giá.
-                </p>
+                <p className="text-sm text-slate-600 dark:text-slate-400 italic">Bạn không gửi lập luận ở vòng này.</p>
               ) : (
                 <>
-                  {/* Round Criteria with progress bars */}
-                  {selectedRound.criteria.length > 0 && (
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                      {selectedRound.criteria.map((c) => {
-                        const pct = c.score !== null ? Math.round((c.score / c.maxScore) * 100) : 0;
-                        return (
-                          <div
-                            key={c.key}
-                            className="p-4 rounded-2xl bg-slate-50 dark:bg-[#081020] border border-slate-200/70 dark:border-slate-800 space-y-2"
-                          >
-                            <div className="flex items-center justify-between gap-2 text-sm">
-                              <span className="font-bold text-slate-900 dark:text-slate-100">{c.label}</span>
-                              <span className="font-mono font-bold text-[#0B5ED7] dark:text-[#60A5FA]">
-                                {c.score}/{c.maxScore}
-                              </span>
-                            </div>
-                            <div className="w-full h-1.5 rounded-full bg-slate-200/80 dark:bg-slate-800 overflow-hidden">
-                              <div
-                                className="h-full rounded-full bg-[#0B5ED7] dark:bg-[#60A5FA]"
-                                style={{ width: `${Math.min(100, Math.max(0, pct))}%` }}
-                              />
-                            </div>
-                            {c.reasoning && (
-                              <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed pt-1">
-                                {c.reasoning}
-                              </p>
-                            )}
-                          </div>
-                        );
-                      })}
-                    </div>
-                  )}
-
-                  {/* Consistency Note */}
                   {selectedRound.consistencyNote && (
-                    <div className="p-4 rounded-2xl bg-blue-50/70 dark:bg-blue-950/25 border border-blue-200/70 dark:border-blue-800/40 text-sm text-slate-700 dark:text-slate-200 leading-relaxed">
-                      <span className="font-bold text-[#0B5ED7] dark:text-[#60A5FA] mr-1.5">Tính nhất quán:</span>
+                    <p
+                      className="text-sm text-slate-800 dark:text-slate-200 line-clamp-2"
+                      title={selectedRound.consistencyNote}
+                    >
+                      <span className="mr-1.5 px-2 py-0.5 rounded-full text-xs font-bold bg-[#EAF2FF] dark:bg-blue-950/60 text-[#0A4FB4] dark:text-[#60A5FA]">
+                        Nhất quán
+                      </span>
                       {selectedRound.consistencyNote}
+                    </p>
+                  )}
+
+                  {selectedRound.criteria.length > 0 && (
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                      {selectedRound.criteria.map((c) => (
+                        <CriterionCard key={c.key} criterion={c} />
+                      ))}
                     </div>
                   )}
 
-                  {/* Strengths / Weaknesses / Suggestions */}
                   {(selectedRound.strengths.length > 0 ||
                     selectedRound.weaknesses.length > 0 ||
                     selectedRound.suggestions.length > 0) && (
-                    <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                    <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
                       {selectedRound.strengths.length > 0 && (
-                        <div className="p-4 rounded-2xl bg-slate-50 dark:bg-[#081020] border border-slate-200/70 dark:border-slate-800 space-y-2">
-                          <span className="text-xs font-bold text-blue-700 dark:text-blue-400 flex items-center gap-1.5 uppercase tracking-wide">
-                            <CheckCircle2 size={14} />
-                            Điểm mạnh
-                          </span>
-                          <ul className="space-y-1.5">
-                            {selectedRound.strengths.map((item, i) => (
-                              <li key={i} className="text-sm text-slate-700 dark:text-slate-300 leading-relaxed flex gap-2">
-                                <span className="text-[#0B5ED7] font-bold">•</span>
-                                <span>{item}</span>
-                              </li>
-                            ))}
-                          </ul>
-                        </div>
+                        <InsightCard
+                          title="Điểm mạnh"
+                          tone="blue"
+                          icon={<CheckCircle2 size={14} aria-hidden="true" />}
+                          items={selectedRound.strengths}
+                          limit={2}
+                        />
                       )}
                       {selectedRound.weaknesses.length > 0 && (
-                        <div className="p-4 rounded-2xl bg-slate-50 dark:bg-[#081020] border border-slate-200/70 dark:border-slate-800 space-y-2">
-                          <span className="text-xs font-bold text-amber-700 dark:text-amber-400 flex items-center gap-1.5 uppercase tracking-wide">
-                            <AlertCircle size={14} />
-                            Điểm yếu
-                          </span>
-                          <ul className="space-y-1.5">
-                            {selectedRound.weaknesses.map((item, i) => (
-                              <li key={i} className="text-sm text-slate-700 dark:text-slate-300 leading-relaxed flex gap-2">
-                                <span className="text-amber-500 font-bold">•</span>
-                                <span>{item}</span>
-                              </li>
-                            ))}
-                          </ul>
-                        </div>
+                        <InsightCard
+                          title="Điểm yếu"
+                          tone="amber"
+                          icon={<AlertCircle size={14} aria-hidden="true" />}
+                          items={selectedRound.weaknesses}
+                          limit={2}
+                        />
                       )}
                       {selectedRound.suggestions.length > 0 && (
-                        <div className="p-4 rounded-2xl bg-slate-50 dark:bg-[#081020] border border-slate-200/70 dark:border-slate-800 space-y-2">
-                          <span className="text-xs font-bold text-emerald-700 dark:text-emerald-400 flex items-center gap-1.5 uppercase tracking-wide">
-                            <Lightbulb size={14} />
-                            Gợi ý cải thiện
-                          </span>
-                          <ul className="space-y-1.5">
-                            {selectedRound.suggestions.map((item, i) => (
-                              <li key={i} className="text-sm text-slate-700 dark:text-slate-300 leading-relaxed flex gap-2">
-                                <span className="text-emerald-500 font-bold">•</span>
-                                <span>{item}</span>
-                              </li>
-                            ))}
-                          </ul>
-                        </div>
+                        <InsightCard
+                          title="Gợi ý"
+                          tone="emerald"
+                          icon={<Lightbulb size={14} aria-hidden="true" />}
+                          items={selectedRound.suggestions}
+                          limit={2}
+                        />
                       )}
                     </div>
                   )}
@@ -851,17 +747,52 @@ const DebateResult: React.FC = () => {
         </div>
       </section>
 
-      {/* 4. Voice & facial delivery evaluation + Evidence check */}
-      <DeliveryEvaluationPanel summary={result.deliverySummary ?? null} />
+      {/* 2. SUMMARY TILES: delivery, evidence, camera. Each opens its detail panel below (all stay mounted). */}
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3" data-testid="result-summary-tiles">
+        <SummaryTile
+          testId="tile-delivery"
+          controls="result-panel-delivery"
+          icon={<Mic size={18} />}
+          title="Giọng nói & phong thái"
+          value={result.deliverySummary ? `${result.deliverySummary.overallDemeanorScore}/100 · ${result.deliverySummary.avgWpm} từ/phút` : "Chưa có dữ liệu"}
+          active={openPanel === "delivery"}
+          onClick={() => togglePanel("delivery")}
+        />
+        {evidenceValue !== null && (
+          <SummaryTile
+            testId="tile-evidence"
+            controls="result-panel-evidence"
+            icon={<FileSearch size={18} />}
+            title="Kiểm chứng dẫn chứng"
+            value={evidenceValue}
+            active={openPanel === "evidence"}
+            onClick={() => togglePanel("evidence")}
+          />
+        )}
+        <SummaryTile
+          testId="tile-integrity"
+          controls="result-panel-integrity"
+          icon={<ShieldCheck size={18} />}
+          title="Camera"
+          value={integrityTileValue(integritySummary, integrityLoading)}
+          active={openPanel === "integrity"}
+          onClick={() => togglePanel("integrity")}
+        />
+      </div>
 
-      <EvidenceCheckPanel rounds={result.evidenceRounds} />
-
-      {/* 5. Single-Person Camera Integrity Summary (never affects AI Evaluator score) */}
-      <IntegritySummaryCard
-        summary={integritySummary}
-        loading={integrityLoading}
-        hideReviewStatus={!result.matchOutcome}
-      />
+      <div id="result-panel-delivery" hidden={openPanel !== "delivery"}>
+        <DeliveryEvaluationPanel summary={result.deliverySummary ?? null} />
+      </div>
+      <div id="result-panel-evidence" hidden={openPanel !== "evidence"}>
+        <EvidenceCheckPanel rounds={result.evidenceRounds} />
+      </div>
+      <div id="result-panel-integrity" hidden={openPanel !== "integrity"}>
+        <IntegritySummaryCard
+          summary={integritySummary}
+          loading={integrityLoading}
+          hideReviewStatus={!result.matchOutcome}
+        />
+      </div>
 
       {/* 6. Judge / Organizer Review Panel (only visible for non-AI-practice matches when authorized) */}
       {Boolean(result.matchOutcome) && integritySummary?.canReview && numSessionId > 0 && (
@@ -874,10 +805,10 @@ const DebateResult: React.FC = () => {
       )}
 
       {/* BOTTOM ACTIONS BAR */}
-      <div className="bg-white p-4 sm:p-5 rounded-2xl border border-slate-200 shadow-xs flex flex-col sm:flex-row items-center justify-between gap-4">
+      <div className="bg-white p-4 sm:p-5 rounded-2xl border border-slate-300 shadow-xs flex flex-col sm:flex-row items-center justify-between gap-4">
         <Link
           to={`/debater/debate/${result.sessionId}`}
-          className="text-xs sm:text-sm font-semibold text-slate-600 hover:text-slate-900 flex items-center gap-1.5 transition-colors self-start sm:self-auto"
+          className="text-xs sm:text-sm font-semibold text-slate-700 hover:text-slate-900 flex items-center gap-1.5 transition-colors self-start sm:self-auto"
         >
           <FileText size={15} />
           <span>Xem lại toàn bộ bản ghi lời nói</span>
@@ -887,7 +818,7 @@ const DebateResult: React.FC = () => {
           <button
             type="button"
             onClick={() => navigate("/debater/debate")}
-            className="flex-1 sm:flex-none px-4 py-2.5 bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 text-xs sm:text-sm font-bold rounded-xl transition-all inline-flex items-center justify-center gap-1.5 shadow-xs"
+            className="flex-1 sm:flex-none px-4 py-2.5 bg-white hover:bg-slate-50 border border-slate-300 text-slate-800 text-xs sm:text-sm font-bold rounded-xl transition-all inline-flex items-center justify-center gap-1.5 shadow-xs"
           >
             <RotateCcw size={14} />
             <span>Luyện lại chủ đề này</span>

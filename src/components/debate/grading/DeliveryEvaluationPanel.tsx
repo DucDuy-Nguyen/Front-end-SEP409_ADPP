@@ -25,14 +25,14 @@ const DeliveryEvaluationPanel: React.FC<DeliveryEvaluationPanelProps> = ({
         className="bg-white dark:bg-[#0C1627] p-5 rounded-3xl border border-slate-200 dark:border-slate-800 shadow-xs flex items-center justify-between gap-3"
       >
         <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-2xl bg-slate-100 dark:bg-slate-800 text-slate-400 flex items-center justify-center shrink-0">
+          <div className="w-10 h-10 rounded-2xl bg-slate-100 dark:bg-slate-800 text-slate-600 flex items-center justify-center shrink-0">
             <Mic size={18} />
           </div>
           <div>
             <h2 className="text-sm sm:text-base font-black text-slate-900 dark:text-[#F8FAFC]">
               {title}
             </h2>
-            <p className="text-xs text-slate-500 dark:text-slate-400">{emptyMessage}</p>
+            <p className="text-xs text-slate-600 dark:text-slate-400">{emptyMessage}</p>
           </div>
         </div>
       </section>
@@ -57,7 +57,7 @@ const DeliveryEvaluationPanel: React.FC<DeliveryEvaluationPanelProps> = ({
             >
               {title}
             </h2>
-            <p className="text-xs text-slate-500 dark:text-slate-400">
+            <p className="text-xs text-slate-600 dark:text-slate-400">
               Chỉ số bổ trợ kỹ năng trình bày (Whisper/Deepgram &amp; DeepFace YuNet) — tách biệt, không cộng vào điểm lập luận tổng.
             </p>
           </div>
@@ -69,7 +69,7 @@ const DeliveryEvaluationPanel: React.FC<DeliveryEvaluationPanelProps> = ({
             onClick={() => setShowFormula((v) => !v)}
             aria-expanded={showFormula}
             data-testid="delivery-formula-toggle"
-            className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-slate-100 hover:bg-slate-200/80 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition-colors cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-slate-100 hover:bg-slate-200/80 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-200 transition-colors cursor-pointer"
           >
             <Info size={13} />
             Cách tính điểm
@@ -88,7 +88,7 @@ const DeliveryEvaluationPanel: React.FC<DeliveryEvaluationPanelProps> = ({
       {showFormula && (
         <div
           data-testid="delivery-formula-details"
-          className="p-4 rounded-2xl bg-slate-50/90 dark:bg-[#060d1a] border border-slate-200/80 dark:border-slate-800 text-xs text-slate-700 dark:text-slate-300 space-y-2.5"
+          className="p-4 rounded-2xl bg-slate-50/90 dark:bg-[#060d1a] border border-slate-200/80 dark:border-slate-800 text-xs text-slate-800 dark:text-slate-300 space-y-2.5"
         >
           <p className="font-bold text-slate-900 dark:text-white">
             Công thức định lượng minh bạch (tính trực tiếp bằng thuật toán, không do LLM ước đoán):
@@ -132,45 +132,45 @@ const DeliveryEvaluationPanel: React.FC<DeliveryEvaluationPanelProps> = ({
           </span>
           <p className="text-xl font-black text-slate-900 dark:text-white">
             {summary.overallDemeanorScore}
-            <span className="text-xs font-semibold text-slate-400"> /100</span>
+            <span className="text-xs font-semibold text-slate-600"> /100</span>
           </p>
-          <p className="text-[10px] text-slate-500 dark:text-slate-400">40% Điềm tĩnh · 30% Tốc độ · 30% Trôi chảy</p>
+          <p className="text-[10px] text-slate-600 dark:text-slate-400">40% Điềm tĩnh · 30% Tốc độ · 30% Trôi chảy</p>
         </div>
 
         <div className="p-3.5 rounded-2xl bg-slate-50 dark:bg-[#060d1a] border border-slate-200/80 dark:border-slate-800 space-y-1">
-          <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400 flex items-center gap-1">
+          <span className="text-[11px] font-bold text-slate-600 dark:text-slate-400 flex items-center gap-1">
             <Gauge size={12} />
             Tốc độ nói
           </span>
           <p className="text-xl font-black text-slate-900 dark:text-white">
             {summary.avgWpm}
-            <span className="text-xs font-semibold text-slate-400"> WPM</span>
+            <span className="text-xs font-semibold text-slate-600"> WPM</span>
           </p>
           {summary.paceEvaluation && (
-            <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">{summary.paceEvaluation}</p>
+            <p className="text-[11px] text-slate-600 dark:text-slate-400 truncate">{summary.paceEvaluation}</p>
           )}
         </div>
 
         <div className="p-3.5 rounded-2xl bg-slate-50 dark:bg-[#060d1a] border border-slate-200/80 dark:border-slate-800 space-y-1">
-          <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400 flex items-center gap-1">
+          <span className="text-[11px] font-bold text-slate-600 dark:text-slate-400 flex items-center gap-1">
             <Activity size={12} />
             Độ trôi chảy
           </span>
           <p className="text-xl font-black text-slate-900 dark:text-white">
             {summary.avgFluency}
-            <span className="text-xs font-semibold text-slate-400"> /100</span>
+            <span className="text-xs font-semibold text-slate-600"> /100</span>
           </p>
-          <p className="text-[11px] text-slate-500 dark:text-slate-400">{summary.totalFillers} từ đệm</p>
+          <p className="text-[11px] text-slate-600 dark:text-slate-400">{summary.totalFillers} từ đệm</p>
         </div>
 
         <div className="p-3.5 rounded-2xl bg-slate-50 dark:bg-[#060d1a] border border-slate-200/80 dark:border-slate-800 space-y-1">
-          <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400 flex items-center gap-1">
+          <span className="text-[11px] font-bold text-slate-600 dark:text-slate-400 flex items-center gap-1">
             <Smile size={12} />
             Điềm tĩnh &amp; Cảm xúc
           </span>
           <p className="text-xl font-black text-slate-900 dark:text-white">
             {summary.avgComposure}
-            <span className="text-xs font-semibold text-slate-400">%</span>
+            <span className="text-xs font-semibold text-slate-600">%</span>
           </p>
           <p className="text-[11px] font-semibold text-amber-700 dark:text-amber-300">
             {emotionLabelVi(summary.dominantEmotion)}
@@ -178,22 +178,22 @@ const DeliveryEvaluationPanel: React.FC<DeliveryEvaluationPanelProps> = ({
         </div>
 
         <div className="p-3.5 rounded-2xl bg-slate-50 dark:bg-[#060d1a] border border-slate-200/80 dark:border-slate-800 space-y-1">
-          <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400 flex items-center gap-1">
+          <span className="text-[11px] font-bold text-slate-600 dark:text-slate-400 flex items-center gap-1">
             <Eye size={12} />
             Tương tác mắt
           </span>
           <p className="text-xl font-black text-slate-900 dark:text-white">
             {summary.avgEyeContact}
-            <span className="text-xs font-semibold text-slate-400">%</span>
+            <span className="text-xs font-semibold text-slate-600">%</span>
           </p>
-          <p className="text-[10px] text-slate-500 dark:text-slate-400">Nhìn thẳng camera (YuNet)</p>
+          <p className="text-[10px] text-slate-600 dark:text-slate-400">Nhìn thẳng camera (YuNet)</p>
         </div>
       </div>
 
       {/* Per-turn breakdown */}
       {summary.turns.length > 0 && (
         <div className="space-y-2 pt-2 border-t border-slate-100 dark:border-slate-800">
-          <p className="text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">
+          <p className="text-xs font-bold text-slate-600 dark:text-slate-400 uppercase tracking-wider">
             Chi tiết theo từng lượt nói
           </p>
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
@@ -206,7 +206,7 @@ const DeliveryEvaluationPanel: React.FC<DeliveryEvaluationPanelProps> = ({
                   <span>{turn.stageLabel}</span>
                   <span className="text-[#0B5ED7] dark:text-[#60A5FA]">{turn.overallDemeanorScore}/100</span>
                 </div>
-                <div className="flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-slate-600 dark:text-slate-400">
+                <div className="flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-slate-700 dark:text-slate-400">
                   <span>🎙 {turn.wpm} WPM</span>
                   <span>💧 {turn.fluencyScore}/100 ({turn.fillerCount} đệm)</span>
                   <span>😊 {emotionLabelVi(turn.dominantEmotion)} ({turn.composureScore}%)</span>
