@@ -29,6 +29,25 @@ export const COMPETITION_TABS: { id: CompetitionTab; label: string }[] = [
   { id: "certificate", label: "Giấy chứng nhận" },
 ];
 
+export type CompetitionTabGroup = "overview" | "setup" | "people" | "play";
+
+/**
+ * The tabs a person sees, gathered by stage: the bar shows the four groups, and a group with more than one tab
+ * shows its tabs underneath. Each tab keeps its own URL, so old links still open the right place.
+ */
+export const COMPETITION_TAB_GROUPS: { id: CompetitionTabGroup; label: string; tabs: CompetitionTab[] }[] = [
+  { id: "overview", label: "Tổng quan", tabs: ["overview", "review"] },
+  { id: "setup", label: "Thiết lập", tabs: ["topics", "scoring", "certificate"] },
+  { id: "people", label: "Người tham gia", tabs: ["registrations", "teams", "judges"] },
+  { id: "play", label: "Thi đấu", tabs: ["bracket", "schedule", "sessions"] },
+];
+
+/** What a tab is called under its group, where that differs from its own name ("Tổng quan" is the group's). */
+export const SUB_TAB_LABELS: Partial<Record<CompetitionTab, string>> = { overview: "Thông tin chung" };
+
+export const groupOfTab = (t: CompetitionTab): CompetitionTabGroup =>
+  COMPETITION_TAB_GROUPS.find((g) => g.tabs.includes(t))?.id ?? "overview";
+
 export const isCompetitionTab = (t: string | undefined): t is CompetitionTab => COMPETITION_TABS.some((x) => x.id === t);
 
 export const COMPETITIONS_PATH = "/organizer/competitions";

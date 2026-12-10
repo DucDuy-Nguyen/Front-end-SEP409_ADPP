@@ -258,7 +258,10 @@ describe("Organizer pages", () => {
     comp.getCompetitionById.mockResolvedValue(ok(detail()) as never);
     renderDetail();
     expect(await screen.findByRole("tab", { name: "Tổng quan" })).toBeInTheDocument();
-    expect(screen.getByRole("tab", { name: "Sơ đồ thi đấu" })).toBeInTheDocument();
+    // An INDIVIDUAL competition: a judge has nothing under "Người tham gia" (registrations and judges are the owner's)
+    expect(screen.queryByRole("tab", { name: /Người tham gia/ })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("tab", { name: "Thi đấu" }));
+    expect(await screen.findByRole("tab", { name: "Sơ đồ thi đấu", selected: true })).toBeInTheDocument();
     expect(screen.queryByRole("tab", { name: "Người đăng ký" })).not.toBeInTheDocument();
     expect(screen.queryByRole("tab", { name: "Giám khảo" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Mở đăng ký" })).not.toBeInTheDocument();
@@ -268,13 +271,18 @@ describe("Organizer pages", () => {
     org.getMyCompetitions.mockResolvedValue(ok([item()]) as never);
     comp.getCompetitionById.mockResolvedValue(ok(detail({ competitionType: "TEAM" })) as never);
     const { unmount } = renderDetail();
-    expect(await screen.findByRole("tab", { name: /^Quản lý đội\s*2 chờ duyệt$/ })).toBeInTheDocument();
+    // The pending count shows on the group, then on the tab once the group is open
+    fireEvent.click(await screen.findByRole("tab", { name: /^Người tham gia\s*2 chờ duyệt$/ }));
+    expect(await screen.findByRole("tab", { name: /^Quản lý đội\s*2 chờ duyệt$/, selected: true })).toBeInTheDocument();
     expect(screen.queryByRole("tab", { name: /Người đăng ký/ })).not.toBeInTheDocument();
     unmount();
 
+    // A judge has only "Quản lý đội" in the group: the group opens it, with no row of tabs underneath
     org.getMyCompetitions.mockResolvedValue(ok([item({ myRole: "Judge", pendingRegistrations: 0 })]) as never);
     renderDetail();
-    expect(await screen.findByRole("tab", { name: "Quản lý đội" })).toBeInTheDocument();
+    fireEvent.click(await screen.findByRole("tab", { name: "Người tham gia" }));
+    expect(await screen.findByRole("tab", { name: "Người tham gia", selected: true })).toBeInTheDocument();
+    expect(screen.queryByRole("tab", { name: /Quản lý đội/ })).not.toBeInTheDocument();
   });
 
   it("the owner adds the cover from the banner (dialog with the 'Ảnh bìa' block); a judge has no such button", async () => {
@@ -310,9 +318,9 @@ describe("Organizer pages", () => {
     comp.openRegistration.mockRejectedValueOnce({ status: 409, message: "Giải không ở trạng thái Nháp." });
     renderDetail();
 
-    // The registrations tab carries the dashboard's "chờ duyệt" count (pendingRegistrations: 2)
-    expect(await screen.findByRole("tab", { name: /^Người đăng ký\s*2 chờ duyệt$/ })).toBeInTheDocument();
-    expect(screen.getByTestId("registrations-pending-count")).toHaveTextContent("2");
+    // The "Người tham gia" group carries the dashboard's "chờ duyệt" count (pendingRegistrations: 2)
+    expect(await screen.findByRole("tab", { name: /^Người tham gia\s*2 chờ duyệt$/ })).toBeInTheDocument();
+    expect(screen.getByTestId("group-pending-count")).toHaveTextContent("2");
     expect(screen.getByRole("button", { name: "Sửa" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Hủy giải" })).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Mở đăng ký" }));
@@ -336,23 +344,25 @@ describe("Organizer pages", () => {
       </MemoryRouter>
     );
     expect(await screen.findByRole("tab", { name: "Giám khảo", selected: true })).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "Người tham gia", selected: true })).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("tab", { name: "Tổng quan" }));
     expect(await screen.findByRole("tab", { name: "Tổng quan", selected: true })).toBeInTheDocument();
     expect(screen.getByTestId("location")).toHaveTextContent(/^\/organizer\/competitions\/5$/);
-    // Tabs in the order a competition is run
-    expect(screen.getAllByRole("tab").map((t) => t.textContent?.replace(/\d+$/, ""))).toEqual([
-      "Tổng quan",
-      "Duyệt giải",
-      "Đề thi",
-      "Tiêu chí chấm",
-      "Người đăng ký",
-      "Giám khảo",
-      "Sơ đồ thi đấu",
-      "Lịch thi đấu",
-      "Phiên thi đấu",
-      "Giấy chứng nhận",
-    ]);
+    // Four groups in the order a competition is run; the open group lists its own tabs
+    const bars = screen.getAllByRole("tablist");
+    const names = (bar: HTMLElement) => within(bar).getAllByRole("tab").map((t) => t.textContent?.replace(/\d+$/, ""));
+    expect(names(bars[0])).toEqual(["Tổng quan", "Thiết lập", "Người tham gia", "Thi đấu"]);
+    expect(names(bars[1])).toEqual(["Thông tin chung", "Duyệt giải"]);
+
+    fireEvent.click(screen.getByRole("tab", { name: "Thiết lập" }));
+    expect(names((await screen.findAllByRole("tablist"))[1])).toEqual(["Đề thi", "Tiêu chí chấm", "Giấy chứng nhận"]);
+    fireEvent.click(screen.getByRole("tab", { name: "Thi đấu" }));
+    expect(names((await screen.findAllByRole("tablist"))[1])).toEqual(["Sơ đồ thi đấu", "Lịch thi đấu", "Phiên thi đấu"]);
+    // Back to a group: the tab last used there
+    fireEvent.click(screen.getByRole("tab", { name: /Người tham gia/ }));
+    expect(await screen.findByRole("tab", { name: "Giám khảo", selected: true })).toBeInTheDocument();
+    expect(screen.getByTestId("location")).toHaveTextContent(/\/judges$/);
   });
 
   it("Tiêu chí chấm with unsaved weights asks before switching tab; Ở lại keeps it, Rời đi switches", async () => {
@@ -377,16 +387,18 @@ describe("Organizer pages", () => {
     );
     fireEvent.change(await screen.findByTestId("weight-slider-1"), { target: { value: "5000" } });
 
-    fireEvent.click(screen.getByRole("tab", { name: "Giám khảo" }));
+    // Another tab of the same group asks too
+    fireEvent.click(screen.getByRole("tab", { name: "Đề thi" }));
     expect(await screen.findByRole("dialog")).toHaveTextContent("Bỏ thay đổi chưa lưu?");
     expect(screen.getByTestId("location")).toHaveTextContent(/\/scoring$/);
     fireEvent.click(screen.getByRole("button", { name: "Ở lại" }));
     expect(screen.getByTestId("weight-slider-1")).toHaveValue("5000");
 
-    fireEvent.click(screen.getByRole("tab", { name: "Giám khảo" }));
+    // A group asks the same way
+    fireEvent.click(screen.getByRole("tab", { name: "Tổng quan" }));
     fireEvent.click(await screen.findByRole("button", { name: "Rời đi" }));
-    expect(await screen.findByRole("tab", { name: "Giám khảo", selected: true })).toBeInTheDocument();
-    expect(screen.getByTestId("location")).toHaveTextContent(/\/judges$/);
+    expect(await screen.findByRole("tab", { name: "Tổng quan", selected: true })).toBeInTheDocument();
+    expect(screen.getByTestId("location")).toHaveTextContent(/^\/organizer\/competitions\/5$/);
   });
 
   it("a judge opening an owner-only tab by URL gets Tổng quan", async () => {

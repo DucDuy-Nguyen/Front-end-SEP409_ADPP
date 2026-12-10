@@ -23,7 +23,17 @@ import CertificateTab from "./tabs/CertificateTab";
 import ScoringWeightsTab from "./tabs/ScoringWeightsTab";
 import MatchScheduleList from "../../../components/competition/bracket/MatchScheduleList";
 import SessionsBoard from "../Sessions/SessionsBoard";
-import { COMPETITIONS_PATH, COMPETITION_TABS, competitionPath, isCompetitionTab, type CompetitionTab } from "../shared/organizerNav";
+import {
+  COMPETITIONS_PATH,
+  COMPETITION_TABS,
+  COMPETITION_TAB_GROUPS,
+  SUB_TAB_LABELS,
+  competitionPath,
+  groupOfTab,
+  isCompetitionTab,
+  type CompetitionTab,
+  type CompetitionTabGroup,
+} from "../shared/organizerNav";
 
 type TabId = CompetitionTab;
 
@@ -186,13 +196,31 @@ const OrganizerCompetitionDetail: React.FC = () => {
     if (tabHidden) navigate(competitionPath(id, "overview"), { replace: true });
   }, [tabHidden, id, navigate]);
 
-  const onTabKeyDown = (event: React.KeyboardEvent<HTMLButtonElement>, index: number) => {
+  // The groups this person has at least one tab in, each with its visible tabs in order
+  const groups = useMemo(
+    () =>
+      COMPETITION_TAB_GROUPS.map((g) => ({ ...g, visible: tabs.filter((t) => g.tabs.includes(t.id)) })).filter((g) => g.visible.length > 0),
+    [tabs]
+  );
+  // Coming back to a group opens the tab last used in it
+  const [lastInGroup, setLastInGroup] = useState<Partial<Record<CompetitionTabGroup, TabId>>>({});
+  useEffect(() => {
+    setLastInGroup((prev) => (prev[groupOfTab(tab)] === tab ? prev : { ...prev, [groupOfTab(tab)]: tab }));
+  }, [tab]);
+  const openGroup = (g: (typeof groups)[number]): boolean => {
+    const last = lastInGroup[g.id];
+    const target = last && g.visible.some((t) => t.id === last) ? last : g.visible[0].id;
+    return requestTab(target);
+  };
+
+  /** Left and right arrows move along a bar of tabs, wrapping around, and keep the focus on the new one. */
+  const arrowKeys = <T,>(event: React.KeyboardEvent<HTMLButtonElement>, items: T[], index: number, go: (item: T) => boolean, domId: (item: T) => string) => {
     let next = -1;
-    if (event.key === "ArrowRight") next = (index + 1) % tabs.length;
-    else if (event.key === "ArrowLeft") next = (index - 1 + tabs.length) % tabs.length;
+    if (event.key === "ArrowRight") next = (index + 1) % items.length;
+    else if (event.key === "ArrowLeft") next = (index - 1 + items.length) % items.length;
     if (next >= 0) {
       event.preventDefault();
-      if (requestTab(tabs[next].id)) document.getElementById(`org-tab-${tabs[next].id}`)?.focus();
+      if (go(items[next])) document.getElementById(domId(items[next]))?.focus();
     }
   };
 
@@ -220,6 +248,18 @@ const OrganizerCompetitionDetail: React.FC = () => {
   }
 
   const activeTab = tabs.some((t) => t.id === tab) ? tab : "overview";
+  const activeGroup = groups.find((g) => g.visible.some((t) => t.id === activeTab)) ?? groups[0];
+  const showSubTabs = activeGroup.visible.length > 1;
+  const pendingBadge = (testId?: string) =>
+    pendingCount > 0 && (
+      <span
+        data-testid={testId}
+        aria-label={`${pendingCount} chờ duyệt`}
+        className="ml-(--s-2) inline-flex min-w-5 items-center justify-center rounded-full bg-ap-danger px-1.5 text-(length:--text-caption) font-semibold tabular-nums text-white"
+      >
+        {pendingCount}
+      </span>
+    );
 
   return (
     <div className="mx-auto max-w-6xl space-y-(--s-6) pb-(--s-8)">
@@ -267,37 +307,65 @@ const OrganizerCompetitionDetail: React.FC = () => {
 
       <ModerationBanner isBlocked={competition.isBlocked} isHidden={competition.isHidden} blockReason={competition.blockReason} audience="organizer" />
 
-      <div role="tablist" aria-label="Quản lý giải" className="flex gap-1 overflow-x-auto rounded-ap-pill bg-canvas-secondary p-1">
-        {tabs.map((t, i) => (
-          <button
-            key={t.id}
-            id={`org-tab-${t.id}`}
-            type="button"
-            role="tab"
-            aria-selected={activeTab === t.id}
-            aria-controls={`org-panel-${t.id}`}
-            tabIndex={activeTab === t.id ? 0 : -1}
-            onClick={() => requestTab(t.id)}
-            onKeyDown={(e) => onTabKeyDown(e, i)}
-            className={`min-h-10 shrink-0 cursor-pointer whitespace-nowrap rounded-ap-pill px-(--s-5) text-(length:--text-callout) font-medium transition-[background-color,box-shadow,color] duration-(--t-base) ease-ap focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-accent/30 ${
-              activeTab === t.id ? "bg-elevated text-label shadow-ap-sm" : "text-label-secondary hover:text-label"
-            }`}
-          >
-            {t.label}
-            {(t.id === "registrations" || t.id === "teams") && pendingCount > 0 && (
-              <span
-                data-testid="registrations-pending-count"
-                aria-label={`${pendingCount} chờ duyệt`}
-                className="ml-(--s-2) inline-flex min-w-5 items-center justify-center rounded-full bg-ap-danger px-1.5 text-(length:--text-caption) font-semibold tabular-nums text-white"
+      <div className="space-y-(--s-3)">
+        <div role="tablist" aria-label="Quản lý giải" className="flex gap-1 overflow-x-auto rounded-ap-pill bg-canvas-secondary p-1">
+          {groups.map((g, i) => {
+            const selected = activeGroup.id === g.id;
+            return (
+              <button
+                key={g.id}
+                id={`org-group-${g.id}`}
+                type="button"
+                role="tab"
+                aria-selected={selected}
+                aria-controls={`org-panel-${activeTab}`}
+                tabIndex={selected ? 0 : -1}
+                onClick={() => openGroup(g)}
+                onKeyDown={(e) => arrowKeys(e, groups, i, openGroup, (x) => `org-group-${x.id}`)}
+                className={`min-h-10 flex-1 shrink-0 cursor-pointer whitespace-nowrap rounded-ap-pill px-(--s-5) text-(length:--text-callout) font-medium transition-[background-color,box-shadow,color] duration-(--t-base) ease-ap focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-accent/30 ${
+                  selected ? "bg-elevated text-label shadow-ap-sm" : "text-label-secondary hover:text-label"
+                }`}
               >
-                {pendingCount}
-              </span>
-            )}
-          </button>
-        ))}
+                {g.label}
+                {g.id === "people" && (!selected || g.visible.length === 1) && pendingBadge("group-pending-count")}
+              </button>
+            );
+          })}
+        </div>
+
+        {showSubTabs && (
+          <div role="tablist" aria-label={activeGroup.label} className="flex flex-wrap gap-(--s-2)">
+            {activeGroup.visible.map((t, i) => {
+              const selected = activeTab === t.id;
+              return (
+                <button
+                  key={t.id}
+                  id={`org-tab-${t.id}`}
+                  type="button"
+                  role="tab"
+                  aria-selected={selected}
+                  aria-controls={`org-panel-${t.id}`}
+                  tabIndex={selected ? 0 : -1}
+                  onClick={() => requestTab(t.id)}
+                  onKeyDown={(e) => arrowKeys(e, activeGroup.visible, i, (x) => requestTab(x.id), (x) => `org-tab-${x.id}`)}
+                  className={`inline-flex min-h-9 cursor-pointer items-center rounded-ap-pill px-(--s-4) text-(length:--text-callout) transition-[background-color,color] duration-(--t-fast) ease-ap focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-accent/30 ${
+                    selected ? "bg-accent-soft font-semibold text-accent" : "font-medium text-label-secondary hover:bg-canvas-secondary hover:text-label"
+                  }`}
+                >
+                  {SUB_TAB_LABELS[t.id] ?? t.label}
+                  {(t.id === "registrations" || t.id === "teams") && pendingBadge("registrations-pending-count")}
+                </button>
+              );
+            })}
+          </div>
+        )}
       </div>
 
-      <div id={`org-panel-${activeTab}`} role="tabpanel" aria-labelledby={`org-tab-${activeTab}`}>
+      <div
+        id={`org-panel-${activeTab}`}
+        role="tabpanel"
+        aria-labelledby={showSubTabs ? `org-tab-${activeTab}` : `org-group-${activeGroup.id}`}
+      >
         {activeTab === "overview" && <OverviewTab competition={competition} isOwner={isOwner} onChanged={loadCompetition} />}
         {activeTab === "topics" && <TopicsTab competition={competition} isOwner={isOwner} />}
         {activeTab === "review" && <ReviewTab competition={competition} onChanged={loadCompetition} initialNotice={arrivalNotice} />}
