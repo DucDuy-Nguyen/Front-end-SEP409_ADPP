@@ -198,7 +198,8 @@ describe("KnowledgeBaseManagement", () => {
     const { unmount: unmountTier2 } = render(<MemoryRouter><KnowledgeBaseManagement /></MemoryRouter>);
     await screen.findByText("Báo cáo UNESCO 2025");
     fireEvent.click(screen.getByRole("button", { name: /Nạp tài liệu mới/i }));
-    expect(screen.getByText(/Tự động duyệt ngay/i)).toBeInTheDocument();
+    // Auto-approve is the Admin's only (d2f32da): a Tier-2 organizer creates sources without it
+    expect(screen.queryByText(/Tự động duyệt ngay/i)).not.toBeInTheDocument();
 
     unmountTier2();
 
