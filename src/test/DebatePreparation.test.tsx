@@ -293,26 +293,24 @@ describe("the preparation before Round 1 and the round announcements", () => {
     expect(screen.getByTestId("debate-countdown-timer")).toHaveTextContent("02:15");
   });
 
-  it("AI room: 'Nhiệm vụ của bạn' is a tab of the right panel, open at first on a wide screen; it closes and opens again", async () => {
+  it("AI room: 'Nhiệm vụ của bạn' opens as a floating popup and can be folded and reopened", async () => {
     withGuides = true;
     const mm = vi.fn().mockReturnValue({ matches: true, addEventListener: vi.fn(), removeEventListener: vi.fn() });
     const original = window.matchMedia;
     Object.defineProperty(window, "matchMedia", { configurable: true, writable: true, value: mm });
     try {
       await renderRoom("CON");
-      const tab = screen.getByTestId("sidebar-task-tab");
-      expect(tab).toHaveTextContent("Chứng minh tác hại của mạng xã hội.");
-      // Only one task panel: the one in the right panel (none in the main column)
+      expect(screen.getByTestId("task-guide-mine")).toHaveTextContent("Chứng minh tác hại của mạng xã hội.");
       expect(screen.getAllByTestId("task-guide-panel")).toHaveLength(1);
-      expect(screen.getByRole("button", { name: "Nhiệm vụ của bạn" })).toHaveAttribute("aria-pressed", "true");
+      const toggle = screen.getByTestId("task-guide-toggle");
+      expect(toggle).toHaveAttribute("aria-expanded", "true");
 
-      // The panel stays in the page (hidden by CSS when closed): the composer button says whether it is open
-      fireEvent.click(screen.getByRole("button", { name: "Thu gọn bảng bên phải" }));
-      expect(screen.getByRole("button", { name: "Nhiệm vụ của bạn" })).toHaveAttribute("aria-pressed", "false");
+      fireEvent.click(toggle);
+      expect(toggle).toHaveAttribute("aria-expanded", "false");
 
-      fireEvent.click(screen.getByRole("button", { name: "Nhiệm vụ của bạn" }));
-      expect(screen.getByRole("button", { name: "Nhiệm vụ của bạn" })).toHaveAttribute("aria-pressed", "true");
-      expect(screen.getByTestId("sidebar-task-tab")).toBeInTheDocument();
+      fireEvent.click(toggle);
+      expect(toggle).toHaveAttribute("aria-expanded", "true");
+      expect(screen.getByTestId("task-guide-mine")).toHaveTextContent("Chứng minh tác hại của mạng xã hội.");
     } finally {
       Object.defineProperty(window, "matchMedia", { configurable: true, writable: true, value: original });
     }

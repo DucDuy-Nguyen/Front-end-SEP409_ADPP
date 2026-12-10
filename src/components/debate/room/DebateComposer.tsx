@@ -442,6 +442,7 @@ const DebateComposer: React.FC<DebateComposerProps> = ({
               {/* Microphone Start / Continue / Stop Recording */}
               <button
                 type="button"
+                data-testid={isRecording ? "stop-recording-btn" : undefined}
                 onClick={onToggleRecording}
                 disabled={isLocked || isFinalizing || recordingState === "STARTING"}
                 aria-label={
