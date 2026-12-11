@@ -102,10 +102,10 @@ const organizerApi = {
 /** Public (no sign-in): the judge account created by an invitation sets its password. */
 export const judgeAccountApi = {
   getSetup: (token: string): Promise<ApiResponse<JudgeSetupInfo>> =>
-    axiosClient.get("/judge-accounts/setup", { params: { token } }),
+    axiosClient.get("/auth/judge-setup", { params: { token } }),
 
   completeSetup: (data: JudgeSetupRequest): Promise<ApiResponse<object>> =>
-    axiosClient.post("/judge-accounts/setup", data),
+    axiosClient.post("/auth/judge-setup", data),
 };
 
 export default organizerApi;
