@@ -1,14 +1,68 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
-import { AlertCircle, CheckCircle2, Mail } from "lucide-react";
+import { AlertCircle, CalendarDays, CheckCircle2, Mail } from "lucide-react";
 import AppleAuthShell from "../../../components/auth/AppleAuthShell";
 import PasswordInput from "../../../components/auth/PasswordInput";
 import { judgeAccountApi } from "../../../api/organizerApi";
-import type { JudgeSetupInfo } from "../../../types";
+import type { JudgeSetupCompetition, JudgeSetupInfo } from "../../../types";
+import { formatDate } from "../../../utils/formatDate";
 
 export const MIN_PASSWORD_LENGTH = 8;
 
 const LINK_INVALID = "Link đặt mật khẩu không hợp lệ.";
+
+const STATUS_TEXT: Record<string, string> = {
+  OpenRegistration: "Đang mở đăng ký",
+  Ongoing: "Đang diễn ra",
+  Completed: "Đã kết thúc",
+};
+const STATUS_BADGE: Record<string, string> = {
+  OpenRegistration: "bg-accent-soft text-accent",
+  Ongoing: "bg-ap-success/15 text-label",
+};
+
+/** "dd/MM/yyyy – dd/MM/yyyy", or only the start when there is no end. */
+export const competitionDateRange = (c: Pick<JudgeSetupCompetition, "startDate" | "endDate">): string => {
+  const start = formatDate(c.startDate);
+  const end = formatDate(c.endDate);
+  if (!start) return end;
+  return end ? `${start} – ${end}` : start;
+};
+
+/** "Các giải bạn được mời chấm": an inset grouped list, read-only (the judge is not signed in yet). */
+const InvitedCompetitions: React.FC<{ items: JudgeSetupCompetition[] }> = ({ items }) => (
+  <section aria-labelledby="judge-setup-competitions" className="space-y-(--s-2)">
+    <h2 id="judge-setup-competitions" className="px-(--s-1) text-(length:--text-caption) font-medium uppercase tracking-wide text-label-secondary">
+      Các giải bạn được mời chấm
+    </h2>
+    <ul data-testid="judge-setup-competitions" className="divide-y divide-separator overflow-hidden rounded-ap-lg bg-canvas-secondary">
+      {items.map((c) => {
+        const range = competitionDateRange(c);
+        return (
+          <li key={c.competitionId} className="flex items-start gap-(--s-3) px-(--s-4) py-(--s-3)">
+            <div className="min-w-0 flex-1 space-y-0.5">
+              <p className="break-words text-(length:--text-callout) font-semibold leading-(--leading-snug) text-label">{c.title}</p>
+              {c.organizerName && <p className="truncate text-(length:--text-caption) text-label-secondary">Tổ chức bởi {c.organizerName}</p>}
+              {range && (
+                <p className="flex items-center gap-1 text-(length:--text-caption) tabular-nums text-label-secondary">
+                  <CalendarDays size={12} className="shrink-0" aria-hidden="true" />
+                  {range}
+                </p>
+              )}
+            </div>
+            <span
+              className={`shrink-0 rounded-ap-pill px-(--s-2) py-0.5 text-(length:--text-caption) font-medium ${
+                STATUS_BADGE[c.status] ?? "bg-elevated text-label-secondary"
+              }`}
+            >
+              {STATUS_TEXT[c.status] ?? c.status}
+            </span>
+          </li>
+        );
+      })}
+    </ul>
+  </section>
+);
 
 const messageOf = (err: unknown, fallback: string) => {
   const m = (err as { message?: unknown } | null)?.message;
@@ -130,6 +184,8 @@ const JudgeSetup: React.FC = () => {
             <Mail size={16} className="shrink-0 text-label-secondary" aria-hidden="true" />
             <span className="truncate">{info.email}</span>
           </p>
+
+          {Array.isArray(info.competitions) && info.competitions.length > 0 && <InvitedCompetitions items={info.competitions} />}
 
           <PasswordInput
             appearance="apple"
