@@ -97,3 +97,25 @@ export const OUTCOME_TEXT: Record<Exclude<JudgeInviteOutcome, "Failed">, string>
   Added: "Đã thêm",
   AlreadyJudge: "Đã là giám khảo",
 };
+
+export const MAX_EXCEL_BYTES = 1024 * 1024;
+
+/** Checked before sending: a .xlsx file of at most 1 MB. Returns the problem, or "" when the file is fine. */
+export function checkExcelFile(file: File): string {
+  if (!/\.xlsx$/i.test(file.name)) return "Chỉ nhận file Excel .xlsx.";
+  if (file.size > MAX_EXCEL_BYTES) return "File vượt quá 1 MB.";
+  if (file.size === 0) return "File trống.";
+  return "";
+}
+
+/** "12 KB", "0,9 MB": the size shown next to the chosen file. */
+export const fileSizeLabel = (bytes: number): string =>
+  bytes < 1024 * 1024 ? `${Math.max(1, Math.round(bytes / 1024))} KB` : `${(bytes / (1024 * 1024)).toFixed(1).replace(".", ",")} MB`;
+
+/** Muted badge colours per outcome (a failure shows its message in red instead). */
+export const OUTCOME_BADGE: Record<JudgeInviteOutcome, string> = {
+  AccountCreated: "bg-ap-success/15 text-label",
+  Added: "bg-accent-soft text-accent",
+  AlreadyJudge: "bg-canvas-secondary text-label-secondary",
+  Failed: "bg-ap-danger/10 text-ap-danger",
+};

@@ -51,6 +51,8 @@ export interface OrganizerMatchItem {
   debateSessionStatus?: string | null;
   /** The owner may start it now (Ready + session Waiting + both sides here). */
   canStart?: boolean;
+  /** The room can be watched now (open "Quan sát" with debateSessionId). */
+  canWatch?: boolean;
   checkIn?: MatchCheckIn | null;
   /** The judge may declare a forfeit. */
   canForfeit?: boolean;
@@ -104,6 +106,8 @@ export interface InviteJudgesRequest {
 export type JudgeInviteOutcome = "AccountCreated" | "Added" | "AlreadyJudge" | "Failed";
 
 export interface JudgeInviteResult {
+  /** The Excel row this result is for (invite-excel only). */
+  row?: number | null;
   email: string;
   outcome: JudgeInviteOutcome;
   message?: string | null;
@@ -116,10 +120,22 @@ export interface InviteJudgesResponse {
   results: JudgeInviteResult[];
 }
 
+/** A competition the judge was invited to, as the setup page lists it. */
+export interface JudgeSetupCompetition {
+  competitionId: number;
+  title: string;
+  status: string;
+  startDate?: string | null;
+  endDate?: string | null;
+  organizerName?: string | null;
+}
+
 /** GET /api/judge-accounts/setup?token= (public). */
 export interface JudgeSetupInfo {
   fullName: string;
   email: string;
+  /** Sorted by start date by the BE. */
+  competitions?: JudgeSetupCompetition[] | null;
 }
 
 /** POST /api/judge-accounts/setup (public). */
