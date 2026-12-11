@@ -3,6 +3,7 @@ import { Link, NavLink, useLocation } from "react-router-dom";
 import { resolveAvatarUrl } from "../../utils/avatarImage";
 import { useAuth } from "../../hooks/useAuth";
 import { isJudgeOnly, JUDGE_HOME } from "../../utils/judgeOnly";
+import { JUDGE_COMPETITIONS_PATH } from "../../pages/judge/judgeLogic";
 import { ROLES } from "../../utils/constants";
 import {
   ACTIVE_DEBATE_CHANGED_EVENT,
@@ -212,6 +213,7 @@ const Sidebar: React.FC<SidebarProps> = ({
         {
           title: "GIÁM KHẢO",
           items: [
+            { label: "Giải đấu", path: JUDGE_COMPETITIONS_PATH, icon: Trophy },
             { label: "Trận được phân công", path: JUDGE_HOME, icon: Gavel },
             { label: "Hồ sơ cá nhân", path: "/organizer/profile", icon: UserIcon },
           ],

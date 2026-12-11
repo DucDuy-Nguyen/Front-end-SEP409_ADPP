@@ -5,7 +5,7 @@ import competitionApi from "../../../api/competitionApi";
 import { useMyMatchEvents } from "../../../hooks/useCompetitionStarted";
 import type { Bracket, BracketEntrant, BracketMatch, BracketRound, CompetitionJudge } from "../../../types";
 import { formatLocalDateTime } from "../../../utils/competitionTime";
-import BracketMatchCard, { EntrantAvatar } from "./BracketMatchCard";
+import BracketMatchCard, { EntrantAvatar, type MatchEmphasis } from "./BracketMatchCard";
 import BracketMatchSheet from "./BracketMatchSheet";
 import {
   LAYOUT,
@@ -40,6 +40,10 @@ export interface CompetitionBracketViewProps {
   currentUserId?: number | null;
   /** A Completed match opens this page (the result) instead of the sheet. */
   resultLink?: (match: BracketMatch) => string | null;
+  /** A judge's view: their matches lit ("Bạn chấm"), the others faded. */
+  matchEmphasis?: (match: BracketMatch) => MatchEmphasis;
+  /** Opening a match: return true when handled here, so the default sheet stays closed. */
+  onOpenMatch?: (match: BracketMatch) => boolean;
 }
 
 const surface = "rounded-ap-xl bg-elevated shadow-ap-sm";
@@ -161,6 +165,8 @@ const CompetitionBracketView: React.FC<CompetitionBracketViewProps> = ({
   currentUserId = null,
   footerHeight,
   resultLink,
+  matchEmphasis,
+  onOpenMatch,
 }) => {
   const navigate = useNavigate();
   const [bracket, setBracket] = useState<Bracket | null>(null);
@@ -286,12 +292,14 @@ const CompetitionBracketView: React.FC<CompetitionBracketViewProps> = ({
       meKey={meKey}
       onHover={setHoverKey}
       onOpen={(match) => {
+        if (onOpenMatch?.(match)) return;
         const to = match.status === "Completed" ? resultLink?.(match) : null;
         if (to) navigate(to);
         else setOpenMatch({ match, roundName: roundNames[ri] });
       }}
       footer={withFooter && m.matchId > 0 ? renderMatchFooter?.(m, bracket) : null}
       competitionStatus={bracket?.competitionStatus}
+      emphasis={m.matchId > 0 ? matchEmphasis?.(m) ?? null : null}
     />
   );
 

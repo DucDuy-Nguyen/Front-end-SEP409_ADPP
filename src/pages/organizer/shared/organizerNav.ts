@@ -68,6 +68,8 @@ export const backLabel = (path: string): string => {
   if (clean.startsWith(JUDGING_PATH)) return "Chấm điểm";
   if (clean === "/organizer/dashboard") return "Tổng quan";
   if (clean === COMPETITIONS_PATH) return "Quản lý giải đấu";
+  if (clean === "/judge/competitions") return "Giải đấu";
+  if (/^\/judge\/competitions\/[^/]+$/.test(clean)) return "Trang giải";
   const m = clean.match(/^\/organizer\/competitions\/[^/]+(?:\/([^/]+))?$/);
   if (m) {
     const tab = m[1];

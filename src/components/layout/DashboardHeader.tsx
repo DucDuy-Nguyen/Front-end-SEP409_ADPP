@@ -55,6 +55,7 @@ const ROUTE_TITLES: Array<{ match: RegExp; section: string; label: string }> = [
   { match: /^\/organizer\/topics/, section: "Ban tổ chức", label: "Quản lý chủ đề" },
   { match: /^\/organizer\/knowledge-base/, section: "Ban tổ chức", label: "Kho tri thức" },
   { match: /^\/organizer\/competitions/, section: "Ban tổ chức", label: "Quản lý cuộc thi" },
+  { match: /^\/judge\/competitions/, section: "Giám khảo", label: "Giải đấu" },
   { match: /^\/organizer\/events/, section: "Ban tổ chức", label: "Quản lý sự kiện" },
   { match: /^\/admin\/dashboard/, section: "Quản trị", label: "Bảng điều khiển" },
   { match: /^\/admin\/users/, section: "Quản trị", label: "Quản lý người dùng" },
