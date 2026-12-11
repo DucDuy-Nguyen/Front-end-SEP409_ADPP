@@ -61,6 +61,8 @@ export function resolveActiveWorkspace(
   const available = getAvailableWorkspaces(user);
   if (pathname.startsWith("/admin") && available.includes("Admin")) return "Admin";
   if (pathname.startsWith("/organizer") && available.includes("Organizer")) return "Organizer";
+  // The judge's own pages (/judge/…, not the public /judge-setup) belong to the organizer workspace
+  if (pathname.startsWith("/judge/") && available.includes("Organizer")) return "Organizer";
   if (pathname.startsWith("/debater") && available.includes("Debater")) return "Debater";
 
   if (fallbackRole === ROLES.ADMIN) return "Admin";

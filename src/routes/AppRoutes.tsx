@@ -23,6 +23,7 @@ import Unauthorized from "../pages/public/Unauthorized/Unauthorized";
 // Child portals
 import DebaterRoutes from "./DebaterRoutes";
 import OrganizerRoutes from "./OrganizerRoutes";
+import JudgeRoutes from "./JudgeRoutes";
 
 // Admin pages & Reusable Profile/Settings
 import AdminDashboard from "../pages/admin/Dashboard/Dashboard";
@@ -151,6 +152,20 @@ const AppRoutes: React.FC = () => {
         }
       >
         <Route path="*" element={<OrganizerRoutes />} />
+      </Route>
+
+      {/* The judge's own pages (judge-only accounts): their competitions, matches and bracket */}
+      <Route
+        path="/judge/*"
+        element={
+          <RoleProtectedRoute>
+            <OrganizerTermsGate>
+              <DashboardLayout />
+            </OrganizerTermsGate>
+          </RoleProtectedRoute>
+        }
+      >
+        <Route path="*" element={<JudgeRoutes />} />
       </Route>
 
       {/* Protected Administrator Portal (Strictly Admin only: Debaters redirected to 403) */}

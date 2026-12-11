@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { CheckCircle2, ClipboardPaste, Loader2, Mail, Plus, Trash2, UserPlus, X } from "lucide-react";
+import { CheckCircle2, ClipboardPaste, FileSpreadsheet, Keyboard, Loader2, Mail, Plus, Trash2, UserPlus, X } from "lucide-react";
 import organizerApi from "../../../../api/organizerApi";
 import type { CompetitionJudge, JudgeInviteResult } from "../../../../types";
 import { formatDateTime } from "../../../../utils/formatDate";
@@ -9,6 +9,7 @@ import DialogError from "../../shared/DialogError";
 import { badge, errorMessage, fieldClass, primaryBtn, secondaryBtn, surface } from "../../shared/organizerUi";
 import {
   MAX_INVITE_ROWS,
+  OUTCOME_BADGE,
   OUTCOME_TEXT,
   mergeRows,
   newRow,
@@ -17,19 +18,19 @@ import {
   validateRows,
   type InviteRowDraft,
 } from "./judgeInvite";
+import JudgeExcelImport from "./JudgeExcelImport";
+
+type InviteMode = "manual" | "excel";
+const INVITE_MODES: { id: InviteMode; label: string; icon: typeof Keyboard }[] = [
+  { id: "manual", label: "Nhập tay", icon: Keyboard },
+  { id: "excel", label: "Nhập từ Excel", icon: FileSpreadsheet },
+];
 
 interface Props {
   competitionId: number;
   judges: CompetitionJudge[];
   onChanged: () => Promise<void> | void;
 }
-
-const OUTCOME_BADGE: Record<JudgeInviteResult["outcome"], string> = {
-  AccountCreated: "bg-ap-success/15 text-label",
-  Added: "bg-accent-soft text-accent",
-  AlreadyJudge: "bg-canvas-secondary text-label-secondary",
-  Failed: "bg-ap-danger/10 text-ap-danger",
-};
 
 const iconBtn =
   "flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-full text-label-secondary transition-colors duration-(--t-fast) hover:bg-canvas-secondary hover:text-label focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-accent/30 disabled:cursor-not-allowed disabled:opacity-40";
@@ -56,6 +57,8 @@ const InviteResultRow: React.FC<{ r: JudgeInviteResult }> = ({ r }) => (
 
 const JudgesTab: React.FC<Props> = ({ competitionId, judges, onChanged }) => {
   const [inviteOpen, setInviteOpen] = useState(false);
+  const [mode, setMode] = useState<InviteMode>("manual");
+  const [excelBusy, setExcelBusy] = useState(false);
   const [rows, setRows] = useState<InviteRowDraft[]>(() => [newRow()]);
   const [pasteOpen, setPasteOpen] = useState(false);
   const [pasteText, setPasteText] = useState("");
@@ -189,10 +192,42 @@ const JudgesTab: React.FC<Props> = ({ competitionId, judges, onChanged }) => {
               </h3>
               <p className="text-(length:--text-callout) text-label-secondary">Họ tên chỉ cần cho email chưa có tài khoản.</p>
             </div>
-            <button type="button" aria-label="Đóng form mời" onClick={() => setInviteOpen(false)} disabled={inviting} className={iconBtn}>
+            <button type="button" aria-label="Đóng form mời" onClick={() => setInviteOpen(false)} disabled={inviting || excelBusy} className={iconBtn}>
               <X size={18} aria-hidden="true" />
             </button>
           </div>
+
+          <div role="tablist" aria-label="Cách mời" className="inline-flex rounded-ap-pill bg-canvas-secondary p-1">
+            {INVITE_MODES.map((m) => {
+              const selected = mode === m.id;
+              const Icon = m.icon;
+              return (
+                <button
+                  key={m.id}
+                  id={`invite-mode-${m.id}`}
+                  type="button"
+                  role="tab"
+                  aria-selected={selected}
+                  aria-controls={`invite-panel-${m.id}`}
+                  onClick={() => setMode(m.id)}
+                  disabled={inviting || excelBusy}
+                  className={`inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-ap-pill px-(--s-4) text-(length:--text-callout) font-medium transition-[background-color,box-shadow,color] duration-(--t-base) ease-ap focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-accent/30 disabled:cursor-not-allowed ${
+                    selected ? "bg-elevated text-label shadow-ap-sm" : "text-label-secondary hover:text-label"
+                  }`}
+                >
+                  <Icon size={15} aria-hidden="true" />
+                  {m.label}
+                </button>
+              );
+            })}
+          </div>
+
+          {/* Kept mounted: switching to "Nhập tay" and back keeps the chosen file and the import results */}
+          <div id="invite-panel-excel" role="tabpanel" aria-labelledby="invite-mode-excel" hidden={mode !== "excel"}>
+            <JudgeExcelImport competitionId={competitionId} onChanged={onChanged} onBusyChange={setExcelBusy} />
+          </div>
+          {mode === "manual" && (
+          <div id="invite-panel-manual" role="tabpanel" aria-labelledby="invite-mode-manual" className="space-y-(--s-5)">
 
           <div className="space-y-(--s-3)">
             <div className="hidden grid-cols-[1fr_1fr_2.75rem] gap-(--s-3) px-1 text-(length:--text-caption) font-medium text-label-secondary sm:grid" aria-hidden="true">
@@ -318,6 +353,8 @@ const JudgesTab: React.FC<Props> = ({ competitionId, judges, onChanged }) => {
               {filledCount > 1 ? `Gửi ${filledCount} lời mời` : "Gửi lời mời"}
             </button>
           </div>
+          </div>
+          )}
         </section>
       )}
 

@@ -46,6 +46,29 @@ const organizerApi = {
   inviteJudges: (competitionId: number | string, data: InviteJudgesRequest): Promise<ApiResponse<InviteJudgesResponse>> =>
     axiosClient.post(`/competitions/${competitionId}/judges/invite`, data),
 
+  /** POST /competitions/{id}/judges/invite-excel: multipart "file" (.xlsx) and "frontendOrigin"; same results as inviteJudges, with the Excel row. */
+  inviteJudgesExcel: (competitionId: number | string, file: File, frontendOrigin: string): Promise<ApiResponse<InviteJudgesResponse>> => {
+    const form = new FormData();
+    form.append("file", file);
+    form.append("frontendOrigin", frontendOrigin);
+    return axiosClient.post(`/competitions/${competitionId}/judges/invite-excel`, form, {
+      headers: { "Content-Type": "multipart/form-data" },
+    });
+  },
+
+  /** GET /competitions/judges/invite-template: the .xlsx template (Họ tên, Email), saved as mau-moi-giam-khao.xlsx. */
+  downloadJudgeInviteTemplate: async (): Promise<void> => {
+    const blob = (await axiosClient.get("/competitions/judges/invite-template", { responseType: "blob" })) as unknown as Blob;
+    const url = window.URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "mau-moi-giam-khao.xlsx";
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => window.URL.revokeObjectURL(url), 1000);
+  },
+
   removeJudge: (competitionId: number | string, userId: number | string): Promise<ApiResponse<object>> =>
     axiosClient.delete(`/competitions/${competitionId}/judges/${userId}`),
 

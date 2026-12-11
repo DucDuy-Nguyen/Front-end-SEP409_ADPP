@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { render, screen, fireEvent, waitFor, within } from "@testing-library/react";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
-import JudgeSetup from "../pages/public/JudgeSetup/JudgeSetup";
+import JudgeSetup, { competitionDateRange } from "../pages/public/JudgeSetup/JudgeSetup";
 import { judgeAccountApi } from "../api/organizerApi";
 
 vi.mock("../api/organizerApi", () => ({
@@ -90,5 +90,56 @@ describe("/judge-setup", () => {
     fireEvent.click(screen.getByRole("button", { name: "Đặt mật khẩu" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("Link đã được sử dụng.");
     expect(screen.queryByTestId("login-state")).not.toBeInTheDocument();
+  });
+
+  it("lists the competitions the judge is invited to (name, organizer, dates, status in Vietnamese), with no link", async () => {
+    api.getSetup.mockResolvedValue({
+      success: true,
+      message: "",
+      data: {
+        fullName: "Thầy Minh",
+        email: "minh@x.vn",
+        competitions: [
+          { competitionId: 1, title: "Giải Mùa Xuân", status: "OpenRegistration", startDate: "2027-03-01T00:00:00", endDate: "2027-03-05T00:00:00", organizerName: "CLB Tranh biện FPT" },
+          { competitionId: 2, title: "Giải Mùa Hạ", status: "Ongoing", startDate: "2027-06-10T00:00:00", endDate: null, organizerName: "ĐH A" },
+          { competitionId: 3, title: "Giải Thu", status: "Completed", startDate: "2027-09-01T00:00:00", endDate: "2027-09-02T00:00:00", organizerName: "ĐH B" },
+          { competitionId: 4, title: "Giải Nháp", status: "Draft", startDate: "2027-12-01T00:00:00", endDate: null, organizerName: "ĐH C" },
+        ],
+      },
+    } as never);
+    renderAt("/judge-setup?token=abc");
+
+    const list = await screen.findByTestId("judge-setup-competitions");
+    expect(screen.getByRole("heading", { name: "Các giải bạn được mời chấm" })).toBeInTheDocument();
+    const items = within(list).getAllByRole("listitem");
+    expect(items).toHaveLength(4);
+    expect(items[0]).toHaveTextContent("Giải Mùa Xuân");
+    expect(items[0]).toHaveTextContent("Tổ chức bởi CLB Tranh biện FPT");
+    expect(items[0]).toHaveTextContent("01/03/2027 – 05/03/2027");
+    expect(items[0]).toHaveTextContent("Đang mở đăng ký");
+    expect(items[1]).toHaveTextContent("10/06/2027");
+    expect(items[1]).not.toHaveTextContent("–");
+    expect(items[1]).toHaveTextContent("Đang diễn ra");
+    expect(items[2]).toHaveTextContent("Đã kết thúc");
+    expect(items[3]).toHaveTextContent("Draft");
+    expect(within(list).queryByRole("link")).not.toBeInTheDocument();
+    // The password form stays below
+    expect(screen.getByRole("button", { name: "Đặt mật khẩu" })).toBeInTheDocument();
+  });
+
+  it("an empty list hides the section", async () => {
+    api.getSetup.mockResolvedValue({ success: true, message: "", data: { fullName: "Thầy Minh", email: "minh@x.vn", competitions: [] } } as never);
+    renderAt("/judge-setup?token=abc");
+    expect(await screen.findByRole("heading", { name: "Xin chào Thầy Minh" })).toBeInTheDocument();
+    expect(screen.queryByTestId("judge-setup-competitions")).not.toBeInTheDocument();
+    expect(screen.queryByText("Các giải bạn được mời chấm")).not.toBeInTheDocument();
+  });
+
+  it("formats the date range", () => {
+    expect(competitionDateRange({ startDate: "2027-03-01T00:00:00", endDate: "2027-03-05T00:00:00" })).toBe("01/03/2027 – 05/03/2027");
+    expect(competitionDateRange({ startDate: "2027-03-01T00:00:00", endDate: null })).toBe("01/03/2027");
+    // No start date: the end alone, or nothing
+    expect(competitionDateRange({ startDate: null, endDate: "2027-03-05T00:00:00" })).toBe("05/03/2027");
+    expect(competitionDateRange({ startDate: null, endDate: null })).toBe("");
   });
 });

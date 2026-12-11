@@ -172,10 +172,14 @@ interface Props {
   footer?: React.ReactNode;
   /** Competition status, for "Chưa diễn ra" vs "Chờ đối thủ". */
   competitionStatus?: string | null;
+  /** A judge's view: "mine" (accent ring, "Bạn chấm") or "dim" (someone else's match, faded). */
+  emphasis?: MatchEmphasis;
 }
 
+export type MatchEmphasis = "mine" | "dim" | null;
+
 /** Two rows (PRO over CON), a status badge on the corner, optional organizer footer. */
-const BracketMatchCard: React.FC<Props> = ({ match, isTeam, hoverKey, meKey = null, onHover, onOpen, footer, competitionStatus }) => {
+const BracketMatchCard: React.FC<Props> = ({ match, isTeam, hoverKey, meKey = null, onHover, onOpen, footer, competitionStatus, emphasis = null }) => {
   const bye = match.status === "Bye" || match.pro.kind === "Bye" || match.con.kind === "Bye";
   const decided = match.pro.isWinner || match.con.isWinner;
   const open = onOpen && match.matchId > 0 ? () => onOpen(match) : undefined;
@@ -187,17 +191,25 @@ const BracketMatchCard: React.FC<Props> = ({ match, isTeam, hoverKey, meKey = nu
   return (
     <div
       role="group"
-      aria-label={`Trận ${match.bracketPosition}: ${slotText(match.pro)} gặp ${slotText(match.con)}${myMatch ? " (trận của bạn)" : ""}`}
+      aria-label={`Trận ${match.bracketPosition}: ${slotText(match.pro)} gặp ${slotText(match.con)}${myMatch ? " (trận của bạn)" : ""}${
+        emphasis === "mine" ? " (bạn chấm)" : ""
+      }`}
       data-testid="bracket-match"
       data-mine={myMatch || undefined}
-      className={`relative ${bye ? "opacity-60" : ""}`}
+      data-emphasis={emphasis ?? undefined}
+      className={`relative transition-opacity duration-(--t-base) ease-ap ${bye || emphasis === "dim" ? "opacity-50" : ""}`}
     >
+      {emphasis === "mine" && (
+        <span className="absolute -top-2.5 left-3 z-10 rounded-full bg-accent px-2 py-0.5 text-[11px] font-medium leading-none text-accent-contrast">
+          Bạn chấm
+        </span>
+      )}
       <div className="absolute -top-2.5 right-3 z-10">
         <MatchStatusBadge info={bracketMatchStatus(match, competitionStatus)} />
       </div>
       <div
         className={`divide-y divide-separator overflow-hidden rounded-ap-lg bg-elevated shadow-ap-sm transition-shadow duration-(--t-base) ease-ap ${
-          active ? "shadow-ap-md ring-2 ring-accent" : myMatch ? "shadow-ap-md ring-1 ring-accent/60" : ""
+          active || emphasis === "mine" ? "shadow-ap-md ring-2 ring-accent" : myMatch ? "shadow-ap-md ring-1 ring-accent/60" : ""
         }`}
       >
         <SlotRow

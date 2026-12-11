@@ -175,8 +175,12 @@ describe("TEAM registration: the captain's team page", () => {
       renderTeams();
       expect(await screen.findByTestId("my-team-status")).toHaveTextContent("Chờ ban tổ chức duyệt");
 
-      const call = setIntervalSpy.mock.calls.find(([, ms]) => ms === TEAM_REFRESH_MS);
-      expect(call).toBeDefined();
+      // The timer starts in an effect that can land after the first paint when the machine is busy
+      let call: (typeof setIntervalSpy.mock.calls)[number] | undefined;
+      await waitFor(() => {
+        call = setIntervalSpy.mock.calls.find(([, ms]) => ms === TEAM_REFRESH_MS);
+        expect(call).toBeDefined();
+      });
       serve([myTeam("Forming", false)]);
       await act(async () => {
         (call![0] as () => void)();
