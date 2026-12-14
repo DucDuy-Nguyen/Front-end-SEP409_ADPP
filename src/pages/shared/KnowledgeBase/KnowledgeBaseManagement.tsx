@@ -131,8 +131,7 @@ const KnowledgeBaseManagement: React.FC = () => {
     (user?.roles ?? []).some((r) => r.toLowerCase() === "admin");
   const isTier2Organizer =
     !isAdmin &&
-    String(user?.organizerVerificationStatus ?? "").toUpperCase() === "VERIFIED" &&
-    Boolean(user?.canJudgeMatches);
+    String(user?.organizerVerificationStatus ?? "").toUpperCase() === "VERIFIED";
   const canCreateSource = isAdmin || isTier2Organizer;
   const canApproveFacts = isAdmin || isTier2Organizer;
   const currentUserId = user?.userId != null && Number.isFinite(Number(user.userId)) ? Number(user.userId) : null;
@@ -592,7 +591,7 @@ const KnowledgeBaseManagement: React.FC = () => {
         </div>
       </div>
 
-      {/* Tier-1 Organizer Read-Only Notice */}
+      {/* Unverified Organizer Read-Only Notice */}
       {!canCreateSource && (
         <div
           data-testid="kb-tier1-readonly-banner"
@@ -601,9 +600,9 @@ const KnowledgeBaseManagement: React.FC = () => {
           <div className="flex items-start gap-3">
             <ShieldCheck size={18} className="shrink-0 mt-0.5 text-amber-600 dark:text-amber-400" />
             <div className="text-xs sm:text-sm space-y-0.5">
-              <p className="font-bold">Chế độ chỉ xem (Ban tổ chức Bậc 1)</p>
+              <p className="font-bold">Chế độ chỉ xem (Chưa xác minh Ban tổ chức)</p>
               <p className="opacity-90">
-                Chỉ Quản trị viên hoặc Ban tổ chức Bậc 2 (đã xác minh năng lực chuyên môn) mới có quyền thêm, chỉnh sửa và duyệt dẫn chứng do chính mình đóng góp vào Kho tri thức RAG.
+                Chỉ Quản trị viên hoặc Ban tổ chức đã xác minh mới có quyền thêm, chỉnh sửa và duyệt dẫn chứng trong Kho tri thức RAG.
               </p>
             </div>
           </div>
@@ -611,7 +610,7 @@ const KnowledgeBaseManagement: React.FC = () => {
             to="/organizer/verification"
             className="inline-flex shrink-0 items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold transition-colors"
           >
-            <span>Xác minh Bậc 2</span>
+            <span>Xác minh hồ sơ</span>
           </Link>
         </div>
       )}
@@ -1040,7 +1039,7 @@ const KnowledgeBaseManagement: React.FC = () => {
                 {isAdmin && reviewers.length > 0 && (
                   <>
                     <select
-                      aria-label="Lọc theo Giảng viên / BTC Bậc 2"
+                      aria-label="Lọc theo Ban tổ chức đã xác minh"
                       value={adminReviewerId}
                       onChange={(e) => {
                         const val = e.target.value;
@@ -1052,7 +1051,7 @@ const KnowledgeBaseManagement: React.FC = () => {
                       }}
                       className="px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#12231C] text-xs font-semibold text-slate-700 dark:text-slate-200"
                     >
-                      <option value="">Tất cả Giảng viên / BTC Bậc 2 ({reviewers.length})</option>
+                      <option value="">Tất cả Ban tổ chức đã xác minh ({reviewers.length})</option>
                       {reviewers.map((r) => (
                         <option key={r.userId} value={String(r.userId)}>
                           {r.fullName} ({r.email})
@@ -1061,7 +1060,7 @@ const KnowledgeBaseManagement: React.FC = () => {
                     </select>
                     {adminReviewerId && (
                       <select
-                        aria-label="Loại lọc Giảng viên Bậc 2"
+                        aria-label="Loại lọc Ban tổ chức"
                         value={adminReviewerMode}
                         onChange={(e) => {
                           const mode = e.target.value as "reviewed" | "created";

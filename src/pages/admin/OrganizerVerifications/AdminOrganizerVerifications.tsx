@@ -228,7 +228,7 @@ const AdminOrganizerVerifications: React.FC = () => {
             <span>Duyệt hồ sơ Ban tổ chức & Giám khảo</span>
           </h1>
           <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-            Thẩm định hồ sơ năng lực tổ chức (Bậc 1) và chứng chỉ năng lực chấm tranh biện (Bậc 2).
+            Thẩm định hồ sơ năng lực Ban tổ chức giải đấu.
           </p>
         </div>
 
@@ -327,13 +327,8 @@ const AdminOrganizerVerifications: React.FC = () => {
                     <td className="px-4 py-3">
                       <div className="flex flex-wrap gap-1">
                         <span className="px-2 py-0.5 rounded-md bg-blue-50 dark:bg-blue-950/60 text-[#0B5ED7] font-bold text-[10px]">
-                          Bậc 1: Tổ chức
+                          Ban tổ chức
                         </span>
-                        {item.requestJudgingAuthority && (
-                          <span className="px-2 py-0.5 rounded-md bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 font-bold text-[10px]">
-                            Bậc 2: Giám khảo
-                          </span>
-                        )}
                       </div>
                     </td>
                     <td className="px-4 py-3 font-semibold">{item.documents.length} tệp</td>
@@ -395,10 +390,10 @@ const AdminOrganizerVerifications: React.FC = () => {
               )}
             </div>
 
-            {selected.requestJudgingAuthority && (
+            {selected.requestJudgingAuthority && selected.judgingExperienceSummary && (
               <div className="p-3.5 rounded-2xl bg-blue-50/70 dark:bg-blue-950/30 border border-blue-200/70 space-y-1">
                 <div className="font-bold text-[#0B5ED7] flex items-center gap-1.5">
-                  <Award size={14} /> Yêu cầu Bậc 2: Thẩm quyền Giám khảo chấm điểm tranh biện
+                  <Award size={14} /> Kinh nghiệm chuyên môn
                 </div>
                 <p className="text-slate-700 dark:text-slate-200">{selected.judgingExperienceSummary}</p>
               </div>
@@ -426,18 +421,6 @@ const AdminOrganizerVerifications: React.FC = () => {
 
             {selected.status === "Pending" && (
               <div className="space-y-3 pt-2 border-t border-slate-100 dark:border-slate-800">
-                {selected.requestJudgingAuthority && (
-                  <label className="flex items-center gap-2 cursor-pointer font-bold text-slate-800 dark:text-slate-200">
-                    <input
-                      type="checkbox"
-                      checked={approveJudging}
-                      onChange={(e) => setApproveJudging(e.target.checked)}
-                      className="w-4 h-4 accent-[#0B5ED7]"
-                    />
-                    <span>Cấp kèm thẩm quyền Giám khảo chấm điểm / ghi đè AI (Bậc 2)</span>
-                  </label>
-                )}
-
                 <div>
                   <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">
                     Ghi chú / Lý do (bắt buộc khi Yêu cầu bổ sung hoặc Từ chối)

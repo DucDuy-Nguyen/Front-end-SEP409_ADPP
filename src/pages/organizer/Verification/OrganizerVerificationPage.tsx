@@ -278,9 +278,9 @@ const OrganizerVerificationPage: React.FC = () => {
   const statusKey = overview?.verificationStatus || "Unverified";
   const meta = STATUS_META[statusKey] || STATUS_META.Unverified;
   const isPending = overview?.latestRequest?.status === "Pending";
-  const isFullyVerified = statusKey === "Verified" && Boolean(overview?.canJudgeMatches);
+  const isFullyVerified = statusKey === "Verified";
   const canSubmitForm = !isPending && !isFullyVerified;
-  const isTier1OnlyVerified = statusKey === "Verified" && !overview?.canJudgeMatches;
+  const isTier1OnlyVerified = false;
 
   return (
     <div className="max-w-4xl mx-auto space-y-6 pb-12">
@@ -289,10 +289,10 @@ const OrganizerVerificationPage: React.FC = () => {
         <div>
           <h1 className="text-2xl font-black text-slate-900 dark:text-slate-100 flex items-center gap-2.5">
             <ShieldCheck className="text-[#0B5ED7]" size={26} />
-            <span>Xác minh hồ sơ Ban tổ chức & Thẩm quyền chấm điểm</span>
+            <span>Xác minh hồ sơ Ban tổ chức</span>
           </h1>
           <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-            Hoàn tất xác minh tư cách tổ chức (Bậc 1) để mở quyền tạo giải đấu, và bổ sung hồ sơ Giám khảo (Bậc 2) nếu bạn trực tiếp chấm điểm/ghi đè điểm AI.
+            Hoàn tất xác minh tư cách tổ chức để mở quyền tạo, quản lý giải đấu và đóng góp Kho tri thức RAG.
           </p>
         </div>
         <button
@@ -323,16 +323,7 @@ const OrganizerVerificationPage: React.FC = () => {
             <div className="flex items-center gap-2 flex-wrap">
               {statusKey === "Verified" && (
                 <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-600 text-white text-[11px] font-bold">
-                  <ShieldCheck size={12} /> Bậc 1: Ban tổ chức đã xác minh
-                </span>
-              )}
-              {overview.canJudgeMatches ? (
-                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#0B5ED7] text-white text-[11px] font-bold">
-                  <Award size={12} /> Bậc 2: BGK đã xác minh chuyên môn
-                </span>
-              ) : (
-                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-slate-200 dark:bg-slate-800 text-slate-600 dark:text-slate-300 text-[11px] font-semibold">
-                  Chưa mở Bậc 2 (Chấm thủ công / Ghi đè AI)
+                  <ShieldCheck size={12} /> Ban tổ chức đã xác minh
                 </span>
               )}
             </div>
@@ -366,9 +357,7 @@ const OrganizerVerificationPage: React.FC = () => {
           className="bg-white dark:bg-[#0F1726] rounded-3xl border border-slate-200/80 dark:border-slate-800 p-6 space-y-5 shadow-xs text-xs"
         >
           <h2 className="text-base font-black text-slate-900 dark:text-slate-100">
-            {isTier1OnlyVerified
-              ? "Nộp bổ sung hồ sơ Thẩm quyền Giám khảo (Bậc 2)"
-              : "Nộp hồ sơ xác minh Ban tổ chức"}
+            Nộp hồ sơ xác minh Ban tổ chức
           </h2>
 
           {/* Org info */}
@@ -478,7 +467,7 @@ const OrganizerVerificationPage: React.FC = () => {
             <div className="space-y-3 pt-2 border-t border-slate-100 dark:border-slate-800">
               <div className="flex items-center justify-between">
                 <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">
-                  1. Hồ sơ năng lực tổ chức (Bậc 1)
+                  Hồ sơ năng lực tổ chức
                 </h3>
                 <span className="text-[11px] text-slate-400">PDF, PNG, JPG, WebP (tối đa 5 MB/file, tối đa 10 tệp)</span>
               </div>
@@ -534,112 +523,6 @@ const OrganizerVerificationPage: React.FC = () => {
               </div>
             </div>
           )}
-
-          {/* Tier 2 Judging Authority */}
-          <div className="space-y-3 pt-3 border-t border-slate-100 dark:border-slate-800">
-            <label className="flex items-start gap-2.5 cursor-pointer">
-              <input
-                type="checkbox"
-                checked={requestJudging || isTier1OnlyVerified}
-                disabled={isTier1OnlyVerified}
-                onChange={(e) => setRequestJudging(e.target.checked)}
-                className="mt-0.5 w-4 h-4 accent-[#0B5ED7]"
-              />
-              <div>
-                <span className="text-sm font-bold text-slate-900 dark:text-slate-100 flex items-center gap-1.5">
-                  <Award size={15} className="text-[#0B5ED7]" />
-                  2. Đăng ký thêm thẩm quyền Giám khảo chấm điểm Debate (Bậc 2)
-                </span>
-                <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
-                  Mở quyền chấm điểm thủ công và điều chỉnh/ghi đè kết quả AI Evaluator sau mỗi trận đấu.
-                </p>
-              </div>
-            </label>
-
-            {(requestJudging || isTier1OnlyVerified) && (
-              <div className="space-y-3 pl-6">
-                <div>
-                  <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">
-                    Tóm tắt kinh nghiệm tranh biện / chấm giải <span className="text-rose-500">*</span>
-                  </label>
-                  <textarea
-                    rows={3}
-                    required
-                    placeholder="VD: 3 năm làm Giám khảo WSDC / VDO, thông thạo thể thức BP & 1v1, từng chấm 20+ trận..."
-                    value={judgingSummary}
-                    onChange={(e) => setJudgingSummary(e.target.value)}
-                    className="w-full px-3 py-2.5 rounded-xl bg-slate-50 dark:bg-[#090E19] border border-slate-200 dark:border-slate-800 text-slate-800 dark:text-slate-200"
-                  />
-                </div>
-
-                <p className="font-bold text-slate-700 dark:text-slate-300">
-                  Tải lên ít nhất 1 minh chứng chuyên môn chấm điểm (có thể chọn nhiều tệp) <span className="text-rose-500">*</span>
-                </p>
-                <div className="grid grid-cols-1 gap-2.5">
-                  {TIER2_JUDGING_SLOTS.map((slot) => {
-                    const list = tier2FilesByType[slot.docType] || [];
-                    return (
-                      <div
-                        key={slot.docType}
-                        className="p-3 rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-[#090E19]/60 space-y-2"
-                      >
-                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                          <span className="font-medium text-slate-700 dark:text-slate-300">{slot.label}</span>
-                          <label className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 font-bold text-[#0B5ED7] cursor-pointer hover:bg-blue-50 shrink-0 self-start sm:self-center">
-                            <Upload size={13} />
-                            <span>Chọn tệp</span>
-                            <input
-                              type="file"
-                              multiple
-                              accept=".pdf,.png,.jpg,.jpeg,.webp"
-                              className="hidden"
-                              onChange={(e) => {
-                                handleAddTier2Files(slot.docType, e.target.files);
-                                e.target.value = "";
-                              }}
-                            />
-                          </label>
-                        </div>
-                        {list.length > 0 && (
-                          <div className="flex flex-wrap gap-1.5">
-                            {list.map((f, idx) => (
-                              <span
-                                key={`${f.name}-${idx}`}
-                                className="inline-flex items-center gap-1.5 px-2 py-1 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-[11px]"
-                              >
-                                <FileText size={11} className="text-[#0B5ED7]" />
-                                <span className="max-w-[180px] truncate font-semibold">{f.name}</span>
-                                <button
-                                  type="button"
-                                  onClick={() => handleRemoveTier2File(slot.docType, idx)}
-                                  className="text-slate-400 hover:text-rose-500 cursor-pointer"
-                                >
-                                  <X size={11} />
-                                </button>
-                              </span>
-                            ))}
-                          </div>
-                        )}
-                      </div>
-                    );
-                  })}
-                </div>
-
-                <label className="flex items-start gap-2 cursor-pointer p-3 rounded-xl bg-blue-50/60 dark:bg-blue-950/30 border border-blue-200/70 dark:border-blue-900/50">
-                  <input
-                    type="checkbox"
-                    required
-                    checked={codeOfConduct}
-                    onChange={(e) => setCodeOfConduct(e.target.checked)}
-                    className="mt-0.5 w-4 h-4 accent-[#0B5ED7]"
-                  />
-                  <span className="text-slate-700 dark:text-slate-200">
-                    <strong>Cam kết công tâm (Adjudicator Code of Conduct):</strong> Tôi cam kết chấm điểm khách quan, không xung đột lợi ích và luôn ghi rõ lý do chuyên môn mỗi khi điều chỉnh điểm AI.
-                  </span>
-                </label>
-              </div>
-            )}
-          </div>
 
           {/* Chính sách bảo vệ dữ liệu cá nhân (Nghị định 13/2023/NĐ-CP) */}
           <div className="p-4 rounded-2xl bg-slate-50 dark:bg-[#090E19] border border-slate-200/80 dark:border-slate-800 space-y-2">
@@ -723,7 +606,6 @@ const OrganizerVerificationPage: React.FC = () => {
                 </div>
                 <div className="text-slate-500">
                   Nộp lúc: {new Date(item.submittedAt).toLocaleString("vi-VN")}
-                  {item.requestJudgingAuthority && " • Có đăng ký Bậc 2 (Giám khảo)"}
                 </div>
                 {item.reviewNote && (
                   <p className="text-amber-700 dark:text-amber-300 font-medium">Ghi chú duyệt: {item.reviewNote}</p>

@@ -99,7 +99,7 @@ function renderAuditDetails(item: AuditLogItem): string {
       const email = String(d.email ?? d.Email ?? "");
       const grantJudging = Boolean(d.grantJudging);
       const note = d.reviewNote ?? d.ReviewNote;
-      const tierText = grantJudging ? "Bậc 1 + Bậc 2 (Giám khảo)" : "Bậc 1 (Tổ chức giải)";
+      const tierText = "Ban tổ chức đã xác minh";
       return `Đã phê duyệt hồ sơ của ${email || "Ban tổ chức"} (${tierText})${note ? ` | Ghi chú: ${String(note)}` : ""}`;
     }
     if (item.action === "ORGANIZER_VERIFICATION_NEED_REVISION") {

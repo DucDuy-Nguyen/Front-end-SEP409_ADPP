@@ -95,34 +95,32 @@ const OrganizerDashboard: React.FC = () => {
       {verificationState && (() => {
         const key = verificationState.status.toLowerCase();
         const isVerified = key === "verified" || key === "approved";
-        const isTier2 = isVerified && verificationState.canJudgeMatches;
-        const isTier1 = isVerified && !verificationState.canJudgeMatches;
         const isPending = key === "pending" || key === "submitted";
         const isRevision = key === "needsrevision" || key === "needs_revision";
         const isRejected = key === "rejected";
 
-        if (isTier2) {
+        if (isVerified) {
           return (
             <section
               data-testid="organizer-verification-banner"
-              data-tier="tier2"
+              data-tier="verified"
               className="flex flex-col gap-(--s-3) rounded-ap-xl border border-emerald-200/80 bg-emerald-50/70 p-(--s-4) sm:flex-row sm:items-center sm:justify-between dark:border-emerald-800/60 dark:bg-emerald-950/30"
             >
               <div className="flex items-start gap-(--s-3)">
                 <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-100 text-emerald-700 dark:bg-emerald-900/60 dark:text-emerald-300">
-                  <Award size={20} aria-hidden="true" />
+                  <ShieldCheck size={20} aria-hidden="true" />
                 </div>
                 <div className="space-y-0.5">
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="inline-flex items-center gap-1 rounded-full bg-emerald-600 px-2.5 py-0.5 text-[11px] font-bold text-white">
-                      <CheckCircle2 size={12} aria-hidden="true" /> Xác minh Bậc 2
+                      <CheckCircle2 size={12} aria-hidden="true" /> Đã xác minh
                     </span>
                     <h2 className="text-(length:--text-callout) font-bold text-emerald-950 dark:text-emerald-100">
-                      Đã xác minh — Đủ quyền tạo giải &amp; chấm điểm
+                      Ban tổ chức đã xác minh
                     </h2>
                   </div>
                   <p className="text-(length:--text-caption) text-emerald-800/90 dark:text-emerald-200/80">
-                    Tài khoản của bạn có đầy đủ quyền tạo, quản lý giải đấu và trực tiếp chấm điểm / ghi đè kết quả AI.
+                    Tài khoản của bạn có đầy đủ quyền tạo, quản lý giải đấu và đóng góp Kho tri thức RAG.
                   </p>
                 </div>
               </div>
@@ -131,41 +129,6 @@ const OrganizerDashboard: React.FC = () => {
                 className="inline-flex min-h-9 shrink-0 items-center gap-1 self-start rounded-ap-pill bg-white px-3.5 text-(length:--text-caption) font-semibold text-emerald-800 shadow-xs transition-colors hover:bg-emerald-100/80 sm:self-center dark:bg-emerald-900/50 dark:text-emerald-200"
               >
                 Xem xác minh <ChevronRight size={14} aria-hidden="true" />
-              </Link>
-            </section>
-          );
-        }
-
-        if (isTier1) {
-          return (
-            <section
-              data-testid="organizer-verification-banner"
-              data-tier="tier1"
-              className="flex flex-col gap-(--s-3) rounded-ap-xl border border-blue-200/80 bg-[#EAF2FF]/70 p-(--s-4) sm:flex-row sm:items-center sm:justify-between dark:border-blue-800/60 dark:bg-blue-950/30"
-            >
-              <div className="flex items-start gap-(--s-3)">
-                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-blue-100 text-[#0B5ED7] dark:bg-blue-900/60 dark:text-blue-300">
-                  <ShieldCheck size={20} aria-hidden="true" />
-                </div>
-                <div className="space-y-0.5">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="inline-flex items-center gap-1 rounded-full bg-[#0B5ED7] px-2.5 py-0.5 text-[11px] font-bold text-white">
-                      <CheckCircle2 size={12} aria-hidden="true" /> Xác minh Bậc 1
-                    </span>
-                    <h2 className="text-(length:--text-callout) font-bold text-slate-900 dark:text-blue-100">
-                      Đã xác minh — Đủ quyền tạo giải
-                    </h2>
-                  </div>
-                  <p className="text-(length:--text-caption) text-slate-600 dark:text-blue-200/80">
-                    Bạn đã đủ quyền tạo và quản lý giải đấu (chốt kết quả theo AI). Nâng cấp Bậc 2 để có thêm quyền chấm điểm / ghi đè AI.
-                  </p>
-                </div>
-              </div>
-              <Link
-                to="/organizer/verification"
-                className="inline-flex min-h-9 shrink-0 items-center gap-1 self-start rounded-ap-pill bg-[#0B5ED7] px-3.5 text-(length:--text-caption) font-semibold text-white shadow-xs transition-colors hover:bg-[#0a4fb4] sm:self-center"
-              >
-                Nâng cấp Bậc 2 <ChevronRight size={14} aria-hidden="true" />
               </Link>
             </section>
           );
@@ -193,8 +156,8 @@ const OrganizerDashboard: React.FC = () => {
                 </h2>
                 <p className="text-(length:--text-caption) text-amber-800/90 dark:text-amber-200/80">
                   {isPending
-                    ? "Quản trị viên đang thẩm định hồ sơ của bạn. Sau khi duyệt Bậc 1 bạn sẽ đủ quyền tạo giải; Bậc 2 để thêm quyền chấm điểm."
-                    : "Hoàn tất xác minh Bậc 1 để mở quyền tạo giải đấu, hoặc Bậc 2 để có thêm quyền chấm điểm / ghi đè AI."}
+                    ? "Quản trị viên đang thẩm định hồ sơ của bạn. Sau khi được duyệt bạn sẽ đủ quyền tạo giải đấu và quản lý Kho tri thức RAG."
+                    : "Hoàn tất xác minh Ban tổ chức để mở quyền tạo giải đấu và đóng góp Kho tri thức RAG."}
                 </p>
               </div>
             </div>

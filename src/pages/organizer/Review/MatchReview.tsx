@@ -83,8 +83,13 @@ const MatchReview: React.FC = () => {
       (currentUser.role === "Admin" ||
         currentUser.roles?.some((r) => ["admin", "administrator"].includes(r.toLowerCase())))
   );
-  // Organizer without Tier-2 judging verification can only accept AI results, never override or manually score.
-  const canManualJudge = currentUser ? Boolean(currentUser.canJudgeMatches) || isAdminUser : true;
+  const verificationStatus = String(currentUser?.organizerVerificationStatus ?? "").toUpperCase();
+  const isJudgeOnlyUser = verificationStatus === "JUDGEONLY";
+  const isVerifiedOrganizer = verificationStatus === "VERIFIED";
+  // Assigned judges (JudgeOnly), verified organizers, and admins can score/override; backend enforces match assignment.
+  const canManualJudge = currentUser
+    ? isJudgeOnlyUser || isVerifiedOrganizer || Boolean(currentUser.canJudgeMatches) || isAdminUser
+    : true;
   // Back to where grading was opened from (queue, bracket, sessions board); a direct link goes to the queue
   const back = useBackLink(JUDGING_PATH);
   const [review, setReview] = useState<MatchReviewDossier | null>(null);
@@ -124,7 +129,7 @@ const MatchReview: React.FC = () => {
     try {
       await organizerApi.assignMatchJudge(id, mid, judgeId);
       const picked = invitedJudges.find((j) => Number(j.userId) === judgeId);
-      setJudgeAssignNotice(`Đã phân công Giám khảo Bậc 2 (${picked?.fullName || "Giám khảo"}) chấm phân định trận này.`);
+      setJudgeAssignNotice(`Đã phân công Giám khảo (${picked?.fullName || "Giám khảo"}) chấm phân định trận này.`);
     } catch (err) {
       setSubmitError(errorMessage(err, "Không thể phân công giám khảo cho trận này."));
     } finally {
@@ -330,7 +335,7 @@ const MatchReview: React.FC = () => {
       if (review.acceptTooClose) return setSubmitError(closeText);
       body = { decisionType: "ACCEPT" };
     } else {
-      if (!canManualJudge) return setSubmitError("Tài khoản chưa có xác minh Bậc 2 (Giám khảo) nên không thể chấm lại hoặc chấm tay.");
+      if (!canManualJudge) return setSubmitError("Tài khoản chưa được cấp quyền giám khảo nên không thể chấm lại hoặc chấm tay.");
       if (!reason.trim()) return setSubmitError("Vui lòng nhập lý do quyết định.");
       if (rounds.length === 0) return setSubmitError("Thiếu dữ liệu vòng đấu để chấm tay.");
       const built = buildFinalizeScores(rounds, participants, criteria, scores);
@@ -697,10 +702,10 @@ const MatchReview: React.FC = () => {
                     data-testid="tier2-judging-notice"
                     className="rounded-ap-md bg-canvas-secondary p-(--s-3) text-(length:--text-callout) text-label-secondary"
                   >
-                    Tài khoản chưa được xác minh <strong>Bậc 2 (Giám khảo)</strong> nên chỉ có thể chọn{" "}
+                    Tài khoản chưa được xác minh nên chỉ có thể chọn{" "}
                     <strong className="text-label">Đồng ý với AI</strong>.{" "}
                     <Link to="/organizer/verification" className="font-medium text-accent hover:underline">
-                      Đăng ký xác minh Bậc 2
+                      Xác minh hồ sơ
                     </Link>
                   </div>
                 )}
@@ -711,11 +716,7 @@ const MatchReview: React.FC = () => {
                     data-testid="tier2-manual-blocked"
                     className="rounded-ap-md bg-ap-warning/15 p-(--s-4) text-(length:--text-callout) text-label"
                   >
-                    AI chấm không thành công và tài khoản của bạn chưa có xác minh <strong>Bậc 2 (Giám khảo)</strong> nên chưa thể chấm tay trận này. Vui lòng{" "}
-                    <Link to="/organizer/verification" className="font-semibold text-accent hover:underline">
-                      đăng ký xác minh Bậc 2
-                    </Link>{" "}
-                    hoặc phân công giám khảo đã xác minh Bậc 2 cho trận đấu.
+                    AI chấm không thành công và tài khoản của bạn chưa được cấp quyền chấm tay trận này. Vui lòng phân công giám khảo cho trận đấu.
                   </div>
                 )}
 
@@ -733,8 +734,7 @@ const MatchReview: React.FC = () => {
                         closeText
                       ) : (
                         <>
-                          Hai bên chênh nhau không quá {margin.toLocaleString("vi-VN")} điểm nên không thể chốt tự động theo AI. Vì tài khoản chưa có xác minh{" "}
-                          <strong>Bậc 2 (Giám khảo)</strong>, vui lòng mời & phân công <strong>Giám khảo Bậc 2</strong> chấm phân định trận này hoặc đăng ký xác minh Bậc 2.
+                          Hai bên chênh nhau không quá {margin.toLocaleString("vi-VN")} điểm nên không thể chốt tự động theo AI. Vui lòng mời & phân công <strong>Giám khảo</strong> chấm phân định trận này.
                         </>
                       )}
                     </p>
@@ -750,7 +750,7 @@ const MatchReview: React.FC = () => {
                       <div className="flex w-full flex-col gap-(--s-2) sm:w-auto sm:items-end">
                         {invitedJudges.length > 0 && (
                           <select
-                            aria-label="Chọn Giám khảo Bậc 2 đã mời"
+                            aria-label="Chọn Giám khảo đã mời"
                             defaultValue=""
                             disabled={assigningJudge}
                             onChange={(e) => {
@@ -758,7 +758,7 @@ const MatchReview: React.FC = () => {
                             }}
                             className="h-10 min-w-[220px] cursor-pointer rounded-ap-pill bg-elevated px-(--s-4) text-(length:--text-caption) font-medium text-label shadow-ap-sm outline-none focus-visible:ring-4 focus-visible:ring-accent/30"
                           >
-                            <option value="">— Phân công Giám khảo Bậc 2 —</option>
+                            <option value="">— Phân công Giám khảo —</option>
                             {invitedJudges.map((j) => (
                               <option key={j.userId} value={j.userId}>
                                 {j.fullName}
@@ -776,13 +776,7 @@ const MatchReview: React.FC = () => {
                             to={`/organizer/competitions/${id}?tab=judges`}
                             className="inline-flex min-h-11 shrink-0 items-center justify-center rounded-ap-pill bg-elevated px-(--s-4) text-(length:--text-callout) font-medium text-accent shadow-ap-sm hover:bg-canvas-secondary"
                           >
-                            Mời Giám khảo Bậc 2
-                          </Link>
-                          <Link
-                            to="/organizer/verification"
-                            className="inline-flex min-h-11 shrink-0 items-center justify-center rounded-ap-pill bg-canvas-secondary px-(--s-4) text-(length:--text-callout) font-medium text-label hover:text-accent"
-                          >
-                            Đăng ký Bậc 2
+                            Mời Giám khảo
                           </Link>
                         </div>
                       </div>

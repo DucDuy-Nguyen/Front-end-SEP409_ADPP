@@ -88,9 +88,9 @@ const Competitions: React.FC = () => {
         ...(listScope === "past" ? { scope: "past" as const } : { status: statusFilter === "ongoing" ? "Ongoing" : undefined }),
       });
       if (res.success && res.data) {
-        // A cancelled competition is not offered to learners (the Backend still lists it)
+        // Draft and cancelled competitions are not offered to learners
         const current = visibleToLearners(res.data);
-        // "Sắp diễn ra": everything not running yet (Draft, open or closed registration)
+        // "Sắp diễn ra": everything not running yet (open or closed registration)
         setCompetitions(listScope === "current" && statusFilter === "upcoming" ? current.filter((c) => c.status !== "Ongoing") : current);
 
       } else {
