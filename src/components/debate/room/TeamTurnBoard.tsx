@@ -166,7 +166,7 @@ const TeamTurnBoard: React.FC<TeamTurnBoardProps> = ({
         ? isSameUserId(activeOverrideId, currentUserId)
         : Boolean(selfInCurrent);
 
-    // 2 turns per round (PRO -> CON in all 3 rounds = 6 turns total)
+    // 2 turns per round (Opening & Rebuttal: PRO -> CON; Closing Round 3: CON -> PRO = 6 turns total)
     const isLastTurnOfRound = roundMsgs.length >= 1;
     const isLastTurnOfDebate = currentRound >= 3 && isLastTurnOfRound;
 
@@ -179,12 +179,15 @@ const TeamTurnBoard: React.FC<TeamTurnBoardProps> = ({
       nextSideTag = "END";
     } else if (isLastTurnOfRound) {
       const nextRoundNum = currentRound + 1;
-      const nextDesignated = resolveMemberForRound(proParticipants, proR1UserId, nextRoundNum);
-      nextLabel = `Vòng ${nextRoundNum} · ${formatForRound(proParticipants, proR1UserId, nextRoundNum)}`;
-      nextSideTag = "PRO";
+      const nextRoundStartsWithCon = nextRoundNum === 3;
+      const nextRoundPool = nextRoundStartsWithCon ? conParticipants : proParticipants;
+      const nextRoundR1Id = nextRoundStartsWithCon ? conR1UserId : proR1UserId;
+      const nextDesignated = resolveMemberForRound(nextRoundPool, nextRoundR1Id, nextRoundNum);
+      nextLabel = `Vòng ${nextRoundNum} · ${formatForRound(nextRoundPool, nextRoundR1Id, nextRoundNum)}`;
+      nextSideTag = nextRoundStartsWithCon ? "CON" : "PRO";
       isMeUpNext = nextDesignated
         ? isSameUserId(nextDesignated.userId, currentUserId)
-        : proParticipants.some((p) => isSameUserId(p.userId, currentUserId));
+        : nextRoundPool.some((p) => isSameUserId(p.userId, currentUserId));
     } else {
       const nextDesignated = resolveMemberForRound(nextPool, nextR1Id, currentRound);
       nextLabel = formatForRound(nextPool, nextR1Id, currentRound, nextOverrideId, nextOverrideName);
@@ -197,33 +200,39 @@ const TeamTurnBoard: React.FC<TeamTurnBoardProps> = ({
           : nextPool.some((p) => isSameUserId(p.userId, currentUserId));
     }
 
-    // Build 2-turn schedule for the current round modal (PRO -> CON)
-    const slots = [
-      {
-        order: 1,
-        side: "PRO" as const,
-        speaker: formatForRound(
-          proParticipants,
-          proR1UserId,
-          currentRound,
-          proR3OverrideId,
-          proR3OverrideName
-        ),
-        done: proSpoken,
-      },
-      {
-        order: 2,
-        side: "CON" as const,
-        speaker: formatForRound(
-          conParticipants,
-          conR1UserId,
-          currentRound,
-          conR3OverrideId,
-          conR3OverrideName
-        ),
-        done: conSpoken,
-      },
-    ];
+    // Build 2-turn schedule for the current round modal (Round 1 & 2: PRO -> CON; Round 3 Closing: CON -> PRO)
+    const proSlot = {
+      side: "PRO" as const,
+      speaker: formatForRound(
+        proParticipants,
+        proR1UserId,
+        currentRound,
+        proR3OverrideId,
+        proR3OverrideName
+      ),
+      done: proSpoken,
+    };
+    const conSlot = {
+      side: "CON" as const,
+      speaker: formatForRound(
+        conParticipants,
+        conR1UserId,
+        currentRound,
+        conR3OverrideId,
+        conR3OverrideName
+      ),
+      done: conSpoken,
+    };
+    const slots =
+      currentRound === 3
+        ? [
+            { order: 1, ...conSlot },
+            { order: 2, ...proSlot },
+          ]
+        : [
+            { order: 1, ...proSlot },
+            { order: 2, ...conSlot },
+          ];
 
     const activeSlotOrder = slots.find((s) => !s.done)?.order ?? 2;
 
@@ -381,7 +390,7 @@ const TeamTurnBoard: React.FC<TeamTurnBoardProps> = ({
                   Thứ tự trình bày 2 vs 2 — Vòng {currentRound} ({turnInfo.roundLabel})
                 </h3>
                 <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                  Mỗi vòng 2 lượt (PRO → CON) · Tổng 6 lượt / 3 vòng · Vòng 2 đổi đồng đội, Vòng 3 bỏ phiếu chọn (hết 1p sẽ random)
+                  Mỗi vòng 2 lượt (V1 &amp; V2: PRO → CON · V3 Kết luận: CON → PRO) · Tổng 6 lượt / 3 vòng · Vòng 2 đổi đồng đội, Vòng 1 &amp; 3 bỏ phiếu chọn (hết 1p sẽ random)
                 </p>
               </div>
               <button

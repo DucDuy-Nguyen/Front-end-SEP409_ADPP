@@ -5914,7 +5914,7 @@ const DebateRoom: React.FC = () => {
           isExpired={EffectiveExpired}
           isCompleted={EffectiveDebateCompleted}
           isWaitingForOpponent={isP2pOr2v2 ? !isMyP2pTurn : isWaitingForOpponentInAiMode}
-          canSkipPreparation={Boolean(sessionDetails?.canSkipPreparation) && userRoleInRoom === "Debater"}
+          canSkipPreparation={Boolean(sessionDetails?.canSkipPreparation) && userRoleInRoom === "Debater" && !isLockedToTeammateByTurn}
           isSkippingPreparation={isSkippingPreparation}
           onSkipPreparation={() => void handleSkipPreparation()}
           p2pPreparationReady={
@@ -5932,7 +5932,10 @@ const DebateRoom: React.FC = () => {
                     readyCount: prepReadyUserIds.length,
                     totalCount: requiresAllPlayers ? Math.max(2, p2pPeers.length + 1) : 1,
                     requiresBothSides: requiresAllPlayers,
-                    canClickReady: requiresAllPlayers || isMyP2pTurn,
+                    canClickReady: requiresAllPlayers || (isMyP2pTurn && !isLockedToTeammateByTurn),
+                    waitingLabel: isLockedToTeammateByTurn
+                      ? `Đang chờ đồng đội${effectiveExpectedSpeakerName ? ` ${effectiveExpectedSpeakerName}` : ""} sẵn sàng...`
+                      : "Đang chờ đối thủ sẵn sàng...",
                     onReady: () => void handleMarkPreparationReady(),
                   };
                 })()

@@ -85,6 +85,8 @@ interface RoundStatusBarProps {
     requiresBothSides?: boolean;
     /** When requiresBothSides is false, whether the current user is the next speaker who can click Ready. */
     canClickReady?: boolean;
+    /** Optional custom label shown when canClickReady is false (e.g. waiting for teammate vs opponent). */
+    waitingLabel?: string;
     onReady: () => void;
   };
   /** The part the AI is reading right now (null: nothing is being read): the skip button names it. */
@@ -281,7 +283,7 @@ const RoundStatusBar: React.FC<RoundStatusBarProps> = ({
               data-testid="p2p-preparation-waiting-opponent"
               className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700"
             >
-              <span>Đang chờ đối thủ sẵn sàng...</span>
+              <span>{p2pPreparationReady.waitingLabel || "Đang chờ đối thủ sẵn sàng..."}</span>
             </span>
           ) : (
             <button
