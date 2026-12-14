@@ -6,6 +6,8 @@ import { useCredit } from "../../../hooks/useCredit";
 import { AiDifficultyCards } from "../AiDifficulty";
 import { DebatePassesStatus } from "../OutOfPassesDialog";
 import { DEFAULT_AI_DIFFICULTY, type AIDifficultyLevel } from "../../../constants/aiDifficulty";
+import { ScoringPresetCards } from "../ScoringPreset";
+import { DEFAULT_SCORING_PRESET, type ScoringPresetValue } from "../../../constants/scoringPreset";
 
 export type { AIDifficultyLevel };
 
@@ -14,7 +16,12 @@ interface PracticeStartPanelProps {
   defaultSide?: PracticeSide | null;
   submitting: boolean;
   error: string | null;
-  onStart: (side: PracticeSide, difficulty: AIDifficultyLevel, enableRag: boolean) => void;
+  onStart: (
+    side: PracticeSide,
+    difficulty: AIDifficultyLevel,
+    enableRag: boolean,
+    scoringPreset: ScoringPresetValue
+  ) => void;
   initialEnableRag?: boolean;
 }
 
@@ -30,6 +37,7 @@ const PracticeStartPanel: React.FC<PracticeStartPanelProps> = ({
   const [side, setSide] = useState<PracticeSide>(defaultSide ?? "PRO");
   const [difficulty, setDifficulty] = useState<AIDifficultyLevel>(DEFAULT_AI_DIFFICULTY);
   const [enableRag, setEnableRag] = useState<boolean>(initialEnableRag);
+  const [scoringPreset, setScoringPreset] = useState<ScoringPresetValue>(DEFAULT_SCORING_PRESET);
 
   const remainingPasses = debatePasses?.totalRemainingPasses ?? null;
   const outOfPasses = remainingPasses !== null && remainingPasses <= 0;
@@ -66,6 +74,8 @@ const PracticeStartPanel: React.FC<PracticeStartPanelProps> = ({
       </fieldset>
 
       <AiDifficultyCards name={`difficulty-${idPrefix}`} value={difficulty} onChange={setDifficulty} />
+
+      <ScoringPresetCards name={`scoring-preset-${idPrefix}`} value={scoringPreset} onChange={setScoringPreset} />
 
       {/* RAG Knowledge Retrieval Toggle */}
       <div className="space-y-(--s-2) rounded-ap-md bg-canvas-secondary p-(--s-3)">
@@ -126,7 +136,7 @@ const PracticeStartPanel: React.FC<PracticeStartPanelProps> = ({
         type="button"
         data-testid="start-practice-btn"
         disabled={submitting || outOfPasses}
-        onClick={() => onStart(side, difficulty, enableRag)}
+        onClick={() => onStart(side, difficulty, enableRag, scoringPreset)}
         className="inline-flex h-12 w-full cursor-pointer items-center justify-center gap-(--s-2) rounded-ap-pill bg-accent px-(--s-5) text-(length:--text-body) font-medium text-accent-contrast transition-[background-color,transform] duration-(--t-fast) ease-ap hover:bg-accent-hover active:scale-[0.97] motion-reduce:active:scale-100 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-accent/40 disabled:cursor-not-allowed disabled:opacity-60"
       >
         {submitting ? (

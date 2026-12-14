@@ -57,6 +57,7 @@ describe("TopicDetail: starting a debate", () => {
       isAI: true,
       difficulty: "Medium",
       turnTimeLimitSeconds: 180,
+      scoringPreset: "balanced",
     });
     const url = decodeURIComponent(screen.getByTestId("room-url").textContent ?? "");
     expect(url).toContain("/debater/debate/42?role=PRO");
@@ -74,6 +75,30 @@ describe("TopicDetail: starting a debate", () => {
     await waitFor(() => expect(mockCreateSession).toHaveBeenCalled());
     expect(mockCreateSession.mock.calls[0][0]).toMatchObject({ userSide: 2, difficulty: "Hard" });
     await waitFor(() => expect(screen.getByTestId("room-url").textContent).toContain("role=CON"));
+  });
+
+  it("scoring priority: 'Cân bằng' by default with the note; the chosen card is sent as scoringPreset", async () => {
+    renderPage();
+
+    expect(screen.getByRole("radio", { name: /^Cân bằng:/ })).toBeChecked();
+    expect(screen.getByTestId("scoring-preset-persuasion")).toHaveTextContent("Thuyết phục 30%, Cấu trúc 10%, còn lại 20%");
+    expect(screen.getByText("AI vẫn chấm đủ 5 tiêu chí, lựa chọn này chỉ đổi cách tính điểm tổng.")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("radio", { name: /^Ưu tiên Logic:/ }));
+    start();
+
+    await waitFor(() => expect(mockCreateSession).toHaveBeenCalled());
+    expect(mockCreateSession.mock.calls[0][0]).toMatchObject({ scoringPreset: "logic" });
+  });
+
+  it("shows the Backend's message under the form when it refuses the scoring preset", async () => {
+    const message = "Kiểu tính điểm không hợp lệ. Chọn balanced, logic, evidence hoặc persuasion.";
+    mockCreateSession.mockRejectedValue({ response: { data: { message } } });
+    renderPage();
+
+    start();
+
+    expect(await screen.findByTestId("topic-start-error")).toHaveTextContent(message);
   });
 
   it("opened with 'Học lại' it preselects the side of the last time", async () => {

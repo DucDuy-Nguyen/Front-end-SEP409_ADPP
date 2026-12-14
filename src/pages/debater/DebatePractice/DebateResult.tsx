@@ -8,6 +8,7 @@ import IntegrityReviewPanel from "../../../components/debate/integrity/Integrity
 import type { DebateIntegrityEventDto, DebateIntegritySummaryDto, DebateSessionResponse } from "../../../types/debate.types";
 import GradingOverlay from "../../../components/debate/GradingOverlay";
 import { AiDifficultyBadge } from "../../../components/debate/AiDifficulty";
+import { ScoringPresetLabel } from "../../../components/debate/ScoringPreset";
 import { CheckCircle2, AlertCircle, RotateCcw, ArrowRight, FileText, Lightbulb, Mic, FileSearch, ShieldCheck } from "lucide-react";
 import CompetitionMatchEnded from "../../../components/competition/common/CompetitionMatchEnded";
 import { getCompetitionMatchEnded, getNotParticipantMessage, type CompetitionMatchEndedInfo } from "../../../utils/debateErrors";
@@ -31,6 +32,8 @@ type DebateResultViewData = DebateResultData & {
   deliverySummary?: SessionDeliverySummary | null;
   /** The session's `difficulty` for an AI practice; null for a debate between learners. */
   difficulty?: string | null;
+  /** The session's scoring preset for an AI practice ("balanced" when missing); null for a debate between learners. */
+  scoringPreset?: string | null;
 };
 
 /**
@@ -74,6 +77,7 @@ async function loadOfficialResult(sessionId: number, userId: number | string | n
     ...result,
     deliverySummary: buildSessionDeliverySummary(transcriptRes?.data?.arguments, userId),
     difficulty: isMatch ? null : session.difficulty ?? null,
+    scoringPreset: isMatch ? null : session.scoringPreset || "balanced",
   };
 }
 
@@ -521,6 +525,7 @@ const DebateResult: React.FC = () => {
                   {result.ratingText}
                 </span>
                 <AiDifficultyBadge difficulty={result.difficulty} />
+                {result.scoringPreset && <ScoringPresetLabel preset={result.scoringPreset} />}
               </div>
               <p className="text-sm font-semibold text-[#0A4FB4] dark:text-[#60A5FA] max-w-xl line-clamp-2" title={result.topicTitle}>
                 &ldquo;{result.topicTitle}&rdquo;

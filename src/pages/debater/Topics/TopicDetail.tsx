@@ -12,6 +12,8 @@ import OutOfPassesDialog, { DebatePassesStatus } from "../../../components/debat
 import { getInsufficientPasses, type InsufficientPassesInfo } from "../../../utils/debatePasses";
 import { readActiveDebateSession } from "../../../hooks/useDebateNavigationGuard";
 import AiVoicePicker from "../../../components/debate/AiVoicePicker";
+import { ScoringPresetCards } from "../../../components/debate/ScoringPreset";
+import { DEFAULT_SCORING_PRESET, type ScoringPresetValue } from "../../../constants/scoringPreset";
 import { topicCategoryLabel } from "../../../constants/topicCategories";
 import TopicGuides from "../../../components/topic/TopicGuides";
 import { getCategoryTheme, resolveTopicIllustration, TOPIC_FALLBACK_IMAGE } from "../../../utils/topicIllustration";
@@ -36,6 +38,7 @@ const TopicDetail: React.FC = () => {
     (location.state as { defaultSide?: string } | null)?.defaultSide === "CON" ? "Phản đối" : "Ủng hộ"
   );
   const [selectedDifficulty, setSelectedDifficulty] = useState<AIDifficultyLevel>(DEFAULT_AI_DIFFICULTY);
+  const [scoringPreset, setScoringPreset] = useState<ScoringPresetValue>(DEFAULT_SCORING_PRESET);
   const [submitting, setSubmitting] = useState(false);
   const [apiError, setApiError] = useState<string | null>(null);
   const [backgroundOpen, setBackgroundOpen] = useState(false);
@@ -111,6 +114,7 @@ const TopicDetail: React.FC = () => {
         isAI: true,
         difficulty: selectedDifficulty === "Khó" ? "Hard" : selectedDifficulty === "Dễ" ? "Easy" : "Medium",
         turnTimeLimitSeconds: 180,
+        scoringPreset,
       });
 
       if (getInsufficientPasses(res)) throw res;
@@ -296,6 +300,13 @@ const TopicDetail: React.FC = () => {
             name="difficulty"
             value={selectedDifficulty}
             onChange={setSelectedDifficulty}
+            legendClassName="mb-(--s-2) text-(length:--text-callout) font-semibold"
+          />
+
+          <ScoringPresetCards
+            name="scoring-preset"
+            value={scoringPreset}
+            onChange={setScoringPreset}
             legendClassName="mb-(--s-2) text-(length:--text-callout) font-semibold"
           />
 

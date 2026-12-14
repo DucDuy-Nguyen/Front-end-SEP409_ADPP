@@ -4,6 +4,7 @@ import { X, Loader2, AlertCircle, RotateCcw, Clock, MessageSquare, Sparkles } fr
 import { debateApi } from "../../api";
 import type { ArgumentDetailDto, DebateHistoryItemDto, DebateSessionResponse } from "../../types";
 import { resolveSessionLifecycleStatus } from "../../utils/debateTopicHistory";
+import { ScoringPresetLabel } from "./ScoringPreset";
 
 interface DebateSessionDetailModalProps {
   session: DebateHistoryItemDto | null;
@@ -94,6 +95,8 @@ const DebateSessionDetailModal: React.FC<DebateSessionDetailModalProps> = ({
   const displayDifficulty = DIFFICULTY_LABEL(details?.difficulty ?? session.difficulty);
   const startedAt = details?.startedAt || session.startedAt || session.createdAt;
   const endedAt = details?.endedAt || session.endedAt;
+  // An AI practice: how its total is computed ("balanced" when the session does not say)
+  const isAiSession = details?.participants?.some((p) => p.isAI) ?? false;
 
   return (
     <div
@@ -176,6 +179,7 @@ const DebateSessionDetailModal: React.FC<DebateSessionDetailModalProps> = ({
               <p className="text-amber-700 dark:text-amber-200/90 text-xs font-medium">
                 {session.hasEvaluation ? "Đã có kết quả đánh giá." : "Chưa có kết quả đánh giá"}
               </p>
+              {isAiSession && <ScoringPresetLabel preset={details?.scoringPreset} className="mt-1" />}
               {!session.hasEvaluation && (
                 <p className="text-[11px] text-amber-700/80 dark:text-amber-300/75">
                   Phiên kết thúc trước khi hoàn tất chấm điểm nên hệ thống không hiển thị điểm số.
