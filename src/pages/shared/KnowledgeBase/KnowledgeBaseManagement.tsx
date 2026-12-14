@@ -1,8 +1,9 @@
 import React, { useCallback, useEffect, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { AxiosError } from "axios";
 import {
   AlertTriangle,
+  ArrowRight,
   BookOpen,
   Check,
   CheckCircle2,
@@ -138,13 +139,26 @@ const KnowledgeBaseManagement: React.FC = () => {
   const canEditFact = (fact: FactCardItem) =>
     isAdmin || (isTier2Organizer && currentUserId !== null && fact.created_by_user_id === currentUserId);
 
-  const [activeTab, setActiveTab] = useState<"sources" | "facts">("sources");
+  const [searchParams] = useSearchParams();
+  const initialTab = searchParams.get("tab") === "facts" ? "facts" : "sources";
+  const initialStatusParam = searchParams.get("status");
+  const initialFactStatus: FactCardStatus | "" =
+    initialStatusParam === "pending" || initialStatusParam === "approved" || initialStatusParam === "rejected"
+      ? initialStatusParam
+      : "pending";
+
+  const [activeTab, setActiveTab] = useState<"sources" | "facts">(initialTab);
 
   // Global stats & service banner
   const [stats, setStats] = useState<KnowledgeBaseStats | null>(null);
   const [loadingStats, setLoadingStats] = useState(true);
   const [serviceBanner, setServiceBanner] = useState<ApiErrorInfo | null>(null);
-  const [toast, setToast] = useState<{ type: "success" | "error"; text: string } | null>(null);
+  const [toast, setToast] = useState<{
+    type: "success" | "error";
+    text: string;
+    actionLabel?: string;
+    onAction?: () => void;
+  } | null>(null);
 
   // Tab 1: Sources state
   const [sources, setSources] = useState<KnowledgeSourceItem[]>([]);
@@ -159,7 +173,7 @@ const KnowledgeBaseManagement: React.FC = () => {
   const [factsTotal, setFactsTotal] = useState(0);
   const [factsPage, setFactsPage] = useState(1);
   const [factTopicFilter, setFactTopicFilter] = useState("");
-  const [factStatusFilter, setFactStatusFilter] = useState<FactCardStatus | "">("pending");
+  const [factStatusFilter, setFactStatusFilter] = useState<FactCardStatus | "">(initialFactStatus);
   const [factSourceFilter, setFactSourceFilter] = useState<{ id: string; title: string } | null>(null);
   const [orgScopeFilter, setOrgScopeFilter] = useState<"all" | "created_by_me" | "reviewed_by_me">("all");
   const [reviewers, setReviewers] = useState<KnowledgeBaseReviewer[]>([]);
@@ -173,9 +187,31 @@ const KnowledgeBaseManagement: React.FC = () => {
   const [busyAction, setBusyAction] = useState(false);
 
   // Sticky notification banner: stays visible until user clicks X or triggers a new action
-  const showToast = (type: "success" | "error", text: string) => {
-    setToast({ type, text });
+  const showToast = (
+    type: "success" | "error",
+    text: string,
+    action?: { label: string; onClick: () => void }
+  ) => {
+    setToast({ type, text, actionLabel: action?.label, onAction: action?.onClick });
   };
+
+  const goToModerationTab = useCallback(() => {
+    setActiveTab("facts");
+    setFactStatusFilter("pending");
+    setFactSourceFilter(null);
+    setFactsPage(1);
+  }, []);
+
+  useEffect(() => {
+    const tabParam = searchParams.get("tab");
+    const statusParam = searchParams.get("status");
+    if (tabParam === "facts") {
+      setActiveTab("facts");
+      if (statusParam === "pending" || statusParam === "approved" || statusParam === "rejected") {
+        setFactStatusFilter(statusParam);
+      }
+    }
+  }, [searchParams]);
 
   const fetchStats = useCallback(async () => {
     setLoadingStats(true);
@@ -335,9 +371,11 @@ const KnowledgeBaseManagement: React.FC = () => {
       const skippedDups = res.data?.skipped_duplicates ?? 0;
       setSourcesPage(1);
       await refreshAll();
+      const needsReview = canApproveFacts && createdFacts > 0 && !(isAdmin && payload.autoApprove);
       showToast(
         "success",
-        `Đã nạp nguồn "${payload.title}" thành công (${createdFacts} dữ kiện được tạo${skippedDups > 0 ? `, bỏ qua ${skippedDups} dữ kiện trùng lặp` : ""}).`
+        `Đã nạp nguồn "${payload.title}" thành công (${createdFacts} dữ kiện được tạo${skippedDups > 0 ? `, bỏ qua ${skippedDups} dữ kiện trùng lặp` : ""}).`,
+        needsReview ? { label: "Kiểm duyệt ngay", onClick: goToModerationTab } : undefined
       );
     } catch (err) {
       const info = extractApiError(err, "Lỗi khi nạp nguồn tài liệu.");
@@ -368,9 +406,11 @@ const KnowledgeBaseManagement: React.FC = () => {
         .join(", ");
       setSourcesPage(1);
       await refreshAll();
+      const needsReview = canApproveFacts && createdFacts > 0 && !(isAdmin && payload.autoApprove);
       showToast(
         "success",
-        `Đã nhập "${payload.file.name}": ${createdSources} nguồn, ${createdFacts} dữ kiện${skippedNotes ? ` (${skippedNotes})` : ""}.`
+        `Đã nhập "${payload.file.name}": ${createdSources} nguồn, ${createdFacts} dữ kiện${skippedNotes ? ` (${skippedNotes})` : ""}.`,
+        needsReview ? { label: "Kiểm duyệt ngay", onClick: goToModerationTab } : undefined
       );
     } catch (err) {
       const info = extractApiError(err, "Lỗi khi tải lên file tài liệu.");
@@ -610,20 +650,63 @@ const KnowledgeBaseManagement: React.FC = () => {
         </div>
       )}
 
+      {/* Pending Moderation Reminder Banner */}
+      {canApproveFacts &&
+        (stats?.totals.pending ?? 0) > 0 &&
+        (activeTab !== "facts" || factStatusFilter !== "pending") && (
+          <div
+            role="status"
+            onClick={goToModerationTab}
+            className="px-4 py-3 rounded-2xl border border-amber-300/90 dark:border-amber-800/80 bg-amber-50 dark:bg-amber-950/35 text-amber-900 dark:text-amber-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 cursor-pointer hover:bg-amber-100/80 dark:hover:bg-amber-950/55 transition-colors"
+          >
+            <div className="flex items-center gap-2.5 text-xs sm:text-sm font-medium">
+              <Clock size={16} className="shrink-0 text-amber-600 dark:text-amber-400" />
+              <span>
+                Bạn đang có{" "}
+                <strong className="font-extrabold">{stats?.totals.pending}</strong>{" "}
+                dữ liệu cần kiểm duyệt trong Kho tri thức RAG.
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                goToModerationTab();
+              }}
+              className="inline-flex shrink-0 items-center justify-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold shadow-2xs cursor-pointer transition-colors"
+            >
+              <span>Qua tab kiểm duyệt</span>
+              <ArrowRight size={13} />
+            </button>
+          </div>
+        )}
+
       {/* Action Toast */}
       {toast && (
         <div
           role="status"
-          className={`px-4 py-2.5 rounded-xl border text-xs font-semibold flex items-center justify-between gap-2 ${
+          className={`px-4 py-2.5 rounded-xl border text-xs font-semibold flex items-center justify-between gap-3 ${
             toast.type === "success"
               ? "bg-emerald-50 dark:bg-emerald-950/40 border-emerald-200 dark:border-emerald-800 text-emerald-800 dark:text-emerald-200"
               : "bg-rose-50 dark:bg-rose-950/40 border-rose-200 dark:border-rose-800 text-rose-800 dark:text-rose-200"
           }`}
         >
           <span>{toast.text}</span>
-          <button type="button" onClick={() => setToast(null)} className="cursor-pointer">
-            <X size={14} />
-          </button>
+          <div className="flex items-center gap-2 shrink-0">
+            {toast.actionLabel && toast.onAction && (
+              <button
+                type="button"
+                onClick={toast.onAction}
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#008A64] hover:bg-[#007457] text-white text-[11px] font-bold cursor-pointer transition-colors"
+              >
+                <span>{toast.actionLabel}</span>
+                <ArrowRight size={12} />
+              </button>
+            )}
+            <button type="button" onClick={() => setToast(null)} aria-label="Đóng thông báo" className="cursor-pointer">
+              <X size={14} />
+            </button>
+          </div>
         </div>
       )}
 
