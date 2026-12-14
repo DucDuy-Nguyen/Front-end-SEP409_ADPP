@@ -220,10 +220,20 @@ export function formatWalletTransaction(tx: WalletTransactionItem): FormattedWal
   };
 }
 
+export function isOrganizerUsageItem(item: PackageUsageHistoryItemDto): boolean {
+  const usage = String(item.usageType || "").toUpperCase();
+  const ref = String(item.referenceType || "").toUpperCase();
+  return (
+    usage === "CREATE_COMPETITION" ||
+    usage === "ORGANIZER_RIGHT" ||
+    ref === "COMPETITION" ||
+    Boolean(item.competitionScale)
+  );
+}
+
 export function formatPackageUsageItem(item: PackageUsageHistoryItemDto): FormattedUsageTransaction {
   const isRefunded = String(item.status || "").toUpperCase() === "REFUNDED";
-  const isCompetition =
-    item.usageType === "CREATE_COMPETITION" || item.referenceType === "Competition";
+  const isCompetition = isOrganizerUsageItem(item);
 
   if (isCompetition) {
     return {

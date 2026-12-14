@@ -53,6 +53,7 @@ import {
   formatPaymentStatus,
   formatVnd,
   formatWalletTransaction,
+  isOrganizerUsageItem,
 } from "../../../utils/transactionFormatter";
 
 export type PaymentsTab =
@@ -345,7 +346,7 @@ const Payments: React.FC<PaymentsProps> = ({ workspace = "debater" }) => {
       if (usageRes?.success && Array.isArray(usageRes.data)) {
         setUsageHistory(
           usageRes.data.filter((item) =>
-            isOrganizer ? item.usageType === "ORGANIZER_RIGHT" : item.usageType !== "ORGANIZER_RIGHT"
+            isOrganizer ? isOrganizerUsageItem(item) : !isOrganizerUsageItem(item)
           )
         );
       } else if (
@@ -356,7 +357,7 @@ const Payments: React.FC<PaymentsProps> = ({ workspace = "debater" }) => {
         const items = (usageRes.data as unknown as { items: PackageUsageHistoryItemDto[] }).items;
         setUsageHistory(
           items.filter((item) =>
-            isOrganizer ? item.usageType === "ORGANIZER_RIGHT" : item.usageType !== "ORGANIZER_RIGHT"
+            isOrganizer ? isOrganizerUsageItem(item) : !isOrganizerUsageItem(item)
           )
         );
       } else if (usageRes === null || !usageRes.success) {
