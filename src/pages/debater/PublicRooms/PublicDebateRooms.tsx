@@ -20,6 +20,8 @@ import { PublicDebateRoomDto, SystemDebateSide } from "../../../types/debate.typ
 import { useAuth } from "../../../hooks/useAuth";
 import { isSameUserId } from "../../../utils/debateSpeaker";
 import { matchesTabPath } from "../../../constants/matchesRoutes";
+import OutOfPassesDialog from "../../../components/debate/OutOfPassesDialog";
+import { getInsufficientPasses, type InsufficientPassesInfo } from "../../../utils/debatePasses";
 
 type ModeFilter = "all" | "1v1" | "2v2";
 
@@ -45,6 +47,7 @@ const PublicDebateRooms: React.FC = () => {
   const [searchTerm, setSearchTerm] = useState("");
   const [joiningKey, setJoiningKey] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<{ text: string; type: "error" | "success" } | null>(null);
+  const [outOfPasses, setOutOfPasses] = useState<InsufficientPassesInfo | null>(null);
 
   const loadRooms = useCallback(async (silent = false) => {
     if (silent) {
@@ -127,12 +130,22 @@ const PublicDebateRooms: React.FC = () => {
       if (res?.success) {
         navigate(`/debater/debate/${room.sessionId}?mode=1v1`);
       } else {
-        setFeedback({ text: res?.message || "Không thể vào phòng 1v1 này.", type: "error" });
+        const passes = getInsufficientPasses(res);
+        if (passes) {
+          setOutOfPasses(passes);
+        } else {
+          setFeedback({ text: res?.message || "Không thể vào phòng 1v1 này.", type: "error" });
+        }
         void loadRooms(true);
       }
     } catch (err: unknown) {
-      const e = err as { message?: string };
-      setFeedback({ text: e?.message || "Không thể vào phòng 1v1 này.", type: "error" });
+      const passes = getInsufficientPasses(err);
+      if (passes) {
+        setOutOfPasses(passes);
+      } else {
+        const e = err as { message?: string };
+        setFeedback({ text: e?.message || "Không thể vào phòng 1v1 này.", type: "error" });
+      }
       void loadRooms(true);
     } finally {
       setJoiningKey(null);
@@ -155,12 +168,22 @@ const PublicDebateRooms: React.FC = () => {
       if (res?.success) {
         navigate(`/debater/debate/${room.sessionId}?mode=2v2`);
       } else {
-        setFeedback({ text: res?.message || "Không thể vào phòng 2v2 này.", type: "error" });
+        const passes = getInsufficientPasses(res);
+        if (passes) {
+          setOutOfPasses(passes);
+        } else {
+          setFeedback({ text: res?.message || "Không thể vào phòng 2v2 này.", type: "error" });
+        }
         void loadRooms(true);
       }
     } catch (err: unknown) {
-      const e = err as { message?: string };
-      setFeedback({ text: e?.message || "Không thể vào phòng 2v2 này.", type: "error" });
+      const passes = getInsufficientPasses(err);
+      if (passes) {
+        setOutOfPasses(passes);
+      } else {
+        const e = err as { message?: string };
+        setFeedback({ text: e?.message || "Không thể vào phòng 2v2 này.", type: "error" });
+      }
       void loadRooms(true);
     } finally {
       setJoiningKey(null);
@@ -240,11 +263,10 @@ const PublicDebateRooms: React.FC = () => {
         <div
           role={feedback.type === "error" ? "alert" : "status"}
           data-toast={feedback.type === "error" ? "error" : "success"}
-          className={`flex items-center gap-2 rounded-xl border px-4 py-2.5 text-xs font-semibold ${
-            feedback.type === "error"
+          className={`flex items-center gap-2 rounded-xl border px-4 py-2.5 text-xs font-semibold ${feedback.type === "error"
               ? "border-rose-200 bg-rose-50 text-rose-700 dark:border-rose-800 dark:bg-rose-950/40 dark:text-rose-300"
               : "border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300"
-          }`}
+            }`}
         >
           <AlertCircle size={15} className="shrink-0" />
           <span>{feedback.text}</span>
@@ -265,11 +287,10 @@ const PublicDebateRooms: React.FC = () => {
               key={tab.id}
               type="button"
               onClick={() => setModeFilter(tab.id)}
-              className={`rounded-xl px-3.5 py-1.5 text-xs font-bold transition-colors cursor-pointer ${
-                modeFilter === tab.id
+              className={`rounded-xl px-3.5 py-1.5 text-xs font-bold transition-colors cursor-pointer ${modeFilter === tab.id
                   ? "bg-[#0B5ED7] text-white shadow-xs"
                   : "bg-slate-100 dark:bg-slate-800/80 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700"
-              }`}
+                }`}
             >
               {tab.label}
             </button>
@@ -353,11 +374,10 @@ const PublicDebateRooms: React.FC = () => {
                       key={room.sessionId}
                       onClick={() => setSelectedSessionId(room.sessionId)}
                       onDoubleClick={() => handleQuickJoinRoom(room)}
-                      className={`transition-colors cursor-pointer select-none ${
-                        isSelected
+                      className={`transition-colors cursor-pointer select-none ${isSelected
                           ? "bg-amber-50/90 dark:bg-amber-950/35 ring-1 ring-inset ring-amber-400/80 dark:ring-amber-500/60"
                           : "odd:bg-white even:bg-slate-50/50 dark:odd:bg-[#0B1220] dark:even:bg-[#0F1726]/70 hover:bg-blue-50/60 dark:hover:bg-blue-950/30"
-                      }`}
+                        }`}
                     >
                       {/* No. */}
                       <td className="py-2.5 px-3 text-center font-mono font-bold text-slate-700 dark:text-slate-300 whitespace-nowrap border-r border-slate-200/50 dark:border-slate-800/60">
@@ -392,11 +412,10 @@ const PublicDebateRooms: React.FC = () => {
                       {/* Mode */}
                       <td className="py-2.5 px-3 text-center whitespace-nowrap border-r border-slate-200/50 dark:border-slate-800/60">
                         <span
-                          className={`inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-md px-2 py-0.5 text-[11px] font-bold ${
-                            room.mode === "2v2"
+                          className={`inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-md px-2 py-0.5 text-[11px] font-bold ${room.mode === "2v2"
                               ? "bg-purple-100 text-purple-700 dark:bg-purple-950/70 dark:text-purple-300"
                               : "bg-blue-100 text-blue-700 dark:bg-blue-950/70 dark:text-blue-300"
-                          }`}
+                            }`}
                         >
                           {room.mode === "2v2" ? <Users size={11} /> : <Swords size={11} />}
                           <span>{room.mode === "2v2" ? "2v2" : "1v1"}</span>
@@ -432,11 +451,10 @@ const PublicDebateRooms: React.FC = () => {
                       {/* Player Count */}
                       <td className="py-2.5 px-3 text-center whitespace-nowrap border-r border-slate-200/50 dark:border-slate-800/60">
                         <span
-                          className={`font-mono text-xs font-black ${
-                            isFull
+                          className={`font-mono text-xs font-black ${isFull
                               ? "text-rose-600 dark:text-rose-400"
                               : "text-[#0B5ED7] dark:text-sky-400"
-                          }`}
+                            }`}
                         >
                           {room.participantCount}/{room.maxParticipants}
                         </span>
@@ -448,11 +466,10 @@ const PublicDebateRooms: React.FC = () => {
                       {/* Status */}
                       <td className="py-2.5 px-3 text-center whitespace-nowrap border-r border-slate-200/50 dark:border-slate-800/60">
                         <span
-                          className={`inline-flex items-center whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-bold ${
-                            isFull
+                          className={`inline-flex items-center whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-bold ${isFull
                               ? "bg-rose-50 text-rose-600 dark:bg-rose-950/40 dark:text-rose-400"
                               : "bg-emerald-50 text-emerald-600 dark:bg-emerald-950/40 dark:text-emerald-400"
-                          }`}
+                            }`}
                         >
                           {isFull ? "Đã đủ người" : "Đang chờ"}
                         </span>
@@ -560,22 +577,20 @@ const PublicDebateRooms: React.FC = () => {
                         #{room.sessionId}
                       </span>
                       <span
-                        className={`inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-md px-2 py-0.5 text-[11px] font-bold ${
-                          room.mode === "2v2"
+                        className={`inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-md px-2 py-0.5 text-[11px] font-bold ${room.mode === "2v2"
                             ? "bg-purple-100 text-purple-700 dark:bg-purple-950/70 dark:text-purple-300"
                             : "bg-blue-100 text-blue-700 dark:bg-blue-950/70 dark:text-blue-300"
-                        }`}
+                          }`}
                       >
                         {room.mode === "2v2" ? <Users size={11} /> : <Swords size={11} />}
                         <span>{room.mode === "2v2" ? "2v2" : "1v1"}</span>
                       </span>
                     </div>
                     <span
-                      className={`inline-flex shrink-0 items-center whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-bold ${
-                        isFull
+                      className={`inline-flex shrink-0 items-center whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-bold ${isFull
                           ? "bg-rose-50 text-rose-600 dark:bg-rose-950/40 dark:text-rose-400"
                           : "bg-emerald-50 text-emerald-600 dark:bg-emerald-950/40 dark:text-emerald-400"
-                      }`}
+                        }`}
                     >
                       {isFull ? "Đã đủ người" : "Đang chờ"}
                     </span>
@@ -700,6 +715,12 @@ const PublicDebateRooms: React.FC = () => {
           )}
         </div>
       </div>
+
+      <OutOfPassesDialog
+        open={outOfPasses !== null}
+        currentPasses={outOfPasses?.currentPasses ?? null}
+        onClose={() => setOutOfPasses(null)}
+      />
     </div>
   );
 };

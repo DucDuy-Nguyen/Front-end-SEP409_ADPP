@@ -3620,11 +3620,22 @@ const DebateRoom: React.FC = () => {
         setSessionDetails(res.data);
         setRoomFeedback({ text: "Trận đấu đã chính thức bắt đầu!", type: "success" });
       } else {
-        setRoomFeedback({ text: res?.message || "Chưa thể bắt đầu (yêu cầu đủ người tham gia).", type: "error" });
+        const passes = getInsufficientPasses(res);
+        const msg = res?.message || "Chưa thể bắt đầu (yêu cầu đủ người tham gia).";
+        if (passes && !msg.startsWith("Người chơi ")) {
+          setStartOutOfPasses(passes);
+        } else {
+          setRoomFeedback({ text: msg, type: "error" });
+        }
       }
     } catch (err: unknown) {
-      const e = err as { message?: string };
-      setRoomFeedback({ text: e.message || "Lỗi khi bắt đầu trận đấu.", type: "error" });
+      const passes = getInsufficientPasses(err);
+      const msg = getBackendErrorMessage(err, "Lỗi khi bắt đầu trận đấu.");
+      if (passes && !msg.startsWith("Người chơi ")) {
+        setStartOutOfPasses(passes);
+      } else {
+        setRoomFeedback({ text: msg, type: "error" });
+      }
     } finally {
       setIsStarting(false);
     }

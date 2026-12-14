@@ -22,6 +22,8 @@ import Input from "../../../components/common/Input";
 import Button from "../../../components/common/Button";
 import TopicSelectCombobox, { SelectedTopicOption } from "../../../components/topic/TopicSelectCombobox";
 import P2pMatchHistoryTable from "../../../components/debate/history/P2pMatchHistoryTable";
+import OutOfPassesDialog from "../../../components/debate/OutOfPassesDialog";
+import { getInsufficientPasses, type InsufficientPassesInfo } from "../../../utils/debatePasses";
 import { debateApi } from "../../../api";
 import { creditHub } from "../../../services/creditHub";
 import { debateHubService } from "../../../services/debateHub";
@@ -202,6 +204,7 @@ const Debate2v2Lobby: React.FC = () => {
   const [joinSessionId, setJoinSessionId] = useState<string>("");
   const [joinPreferredSide, setJoinPreferredSide] = useState<number | undefined>(undefined);
   const [isJoining, setIsJoining] = useState<boolean>(false);
+  const [outOfPasses, setOutOfPasses] = useState<InsufficientPassesInfo | null>(null);
 
   const handleCreate2v2Session = async () => {
     if (!selectedTopic) {
@@ -236,11 +239,21 @@ const Debate2v2Lobby: React.FC = () => {
         setFeedbackMsg({ text: `Đã tạo phòng 2v2 #${res.data.sessionId}! Đang chuyển hướng...`, type: "success" });
         navigate(`/debater/debate/${res.data.sessionId}?mode=2v2`);
       } else {
-        setFeedbackMsg({ text: res?.message || "Không thể tạo phòng tranh biện 2 vs 2.", type: "error" });
+        const passes = getInsufficientPasses(res);
+        if (passes) {
+          setOutOfPasses(passes);
+        } else {
+          setFeedbackMsg({ text: res?.message || "Không thể tạo phòng tranh biện 2 vs 2.", type: "error" });
+        }
       }
     } catch (err: unknown) {
-      const e = err as { message?: string };
-      setFeedbackMsg({ text: e.message || "Lỗi khi tạo phòng tranh biện 2 vs 2.", type: "error" });
+      const passes = getInsufficientPasses(err);
+      if (passes) {
+        setOutOfPasses(passes);
+      } else {
+        const e = err as { message?: string };
+        setFeedbackMsg({ text: e.message || "Lỗi khi tạo phòng tranh biện 2 vs 2.", type: "error" });
+      }
     } finally {
       setIsCreating2v2(false);
     }
@@ -263,11 +276,23 @@ const Debate2v2Lobby: React.FC = () => {
         setShowJoinModal(false);
         navigate(`/debater/debate/${res.data.sessionId}?mode=2v2`);
       } else {
-        setFeedbackMsg({ text: res?.message || "Không thể tham gia phòng này (có thể đã đủ 4 người hoặc không tồn tại).", type: "error" });
+        const passes = getInsufficientPasses(res);
+        if (passes) {
+          setShowJoinModal(false);
+          setOutOfPasses(passes);
+        } else {
+          setFeedbackMsg({ text: res?.message || "Không thể tham gia phòng này (có thể đã đủ 4 người hoặc không tồn tại).", type: "error" });
+        }
       }
     } catch (err: unknown) {
-      const e = err as { message?: string };
-      setFeedbackMsg({ text: e.message || "Lỗi khi tham gia phòng 2 vs 2.", type: "error" });
+      const passes = getInsufficientPasses(err);
+      if (passes) {
+        setShowJoinModal(false);
+        setOutOfPasses(passes);
+      } else {
+        const e = err as { message?: string };
+        setFeedbackMsg({ text: e.message || "Lỗi khi tham gia phòng 2 vs 2.", type: "error" });
+      }
     } finally {
       setIsJoining(false);
     }
@@ -942,6 +967,12 @@ const Debate2v2Lobby: React.FC = () => {
           </div>
         </div>
       </Modal>
+
+      <OutOfPassesDialog
+        open={outOfPasses !== null}
+        currentPasses={outOfPasses?.currentPasses ?? null}
+        onClose={() => setOutOfPasses(null)}
+      />
     </div>
   );
 };

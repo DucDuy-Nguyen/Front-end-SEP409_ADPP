@@ -8,6 +8,8 @@ import Button from "../../../components/common/Button";
 import Modal from "../../../components/common/Modal";
 import Input from "../../../components/common/Input";
 import P2pMatchHistoryTable from "../../../components/debate/history/P2pMatchHistoryTable";
+import OutOfPassesDialog from "../../../components/debate/OutOfPassesDialog";
+import { getInsufficientPasses, type InsufficientPassesInfo } from "../../../utils/debatePasses";
 import { filterP2pHistoryByMode } from "../../../utils/p2pHistoryFilter";
 import TopicSelectCombobox, {
   SelectedTopicOption,
@@ -94,18 +96,18 @@ export function resolveChallengeLifecycle(challenge: ChallengeResponse): {
     typeof challenge.canEnterRoom === "boolean"
       ? challenge.canEnterRoom
       : Boolean(
-          challenge.debateSessionId &&
-            (effectiveStatus === "Accepted" ||
-              effectiveStatus === "Waiting" ||
-              effectiveStatus === "InProgress")
-        );
+        challenge.debateSessionId &&
+        (effectiveStatus === "Accepted" ||
+          effectiveStatus === "Waiting" ||
+          effectiveStatus === "InProgress")
+      );
   const canViewResult = Boolean(challenge.debateSessionId && effectiveStatus === "Completed");
   const canRematch =
     typeof challenge.canRematch === "boolean"
       ? challenge.canRematch
       : effectiveStatus === "Cancelled" ||
-        effectiveStatus === "Expired" ||
-        effectiveStatus === "Rejected";
+      effectiveStatus === "Expired" ||
+      effectiveStatus === "Rejected";
   const isActive =
     effectiveStatus === "Pending" ||
     effectiveStatus === "Accepted" ||
@@ -118,6 +120,7 @@ export function resolveChallengeLifecycle(challenge: ChallengeResponse): {
 const Debate1v1: React.FC = () => {
   const navigate = useNavigate();
   const location = useLocation();
+  const [outOfPasses, setOutOfPasses] = useState<InsufficientPassesInfo | null>(null);
   const [activeTab, setActiveTab] = useState<"received" | "sent" | "find" | "history">("received");
   const [activeDebateSession, setActiveDebateSession] = useState(() => readActiveDebateSession());
 
@@ -356,11 +359,23 @@ const Debate1v1: React.FC = () => {
         setSelectedP2pTopic(null);
         navigate(`/debater/debate/${res.data.sessionId}?mode=1v1`);
       } else {
-        setFeedbackMsg({ text: res?.message || "Không thể tạo phòng tranh biện P2P.", type: "error" });
+        const passes = getInsufficientPasses(res);
+        if (passes) {
+          setShowCreateP2pModal(false);
+          setOutOfPasses(passes);
+        } else {
+          setFeedbackMsg({ text: res?.message || "Không thể tạo phòng tranh biện P2P.", type: "error" });
+        }
       }
     } catch (err: unknown) {
-      const e = err as { message?: string };
-      setFeedbackMsg({ text: e.message || "Lỗi khi tạo phòng tranh biện P2P.", type: "error" });
+      const passes = getInsufficientPasses(err);
+      if (passes) {
+        setShowCreateP2pModal(false);
+        setOutOfPasses(passes);
+      } else {
+        const e = err as { message?: string };
+        setFeedbackMsg({ text: e.message || "Lỗi khi tạo phòng tranh biện P2P.", type: "error" });
+      }
     } finally {
       setIsSubmittingP2p(false);
     }
@@ -382,16 +397,28 @@ const Debate1v1: React.FC = () => {
         setJoinSessionId("");
         navigate(`/debater/debate/${res.data.sessionId}?mode=1v1`);
       } else {
-        setFeedbackMsg({
-          text:
-            res?.message ||
-            "Không thể tham gia phòng này (có thể phòng đã đủ người hoặc không tồn tại).",
-          type: "error",
-        });
+        const passes = getInsufficientPasses(res);
+        if (passes) {
+          setShowJoinP2pModal(false);
+          setOutOfPasses(passes);
+        } else {
+          setFeedbackMsg({
+            text:
+              res?.message ||
+              "Không thể tham gia phòng này (có thể phòng đã đủ người hoặc không tồn tại).",
+            type: "error",
+          });
+        }
       }
     } catch (err: unknown) {
-      const e = err as { message?: string };
-      setFeedbackMsg({ text: e.message || "Lỗi khi tham gia phòng P2P.", type: "error" });
+      const passes = getInsufficientPasses(err);
+      if (passes) {
+        setShowJoinP2pModal(false);
+        setOutOfPasses(passes);
+      } else {
+        const e = err as { message?: string };
+        setFeedbackMsg({ text: e.message || "Lỗi khi tham gia phòng P2P.", type: "error" });
+      }
     } finally {
       setIsSubmittingJoin(false);
     }
@@ -409,11 +436,21 @@ const Debate1v1: React.FC = () => {
           fetchAllData();
         }
       } else {
-        setFeedbackMsg({ text: res?.message || "Không thể chấp nhận thách đấu.", type: "error" });
+        const passes = getInsufficientPasses(res);
+        if (passes) {
+          setOutOfPasses(passes);
+        } else {
+          setFeedbackMsg({ text: res?.message || "Không thể chấp nhận thách đấu.", type: "error" });
+        }
       }
     } catch (err: unknown) {
-      const e = err as { message?: string };
-      setFeedbackMsg({ text: e.message || "Lỗi khi chấp nhận thách đấu.", type: "error" });
+      const passes = getInsufficientPasses(err);
+      if (passes) {
+        setOutOfPasses(passes);
+      } else {
+        const e = err as { message?: string };
+        setFeedbackMsg({ text: e.message || "Lỗi khi chấp nhận thách đấu.", type: "error" });
+      }
     } finally {
       setActionLoadingId(null);
     }
@@ -714,9 +751,8 @@ const Debate1v1: React.FC = () => {
       {feedbackMsg && (
         <div
           role={feedbackMsg.type === "error" ? "alert" : "status"}
-          className={`flex items-center justify-between gap-(--s-3) rounded-ap-md p-(--s-3) text-(length:--text-callout) ${
-            feedbackMsg.type === "success" ? "bg-accent-soft text-label" : "bg-ap-danger/10 text-label"
-          }`}
+          className={`flex items-center justify-between gap-(--s-3) rounded-ap-md p-(--s-3) text-(length:--text-callout) ${feedbackMsg.type === "success" ? "bg-accent-soft text-label" : "bg-ap-danger/10 text-label"
+            }`}
         >
           <div className="flex items-center gap-(--s-3)">
             {feedbackMsg.type === "success" ? (
@@ -772,16 +808,14 @@ const Debate1v1: React.FC = () => {
             tabIndex={activeTab === tab.id ? 0 : -1}
             onClick={() => setActiveTab(tab.id)}
             onKeyDown={(e) => onTabKeyDown(e, index)}
-            className={`inline-flex min-h-10 shrink-0 cursor-pointer items-center gap-(--s-2) rounded-ap-pill px-(--s-4) text-(length:--text-callout) font-medium transition-[background-color,box-shadow,color] duration-(--t-base) ease-ap focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-accent/30 ${
-              activeTab === tab.id ? "bg-elevated text-label shadow-ap-sm" : "text-label-secondary hover:text-label"
-            }`}
+            className={`inline-flex min-h-10 shrink-0 cursor-pointer items-center gap-(--s-2) rounded-ap-pill px-(--s-4) text-(length:--text-callout) font-medium transition-[background-color,box-shadow,color] duration-(--t-base) ease-ap focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-accent/30 ${activeTab === tab.id ? "bg-elevated text-label shadow-ap-sm" : "text-label-secondary hover:text-label"
+              }`}
           >
             <span>{tab.label}</span>
             {tab.count !== null && tab.count > 0 && (
               <span
-                className={`rounded-full px-2 text-(length:--text-caption) ${
-                  tab.highlight ? "bg-accent text-accent-contrast" : "bg-accent-soft text-accent"
-                }`}
+                className={`rounded-full px-2 text-(length:--text-caption) ${tab.highlight ? "bg-accent text-accent-contrast" : "bg-accent-soft text-accent"
+                  }`}
               >
                 {tab.count}
               </span>
@@ -864,9 +898,8 @@ const Debate1v1: React.FC = () => {
                 onChange={(e) => changeTarget(e.target.value)}
                 aria-invalid={targetError ? true : undefined}
                 aria-describedby={targetError ? "d1v1-target-error" : undefined}
-                className={`${fieldClass} font-mono uppercase tracking-wide placeholder:font-sans placeholder:normal-case placeholder:tracking-normal ${
-                  targetError ? "ring-2 ring-ap-danger/50" : ""
-                }`}
+                className={`${fieldClass} font-mono uppercase tracking-wide placeholder:font-sans placeholder:normal-case placeholder:tracking-normal ${targetError ? "ring-2 ring-ap-danger/50" : ""
+                  }`}
               />
               {targetError && (
                 <p id="d1v1-target-error" role="alert" data-testid="challenge-target-error" className="mt-(--s-1) text-(length:--text-caption) text-ap-danger">
@@ -1105,11 +1138,10 @@ const Debate1v1: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setP2pVisibility("public")}
-                className={`rounded-xl border p-3 text-left transition-all cursor-pointer ${
-                  p2pVisibility === "public"
+                className={`rounded-xl border p-3 text-left transition-all cursor-pointer ${p2pVisibility === "public"
                     ? "border-emerald-500 bg-emerald-50/80 dark:bg-emerald-950/40 ring-2 ring-emerald-500/20"
                     : "border-slate-200 dark:border-slate-700 hover:border-slate-300"
-                }`}
+                  }`}
               >
                 <p className="text-xs font-bold text-slate-900 dark:text-slate-100">Công khai</p>
                 <p className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">
@@ -1119,11 +1151,10 @@ const Debate1v1: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setP2pVisibility("private")}
-                className={`rounded-xl border p-3 text-left transition-all cursor-pointer ${
-                  p2pVisibility === "private"
+                className={`rounded-xl border p-3 text-left transition-all cursor-pointer ${p2pVisibility === "private"
                     ? "border-[#0B5ED7] bg-blue-50/80 dark:bg-blue-950/40 ring-2 ring-[#0B5ED7]/20"
                     : "border-slate-200 dark:border-slate-700 hover:border-slate-300"
-                }`}
+                  }`}
               >
                 <p className="text-xs font-bold text-slate-900 dark:text-slate-100">Riêng tư</p>
                 <p className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">
@@ -1183,6 +1214,12 @@ const Debate1v1: React.FC = () => {
           />
         </div>
       </Modal>
+
+      <OutOfPassesDialog
+        open={outOfPasses !== null}
+        currentPasses={outOfPasses?.currentPasses ?? null}
+        onClose={() => setOutOfPasses(null)}
+      />
     </div>
   );
 };
