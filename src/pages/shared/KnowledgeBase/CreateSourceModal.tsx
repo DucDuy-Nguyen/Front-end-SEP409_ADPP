@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { Download, FileSpreadsheet, Loader2, Plus, Trash2, Upload, X } from "lucide-react";
 import { TOPIC_CATEGORIES } from "../../../constants/topicCategories";
 import type {
@@ -12,8 +12,14 @@ interface CreateSourceModalProps {
   isOpen: boolean;
   isAdmin: boolean;
   onClose: () => void;
-  onSubmit: (payload: CreateKnowledgeSourceRequest) => Promise<void>;
-  onUploadFile?: (payload: UploadKnowledgeSourceRequest) => Promise<void>;
+  onSubmit: (
+    payload: CreateKnowledgeSourceRequest,
+    onUploadProgress?: (percent: number) => void
+  ) => Promise<void>;
+  onUploadFile?: (
+    payload: UploadKnowledgeSourceRequest,
+    onUploadProgress?: (percent: number) => void
+  ) => Promise<void>;
   onDownloadTemplate?: () => Promise<void>;
 }
 
@@ -47,9 +53,60 @@ const CreateSourceModal: React.FC<CreateSourceModalProps> = ({
   const [chunkOverlap, setChunkOverlap] = useState(1);
   const [autoApprove, setAutoApprove] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [progress, setProgress] = useState(0);
+  const [progressStage, setProgressStage] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const progressTimerRef = useRef<number | null>(null);
+
+  const stopProgressTimer = () => {
+    if (progressTimerRef.current !== null) {
+      window.clearInterval(progressTimerRef.current);
+      progressTimerRef.current = null;
+    }
+  };
+
+  useEffect(() => {
+    return () => stopProgressTimer();
+  }, []);
 
   if (!isOpen) return null;
+
+  const startProcessingProgress = (initialPercent: number) => {
+    setProgress(initialPercent);
+    setProgressStage("Đang gửi dữ liệu lên máy chủ...");
+    stopProgressTimer();
+    progressTimerRef.current = window.setInterval(() => {
+      setProgress((prev) => {
+        if (prev >= 92) return prev;
+        const step = prev < 50 ? 5 : prev < 75 ? 3 : 1;
+        const next = Math.min(92, prev + step);
+        if (next >= 75) {
+          setProgressStage("Đang tạo vector embedding & cập nhật kho RAG...");
+        } else if (next >= 45) {
+          setProgressStage("Đang tách đoạn & kiểm tra trùng lặp dữ kiện...");
+        }
+        return next;
+      });
+    }, 350);
+  };
+
+  const handleUploadByteProgress = (uploadPercent: number) => {
+    // Map network upload (0..100%) to 5..45%, leaving 45..100% for server chunking + embedding
+    const mapped = Math.min(45, Math.max(5, Math.round(5 + uploadPercent * 0.4)));
+    setProgress((prev) => Math.max(prev, mapped));
+    if (uploadPercent >= 100) {
+      setProgressStage("Đang tách đoạn & kiểm tra trùng lặp dữ kiện...");
+    } else {
+      setProgressStage(`Đang tải tài liệu lên máy chủ (${uploadPercent}%)...`);
+    }
+  };
+
+  const finishProgress = async () => {
+    stopProgressTimer();
+    setProgress(100);
+    setProgressStage("Hoàn tất nạp tài liệu!");
+    await new Promise((resolve) => window.setTimeout(resolve, 350));
+  };
 
   const isTabularFile =
     selectedFile != null &&
@@ -100,21 +157,29 @@ const CreateSourceModal: React.FC<CreateSourceModalProps> = ({
       }
 
       setSubmitting(true);
+      startProcessingProgress(5);
       try {
-        await onUploadFile({
-          file: selectedFile,
-          topic,
-          title: title.trim() || null,
-          url: url.trim() || null,
-          citation: citation.trim() || null,
-          publishedDate: publishedDate || null,
-          autoApprove: isAdmin ? autoApprove : false,
-          chunkSentences,
-          chunkOverlap,
-        });
+        await onUploadFile(
+          {
+            file: selectedFile,
+            topic,
+            title: title.trim() || null,
+            url: url.trim() || null,
+            citation: citation.trim() || null,
+            publishedDate: publishedDate || null,
+            autoApprove: isAdmin ? autoApprove : false,
+            chunkSentences,
+            chunkOverlap,
+          },
+          handleUploadByteProgress
+        );
+        await finishProgress();
         setSelectedFile(null);
         onClose();
       } catch (err) {
+        stopProgressTimer();
+        setProgress(0);
+        setProgressStage("");
         const msg = err instanceof Error ? err.message : "Không thể nạp file tài liệu.";
         setError(msg);
       } finally {
@@ -160,10 +225,15 @@ const CreateSourceModal: React.FC<CreateSourceModalProps> = ({
     };
 
     setSubmitting(true);
+    startProcessingProgress(10);
     try {
-      await onSubmit(payload);
+      await onSubmit(payload, handleUploadByteProgress);
+      await finishProgress();
       onClose();
     } catch (err) {
+      stopProgressTimer();
+      setProgress(0);
+      setProgressStage("");
       const msg = err instanceof Error ? err.message : "Không thể nạp nguồn tài liệu mới.";
       setError(msg);
     } finally {
@@ -194,8 +264,9 @@ const CreateSourceModal: React.FC<CreateSourceModalProps> = ({
           <button
             type="button"
             onClick={onClose}
+            disabled={submitting}
             aria-label="Đóng"
-            className="p-2 rounded-xl text-slate-400 hover:text-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+            className="p-2 rounded-xl text-slate-400 hover:text-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-40 cursor-pointer"
           >
             <X size={18} />
           </button>
@@ -550,6 +621,32 @@ const CreateSourceModal: React.FC<CreateSourceModalProps> = ({
             </label>
           )}
 
+          {submitting && (
+            <div
+              role="progressbar"
+              aria-valuenow={progress}
+              aria-valuemin={0}
+              aria-valuemax={100}
+              className="p-3.5 rounded-xl bg-emerald-50/80 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800/60 space-y-2"
+            >
+              <div className="flex items-center justify-between gap-2 text-xs">
+                <span className="font-semibold text-emerald-900 dark:text-emerald-200 inline-flex items-center gap-1.5">
+                  <Loader2 size={13} className="animate-spin text-[#008A64] dark:text-emerald-400" />
+                  <span>{progressStage || "Đang xử lý tài liệu..."}</span>
+                </span>
+                <span className="font-bold tabular-nums text-[#008A64] dark:text-emerald-300">
+                  {progress}%
+                </span>
+              </div>
+              <div className="h-2 w-full rounded-full bg-emerald-200/70 dark:bg-emerald-900/60 overflow-hidden">
+                <div
+                  className="h-full rounded-full bg-[#008A64] dark:bg-emerald-400 transition-all duration-300 ease-out"
+                  style={{ width: `${progress}%` }}
+                />
+              </div>
+            </div>
+          )}
+
           <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-100 dark:border-slate-800">
             <button
               type="button"
@@ -565,7 +662,7 @@ const CreateSourceModal: React.FC<CreateSourceModalProps> = ({
               className="inline-flex items-center gap-2 px-5 py-2 rounded-xl bg-[#008A64] hover:bg-[#007457] disabled:opacity-60 text-white text-xs font-bold shadow-sm cursor-pointer"
             >
               {submitting && <Loader2 size={14} className="animate-spin" />}
-              <span>{submitting ? "Đang nạp dữ liệu..." : "Nạp nguồn tài liệu"}</span>
+              <span>{submitting ? `Đang nạp dữ liệu (${progress}%)...` : "Nạp nguồn tài liệu"}</span>
             </button>
           </div>
         </form>

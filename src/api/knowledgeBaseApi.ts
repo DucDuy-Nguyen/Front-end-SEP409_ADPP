@@ -35,12 +35,22 @@ const knowledgeBaseApi = {
     }),
 
   createSource: (
-    data: CreateKnowledgeSourceRequest
+    data: CreateKnowledgeSourceRequest,
+    onUploadProgress?: (percent: number) => void
   ): Promise<ApiResponse<CreateKnowledgeSourceResponse>> =>
-    axiosClient.post("/knowledge-base/sources", data),
+    axiosClient.post("/knowledge-base/sources", data, {
+      onUploadProgress: onUploadProgress
+        ? (evt) => {
+            if (evt.total && evt.total > 0) {
+              onUploadProgress(Math.min(100, Math.round((evt.loaded * 100) / evt.total)));
+            }
+          }
+        : undefined,
+    }),
 
   uploadSourceFile: (
-    data: UploadKnowledgeSourceRequest
+    data: UploadKnowledgeSourceRequest,
+    onUploadProgress?: (percent: number) => void
   ): Promise<ApiResponse<UploadKnowledgeSourceResponse>> => {
     const formData = new FormData();
     formData.append("file", data.file);
@@ -54,6 +64,13 @@ const knowledgeBaseApi = {
     if (data.chunkOverlap != null) formData.append("chunkOverlap", String(data.chunkOverlap));
     return axiosClient.post("/knowledge-base/sources/upload", formData, {
       headers: { "Content-Type": "multipart/form-data" },
+      onUploadProgress: onUploadProgress
+        ? (evt) => {
+            if (evt.total && evt.total > 0) {
+              onUploadProgress(Math.min(100, Math.round((evt.loaded * 100) / evt.total)));
+            }
+          }
+        : undefined,
     });
   },
 

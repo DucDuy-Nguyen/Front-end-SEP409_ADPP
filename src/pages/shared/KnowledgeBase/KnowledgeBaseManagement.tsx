@@ -172,11 +172,9 @@ const KnowledgeBaseManagement: React.FC = () => {
   const [editingFact, setEditingFact] = useState<FactCardItem | null>(null);
   const [busyAction, setBusyAction] = useState(false);
 
+  // Sticky notification banner: stays visible until user clicks X or triggers a new action
   const showToast = (type: "success" | "error", text: string) => {
     setToast({ type, text });
-    window.setTimeout(() => {
-      setToast((prev) => (prev?.text === text ? null : prev));
-    }, 4000);
   };
 
   const fetchStats = useCallback(async () => {
@@ -323,20 +321,24 @@ const KnowledgeBaseManagement: React.FC = () => {
     ]);
   };
 
-  const handleCreateSource = async (payload: CreateKnowledgeSourceRequest) => {
+  const handleCreateSource = async (
+    payload: CreateKnowledgeSourceRequest,
+    onUploadProgress?: (percent: number) => void
+  ) => {
+    setToast(null);
     try {
-      const res = await knowledgeBaseApi.createSource(payload);
+      const res = await knowledgeBaseApi.createSource(payload, onUploadProgress);
       if (!res.success) {
         throw new Error(res.message || "Không thể nạp nguồn tài liệu.");
       }
       const createdFacts = res.data?.created_facts ?? 0;
       const skippedDups = res.data?.skipped_duplicates ?? 0;
-      showToast(
-        "success",
-        `Đã nạp nguồn thành công (${createdFacts} dữ kiện được tạo${skippedDups > 0 ? `, bỏ qua ${skippedDups} dữ kiện trùng lặp` : ""}).`
-      );
       setSourcesPage(1);
       await refreshAll();
+      showToast(
+        "success",
+        `Đã nạp nguồn "${payload.title}" thành công (${createdFacts} dữ kiện được tạo${skippedDups > 0 ? `, bỏ qua ${skippedDups} dữ kiện trùng lặp` : ""}).`
+      );
     } catch (err) {
       const info = extractApiError(err, "Lỗi khi nạp nguồn tài liệu.");
       if (info.is503) setServiceBanner(info);
@@ -344,9 +346,13 @@ const KnowledgeBaseManagement: React.FC = () => {
     }
   };
 
-  const handleUploadSourceFile = async (payload: UploadKnowledgeSourceRequest) => {
+  const handleUploadSourceFile = async (
+    payload: UploadKnowledgeSourceRequest,
+    onUploadProgress?: (percent: number) => void
+  ) => {
+    setToast(null);
     try {
-      const res = await knowledgeBaseApi.uploadSourceFile(payload);
+      const res = await knowledgeBaseApi.uploadSourceFile(payload, onUploadProgress);
       if (!res.success) {
         throw new Error(res.message || "Không thể nạp file tài liệu.");
       }
@@ -360,12 +366,12 @@ const KnowledgeBaseManagement: React.FC = () => {
       ]
         .filter(Boolean)
         .join(", ");
+      setSourcesPage(1);
+      await refreshAll();
       showToast(
         "success",
         `Đã nhập "${payload.file.name}": ${createdSources} nguồn, ${createdFacts} dữ kiện${skippedNotes ? ` (${skippedNotes})` : ""}.`
       );
-      setSourcesPage(1);
-      await refreshAll();
     } catch (err) {
       const info = extractApiError(err, "Lỗi khi tải lên file tài liệu.");
       if (info.is503) setServiceBanner(info);

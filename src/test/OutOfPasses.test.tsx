@@ -41,7 +41,7 @@ describe("OutOfPassesDialog", () => {
 
   it("is a labelled alert dialog; the focus starts on 'Mua thêm lượt' and stays inside", () => {
     renderDialog();
-    const dialog = screen.getByRole("alertdialog", { name: "Bạn đã hết lượt Tranh biện AI" });
+    const dialog = screen.getByRole("alertdialog", { name: "Bạn đã hết lượt tranh biện" });
     const buy = screen.getByRole("button", { name: "Mua thêm lượt" });
     const later = screen.getByRole("button", { name: "Để sau" });
     expect(buy).toHaveFocus();
@@ -61,7 +61,7 @@ describe("OutOfPassesDialog", () => {
 
   it("leaves the pass count out when unknown; renders nothing when closed", () => {
     renderDialog({ currentPasses: null });
-    expect(screen.getByRole("alertdialog")).toHaveTextContent("Mỗi phiên tranh biện với AI dùng 1 lượt.");
+    expect(screen.getByRole("alertdialog")).toHaveTextContent("Mỗi phiên tranh biện dùng 1 lượt.");
     expect(screen.getByRole("alertdialog")).not.toHaveTextContent("Bạn đang có");
   });
 });
