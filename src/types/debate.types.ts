@@ -137,6 +137,8 @@ export interface CreateAiPracticeSessionRequest {
   difficulty?: string;
   enableRag?: boolean;
   turnTimeLimitSeconds?: number;
+  /** How the total is computed: "balanced" | "logic" | "evidence" | "persuasion" (the Backend defaults to "balanced"). */
+  scoringPreset?: string;
 }
 
 export interface CreateP2pSessionRequest {
@@ -302,6 +304,8 @@ export interface DebateSessionResponse {
   difficulty?: string;
   /** The difficulty chosen for this session. The Backend does not send it yet. */
   sessionDifficulty?: string;
+  /** How the session's total is computed; always sent, "balanced" by default. */
+  scoringPreset?: string;
   currentStage: BackendDebateStage | number;
   currentTurnSide: SystemDebateSide | number;
   status: BackendSessionStatus | number;

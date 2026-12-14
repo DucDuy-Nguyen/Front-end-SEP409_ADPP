@@ -195,6 +195,19 @@ describe("DebateResult without the room's state (F5 in a new tab, history, share
     expect(screen.getByText("Dự án có tổng cộng 40 lớp tập huấn")).toBeInTheDocument();
   });
 
+  it("shows how the total was computed next to the score: the session's preset, 'Cân bằng' when it has none", async () => {
+    const withPreset = session([{ userId: 1, side: 2 }, { userId: null, side: 1, isAI: true }]);
+    mockGetSessionDetails.mockResolvedValue({ ...withPreset, data: { ...withPreset.data, scoringPreset: "logic" } });
+    const { unmount } = renderResult();
+    expect(await screen.findByTestId("scoring-preset-label")).toHaveTextContent("Tính theo: Ưu tiên Logic");
+    unmount();
+
+    mockGetSessionDetails.mockResolvedValue(withPreset);
+
+    renderResult();
+    expect(await screen.findByTestId("scoring-preset-label")).toHaveTextContent("Tính theo: Cân bằng");
+  });
+
   it("shows a clear error with a retry when the result cannot be loaded, and the result once it can", async () => {
     mockGetEvaluation.mockRejectedValueOnce({ success: false, status: 404, message: "No evaluation found for this debate session." });
     renderResult();

@@ -18,6 +18,7 @@ import {
 import { debateApi, topicApi } from "../../../api";
 import { emitGlobalToast } from "../../../components/common/GlobalAlertToaster";
 import PracticeStartPanel, { type AIDifficultyLevel } from "../../../components/debate/practice/PracticeStartPanel";
+import { DEFAULT_SCORING_PRESET, isScoringPresetError, type ScoringPresetValue } from "../../../constants/scoringPreset";
 import { DebateHistoryItemDto, Topic } from "../../../types";
 import { readActiveDebateSession } from "../../../hooks/useDebateNavigationGuard";
 import { TOPIC_CATEGORIES, normalizeTopicCategory } from "../../../constants/topicCategories";
@@ -139,6 +140,8 @@ const DebatePractice: React.FC = () => {
   const [customMotion, setCustomMotion] = useState("");
   const [customCategory, setCustomCategory] = useState<string>("technology");
   const [customError, setCustomError] = useState<string | null>(null);
+  // A refused scoring preset (400 "Kiểu tính điểm không hợp lệ..."): shown under the start panel
+  const [startError, setStartError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   // Read synchronously: two quick clicks must not create two sessions
   const submittingRef = useRef(false);
@@ -271,7 +274,12 @@ const DebatePractice: React.FC = () => {
   };
 
   /** Custom session: started with the typed motion and the chosen category. */
-  const startCustomSession = async (side: "PRO" | "CON", difficulty: AIDifficultyLevel, enableRag = true) => {
+  const startCustomSession = async (
+    side: "PRO" | "CON",
+    difficulty: AIDifficultyLevel,
+    enableRag = true,
+    scoringPreset: ScoringPresetValue = DEFAULT_SCORING_PRESET
+  ) => {
     if (submittingRef.current) return;
     const trimmed = customMotion.trim();
     const localError = validateCustomMotionLocal(trimmed);
@@ -290,6 +298,7 @@ const DebatePractice: React.FC = () => {
     submittingRef.current = true;
     setSubmitting(true);
     setCustomError(null);
+    setStartError(null);
     try {
       const res = await debateApi.createAiPracticeSession({
         title: trimmed.slice(0, 100),
@@ -300,6 +309,7 @@ const DebatePractice: React.FC = () => {
         difficulty: BACKEND_DIFFICULTY[difficulty],
         enableRag,
         turnTimeLimitSeconds: 180,
+        scoringPreset,
       });
       if (getInsufficientPasses(res)) throw res;
       const sessionId = res?.data?.sessionId;
@@ -316,7 +326,9 @@ const DebatePractice: React.FC = () => {
       }
       const e = err as { message?: string; response?: { data?: { message?: string } } };
       const apiMsg = e.response?.data?.message || e.message || "Lỗi khởi tạo phiên tranh biện với máy chủ.";
-      setCustomError(apiMsg);
+      // A refused scoring preset is about the choice in the panel: its message goes under the panel
+      if (isScoringPresetError(apiMsg)) setStartError(apiMsg);
+      else setCustomError(apiMsg);
       emitGlobalToast(apiMsg, "error");
       submittingRef.current = false;
       setSubmitting(false);
@@ -507,8 +519,10 @@ const DebatePractice: React.FC = () => {
               <PracticeStartPanel
                 idPrefix="custom"
                 submitting={submitting}
-                error={null}
-                onStart={(side, difficulty, enableRag) => void startCustomSession(side, difficulty, enableRag)}
+                error={startError}
+                onStart={(side, difficulty, enableRag, scoringPreset) =>
+                  void startCustomSession(side, difficulty, enableRag, scoringPreset)
+                }
               />
             </div>
           )}
