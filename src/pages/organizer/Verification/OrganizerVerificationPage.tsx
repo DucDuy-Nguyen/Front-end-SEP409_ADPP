@@ -1,7 +1,6 @@
 import React, { useCallback, useEffect, useState } from "react";
 import {
   ShieldCheck,
-  Award,
   Upload,
   FileText,
   CheckCircle2,
@@ -20,30 +19,6 @@ import type {
   MyOrganizerVerificationOverviewResponse,
   VerificationOrgGroup,
 } from "../../../types/organizerVerification.types";
-
-interface DocSlot {
-  docType: string;
-  label: string;
-}
-
-const TIER2_JUDGING_SLOTS: DocSlot[] = [
-  {
-    docType: "ADJUDICATOR_CERT",
-    label: "Chứng chỉ / Giấy chứng nhận Giám khảo (WSDC, BP, AP, VDO, Trường Teen...)",
-  },
-  {
-    docType: "JUDGING_TRACK_RECORD",
-    label: "Minh chứng kinh nghiệm chấm giải / thành tích tranh biện",
-  },
-  {
-    docType: "ACADEMIC_CREDENTIAL",
-    label: "Thẻ Giảng viên / Giáo viên hoặc xác nhận chuyên môn",
-  },
-  {
-    docType: "JUDGE_PANEL_DECISION",
-    label: "Quyết định thành lập Ban Giám khảo / Hội đồng chuyên môn",
-  },
-];
 
 const ORG_TYPE_LABELS: Record<string, string> = {
   Individual: "Cá nhân",
@@ -113,9 +88,9 @@ const OrganizerVerificationPage: React.FC = () => {
   const [tier1Files, setTier1Files] = useState<File[]>([]);
 
   // Tier 2 state (multiple files per judging doc type)
-  const [requestJudging, setRequestJudging] = useState(false);
+  const [requestJudging] = useState(false);
   const [judgingSummary, setJudgingSummary] = useState("");
-  const [codeOfConduct, setCodeOfConduct] = useState(false);
+  const [codeOfConduct] = useState(false);
   const [tier2FilesByType, setTier2FilesByType] = useState<Record<string, File[]>>({});
 
   const loadOverview = useCallback(async () => {
@@ -182,22 +157,6 @@ const OrganizerVerificationPage: React.FC = () => {
 
   const handleRemoveTier1File = (idx: number) => {
     setTier1Files((prev) => prev.filter((_, i) => i !== idx));
-  };
-
-  const handleAddTier2Files = (docType: string, fileList: FileList | null) => {
-    if (!fileList || fileList.length === 0) return;
-    const incoming = Array.from(fileList);
-    setTier2FilesByType((prev) => ({
-      ...prev,
-      [docType]: [...(prev[docType] || []), ...incoming],
-    }));
-  };
-
-  const handleRemoveTier2File = (docType: string, idx: number) => {
-    setTier2FilesByType((prev) => ({
-      ...prev,
-      [docType]: (prev[docType] || []).filter((_, i) => i !== idx),
-    }));
   };
 
   const handlePreviewMyDoc = async (docId: number) => {

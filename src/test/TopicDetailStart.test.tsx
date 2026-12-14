@@ -217,8 +217,8 @@ describe("TopicDetail: starting a debate", () => {
 
     start();
 
-    const dialog = await screen.findByRole("alertdialog", { name: "Bạn đã hết lượt Tranh biện AI" });
-    expect(dialog).toHaveTextContent("Mỗi phiên tranh biện với AI dùng 1 lượt. Bạn đang có 0 lượt.");
+    const dialog = await screen.findByRole("alertdialog", { name: "Bạn đã hết lượt tranh biện" });
+    expect(dialog).toHaveTextContent("Mỗi phiên tranh biện dùng 1 lượt. Bạn đang có 0 lượt.");
     expect(screen.getByTestId("out-of-passes-buy")).toHaveFocus();
     expect(screen.queryByTestId("topic-start-error")).not.toBeInTheDocument();
     expect(screen.queryByTestId("room-url")).not.toBeInTheDocument();

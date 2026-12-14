@@ -97,7 +97,6 @@ function renderAuditDetails(item: AuditLogItem): string {
     }
     if (item.action === "ORGANIZER_VERIFICATION_APPROVED") {
       const email = String(d.email ?? d.Email ?? "");
-      const grantJudging = Boolean(d.grantJudging);
       const note = d.reviewNote ?? d.ReviewNote;
       const tierText = "Ban tổ chức đã xác minh";
       return `Đã phê duyệt hồ sơ của ${email || "Ban tổ chức"} (${tierText})${note ? ` | Ghi chú: ${String(note)}` : ""}`;

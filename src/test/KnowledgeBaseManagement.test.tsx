@@ -177,7 +177,8 @@ describe("KnowledgeBaseManagement", () => {
           sourceType: "document",
           title: "Nghiên cứu AI 2026",
           rawText: "Câu 1. Câu 2. Câu 3.",
-        })
+        }),
+        expect.any(Function)
       );
     });
 
@@ -208,10 +209,10 @@ describe("KnowledgeBaseManagement", () => {
       user: {
         userId: 11,
         email: "org1@fpt.edu.vn",
-        fullName: "Org Tier 1",
+        fullName: "Org Unverified",
         role: "Organizer",
         roles: ["Organizer"],
-        organizerVerificationStatus: "Verified",
+        organizerVerificationStatus: "Unverified",
         canJudgeMatches: false,
       },
     } as ReturnType<typeof useAuth>);

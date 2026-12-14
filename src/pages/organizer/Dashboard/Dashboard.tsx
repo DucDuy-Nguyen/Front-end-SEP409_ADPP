@@ -1,6 +1,6 @@
 import React, { useCallback, useContext, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
-import { AlertCircle, Award, CheckCircle2, ChevronRight, ClipboardCheck, Clock, Gavel, RefreshCw, ShieldAlert, ShieldCheck, Trophy } from "lucide-react";
+import { AlertCircle, CheckCircle2, ChevronRight, ClipboardCheck, Clock, Gavel, RefreshCw, ShieldAlert, ShieldCheck, Trophy } from "lucide-react";
 import organizerApi from "../../../api/organizerApi";
 import organizerVerificationApi from "../../../api/organizerVerificationApi";
 import { AuthContext } from "../../../context/AuthContext";
