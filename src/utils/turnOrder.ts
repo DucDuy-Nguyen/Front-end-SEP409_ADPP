@@ -60,6 +60,23 @@ export function getAiTurnsAfterLearnerTurn(learnerTurn: number, aiSide: BackendD
   return turns;
 }
 
+/**
+ * The learner turns the AI has not heard yet when it plays `aiTurnIndex`: every learner turn after the AI's previous
+ * turn, in order. Two when the learner spoke twice in a row:
+ *
+ *   learner CON / AI PRO : before 2 → [1] · before 5 → [3, 4] (rebuttal and closing)
+ *   learner PRO / AI CON : before 1 → [0] · before 3 → [2]    · before 4 → [] (its own turn 3 came just before)
+ */
+export function getLearnerTurnsBeforeAiTurn(aiTurnIndex: number, aiSide: BackendDebateSide): number[] {
+  const previousAiTurn = Math.max(
+    -1,
+    ...TURN_ORDER.filter((t) => t.side === aiSide && t.turnIndex < aiTurnIndex).map((t) => t.turnIndex)
+  );
+  return TURN_ORDER.filter(
+    (t) => t.side !== aiSide && t.turnIndex > previousAiTurn && t.turnIndex < aiTurnIndex
+  ).map((t) => t.turnIndex);
+}
+
 /** What the Backend says about the session right after a turn was recorded. */
 export interface BackendTurnState {
   completed: boolean;

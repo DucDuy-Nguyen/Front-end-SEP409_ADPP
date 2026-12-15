@@ -186,6 +186,7 @@ import {
 import {
   getAiTurnsAfterLearnerTurn,
   getAiTurnsFromBackendState,
+  getLearnerTurnsBeforeAiTurn,
   getTurnEntry,
   getTurnIndex,
   readBackendTurnState,
@@ -226,8 +227,48 @@ interface AiTurnContext {
   aiTurnIndex: number;
   /** Fallback only (no Backend session): AI turns that follow back-to-back. Otherwise the Backend decides. */
   remainingAiTurns: number[];
-  /** Learner speech sent with the FIRST AI turn of the chain only (`turn_index` is the opponent service's, 1-based). */
-  learnerSpeech?: { turn_index: number; round_type: DebateRoundType; text: string; skipped?: boolean };
+  /**
+   * The learner speech just submitted, set on the FIRST AI turn of the chain only (`turn_index` is the opponent
+   * service's, 1-based). Its message may not be in the chat state yet; the other unheard turns are read from the chat.
+   */
+  learnerSpeech?: LearnerSpeech;
+}
+
+type LearnerSpeech = { turn_index: number; round_type: DebateRoundType; text: string; skipped?: boolean };
+
+/** The notices that stand in for a learner turn nobody spoke: the AI is told the turn was skipped. */
+const SKIPPED_TURN_TEXTS = new Set(["(Thí sinh chủ động bỏ lượt)", "(Thí sinh không đưa ra phát biểu - Hết thời gian)"]);
+
+/**
+ * `new_learner_speeches` of an AI turn: EVERY learner turn after the AI's previous turn, by turn_index. When the AI is
+ * PRO, the learner's rebuttal (4) and closing (5) both precede the AI's closing (6); the rebuttal is read from the chat
+ * (so it also works after a reload), the speech just submitted from `ctx`, with the text sent to the Backend.
+ */
+function buildNewLearnerSpeeches(
+  ctx: AiTurnContext,
+  aiSide: BackendDebateSide,
+  chat: DebateRoomMessage[]
+): LearnerSpeech[] {
+  const speeches: LearnerSpeech[] = [];
+  for (const turnIndex of getLearnerTurnsBeforeAiTurn(ctx.aiTurnIndex, aiSide)) {
+    const opponentIndex = toOpponentTurnIndex(turnIndex);
+    if (ctx.learnerSpeech?.turn_index === opponentIndex) {
+      speeches.push(ctx.learnerSpeech);
+      continue;
+    }
+    const { round, stage } = getTurnEntry(turnIndex);
+    const message = [...chat].reverse().find((m) => m.speaker === "Debater" && m.roundNumber === round);
+    if (!message?.content) continue;
+    speeches.push({
+      turn_index: opponentIndex,
+      round_type: stage,
+      text: message.content,
+      ...(SKIPPED_TURN_TEXTS.has(message.content.trim()) ? { skipped: true } : {}),
+    });
+  }
+  // The speech just submitted is always sent, even if the table does not list it
+  if (ctx.learnerSpeech && !speeches.includes(ctx.learnerSpeech)) speeches.push(ctx.learnerSpeech);
+  return speeches.sort((a, b) => a.turn_index - b.turn_index);
 }
 
 /** Everything needed to (re)run the evaluation of one submitted turn. */
@@ -3815,7 +3856,7 @@ const DebateRoom: React.FC = () => {
               () =>
                 requestOpponentTurn(opponentSessionId, {
                   turn_index: toOpponentTurnIndex(ctx.aiTurnIndex),
-                  new_learner_speeches: ctx.learnerSpeech ? [ctx.learnerSpeech] : [],
+                  new_learner_speeches: buildNewLearnerSpeeches(ctx, aiSide, messagesRef.current),
                 }),
               { isCancelled: () => unmountedRef.current }
             );

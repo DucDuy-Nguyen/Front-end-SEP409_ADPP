@@ -6,6 +6,7 @@ import {
   TURN_ORDER,
   getAiTurnsAfterLearnerTurn,
   getAiTurnsFromBackendState,
+  getLearnerTurnsBeforeAiTurn,
   getTurnIndex,
   readBackendTurnState,
   toOpponentTurnIndex,
@@ -67,6 +68,16 @@ describe("TURN_ORDER (shared with the Backend: CON speaks first in the closing r
     expect([0, 2, 5].map((t) => getAiTurnsAfterLearnerTurn(t, "con"))).toEqual([[1], [3, 4], []]);
     // learner CON / AI PRO
     expect([1, 3, 4].map((t) => getAiTurnsAfterLearnerTurn(t, "pro"))).toEqual([[2], [], [5]]);
+  });
+
+  it("lists the learner turns the AI has not heard yet, two when the learner spoke twice in a row", () => {
+    // AI PRO: the learner's rebuttal (3) and closing (4) both come before the AI's closing (5)
+    expect(getLearnerTurnsBeforeAiTurn(2, "pro")).toEqual([1]);
+    expect(getLearnerTurnsBeforeAiTurn(5, "pro")).toEqual([3, 4]);
+    // AI CON: one learner turn before each chain, none before the second AI turn of 3 → 4
+    expect(getLearnerTurnsBeforeAiTurn(1, "con")).toEqual([0]);
+    expect(getLearnerTurnsBeforeAiTurn(3, "con")).toEqual([2]);
+    expect(getLearnerTurnsBeforeAiTurn(4, "con")).toEqual([]);
   });
 
   it("reads the next turn from the Backend session instead of guessing", () => {
@@ -181,8 +192,12 @@ describe("DebateRoom sends the right turn_index in every round", () => {
     expect(requestedTurns()).toEqual([
       { turn: 1, speeches: [] },
       { turn: 3, speeches: [[2, "opening"]] },
-      { turn: 6, speeches: [[5, "closing"]] },
+      // The rebuttal (4) had no AI turn after it: it is sent with the closing (5), else the service answers 409
+      { turn: 6, speeches: [[4, "rebuttal"], [5, "closing"]] },
     ]);
+    const closingSpeeches = mockGenerateOpponentTurn.mock.calls[2][1].new_learner_speeches;
+    expect(closingSpeeches.map((sp: { text: string }) => sp.text)).toEqual(["CON phản biện", "CON kết luận"]);
+    expect(closingSpeeches.some((sp: { skipped?: boolean }) => sp.skipped)).toBe(false);
     expect(screen.getByTestId("debate-completed-banner")).toBeInTheDocument();
     // Closing order in the chat: the learner (CON, turn 5) before the AI (PRO, turn 6)
     expect(isBefore("CON kết luận", "Lượt AI số 6")).toBe(true);
