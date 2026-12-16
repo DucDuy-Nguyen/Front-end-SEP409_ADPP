@@ -27,6 +27,7 @@ import {
   formatAiHintContent,
   type SuggestedEvidenceItem,
 } from "../../../utils/aiHintFormatter";
+import { extractPriorityFocus, type PriorityFocus } from "../../../utils/priorityCoaching";
 import { useCredit } from "../../../hooks/useCredit";
 import OutOfPassesDialog from "../../../components/debate/OutOfPassesDialog";
 import { getInsufficientPasses, type InsufficientPassesInfo } from "../../../utils/debatePasses";
@@ -980,6 +981,15 @@ const DebateRoom: React.FC = () => {
       return raw ? (JSON.parse(raw) as SuggestedEvidenceItem[]) : [];
     } catch {
       return [];
+    }
+  });
+
+  // The hint's priority criterion (scoring preset logic / evidence / persuasion), kept like the text for a reload
+  const [aiHintPriority, setAiHintPriority] = useState<PriorityFocus | null>(() => {
+    try {
+      return extractPriorityFocus(JSON.parse(sessionStorage.getItem(AI_HINT_STORAGE_PREFIX + "priority_" + sessionId) ?? "null"));
+    } catch {
+      return null;
     }
   });
 
@@ -5420,6 +5430,23 @@ const DebateRoom: React.FC = () => {
           if (res?.success && res.data) {
             const extractedEvidence = extractSuggestedEvidence(res.data.hint);
             setAiHintEvidence(extractedEvidence);
+            const priority = extractPriorityFocus(res.data.hint);
+            setAiHintPriority(priority);
+            try {
+              // Only the part that is read back (priority_criterion + focus_criteria), for a reload of the room
+              const key = AI_HINT_STORAGE_PREFIX + "priority_" + sid;
+              const rawHint = res.data.hint as { priority_criterion?: unknown; focus_criteria?: unknown };
+              if (priority) {
+                sessionStorage.setItem(
+                  key,
+                  JSON.stringify({ priority_criterion: rawHint.priority_criterion, focus_criteria: rawHint.focus_criteria })
+                );
+              } else {
+                sessionStorage.removeItem(key);
+              }
+            } catch {
+              // Ignore storage errors
+            }
             setAiHintText(formatAiHintContent(res.data.hint, { includeEvidence: extractedEvidence.length === 0 }));
             setFreeHintStatus("idle");
           } else {
@@ -5465,7 +5492,8 @@ const DebateRoom: React.FC = () => {
   useEffect(() => clearHintRetry, [clearHintRetry, numSessionId]);
 
   // Show the free Rebuttal hint in Round 2 and keep it visible in Round 3 without making any new request
-  const showRebuttalHint = currentRound >= 2 && !isCompetition && (Boolean(aiHintText) || aiHintEvidence.length > 0);
+  const showRebuttalHint =
+    currentRound >= 2 && !isCompetition && (Boolean(aiHintText) || aiHintEvidence.length > 0 || aiHintPriority !== null);
   // Loading / failed: shown in place of the hint card, never on top of a hint already there (cached)
   const freeHintState: FreeHintState | null =
     currentRound === 2 && !isCompetition && !showRebuttalHint && freeHintStatus !== "idle"
@@ -5478,6 +5506,7 @@ const DebateRoom: React.FC = () => {
         label: "Gợi ý phản biện AI (Miễn phí)",
         content: aiHintText || "",
         suggestedEvidence: aiHintEvidence.length > 0 ? aiHintEvidence : undefined,
+        priorityFocus: aiHintPriority,
       },
     ]
     : [];

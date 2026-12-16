@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from "vitest";
-import { buildDebateResult, normalizeCriteria } from "../utils/debateScoring";
+import { buildDebateResult, criterionLabel, normalizeCriteria } from "../utils/debateScoring";
 import type { ArgumentEvaluationResult, RoundEvaluationResult, SessionEvaluationResult } from "../types";
 
 const round = (
@@ -149,5 +149,84 @@ describe("buildDebateResult", () => {
         lastTurnEvaluation: null,
       })
     ).toBeNull();
+  });
+});
+
+describe("criterion labels: one table (CRITERION_LABELS), case insensitive", () => {
+  it("maps every evaluator name to its Vietnamese label, an unknown name stays as it is", () => {
+    expect(criterionLabel("Logic")).toBe("Lập luận");
+    expect(criterionLabel("EVIDENCE")).toBe("Dẫn chứng");
+    expect(criterionLabel("relevance")).toBe("Tính liên quan");
+    expect(criterionLabel("Structure")).toBe("Cấu trúc");
+    expect(criterionLabel("persuasiveness")).toBe("Tính thuyết phục");
+    expect(criterionLabel("Sáng tạo")).toBe("Sáng tạo");
+  });
+});
+
+describe("criteria over the whole debate: the Backend's summary and each round, never a round's reasoning on the average", () => {
+  const rounds = [
+    round("closing", 7, [{ name: "Logic", score: 4, reasoning: "Kết luận gọn." }]),
+    round("opening", 6, [
+      { name: "Logic", score: 3, reasoning: "Mở đầu rõ." },
+      { name: "Evidence", score: 2, reasoning: "Thiếu nguồn." },
+    ]),
+    round("rebuttal", 5, [
+      { name: "Logic", score: 1, reasoning: "Bỏ sót phản biện." },
+      { name: "Evidence", score: 4, reasoning: "Có số liệu." },
+    ]),
+  ];
+  const session: SessionEvaluationResult = { overall_score: 6, stage_breakdown: {}, progress_trend: "" };
+  const build = (criteriaSummary?: Array<{ name: string; score: number; note: string }>) =>
+    buildDebateResult({ sessionId: "1", topicTitle: "t", sessionResult: session, roundResults: rounds, lastTurnEvaluation: null, criteriaSummary })!;
+
+  it("prefers the summary's score and note; the rounds come in round order with their own score and reasoning", () => {
+    const logic = build([{ name: "Logic", score: 2.7, note: "Lập luận chưa đều giữa các vòng." }]).criteria.find((c) => c.key === "logic")!;
+    expect(logic.score).toBe(2.7);
+    expect(logic.percent).toBe(54);
+    expect(logic.note).toBe("Lập luận chưa đều giữa các vòng.");
+    expect(logic.reasoning).toBe(""); // the average never carries one round's reasoning
+    expect(logic.rounds).toEqual([
+      { stage: "opening", label: "Mở đầu", score: 3, maxScore: 5, reasoning: "Mở đầu rõ." },
+      { stage: "rebuttal", label: "Phản biện", score: 1, maxScore: 5, reasoning: "Bỏ sót phản biện." },
+      { stage: "closing", label: "Kết luận", score: 4, maxScore: 5, reasoning: "Kết luận gọn." },
+    ]);
+  });
+
+  it("a criterion missing from the summary (older session, or left out): no note, the FE average, the rounds", () => {
+    const evidence = build([{ name: "Logic", score: 2.7, note: "x" }]).criteria.find((c) => c.key === "evidence")!;
+    expect(evidence.note).toBeNull();
+    expect(evidence.score).toBe(3);
+    expect(evidence.reasoning).toBe("");
+    expect(evidence.rounds?.map((r) => r.label)).toEqual(["Mở đầu", "Phản biện"]);
+    // An empty summary: every criterion lists its rounds
+    expect(build([]).criteria.every((c) => c.note === null)).toBe(true);
+  });
+
+  it("several lists: no reasoning is kept; one list (a round, a turn): its reasoning stays", () => {
+    const merged = normalizeCriteria([
+      [{ name: "Logic", score: 2, reasoning: "Vòng 1" }],
+      [{ name: "Logic", score: 4, reasoning: "Vòng 2" }],
+    ]);
+    expect(merged[0]).toMatchObject({ key: "logic", score: 3, reasoning: "" });
+    expect(normalizeCriteria([[{ name: "Logic", score: 4, reasoning: "Một vòng" }]])[0].reasoning).toBe("Một vòng");
+  });
+});
+
+describe("criteria summary without per-round lists (session-level criteria)", () => {
+  it("the summary's note replaces the session reasoning next to the average", () => {
+    const c = buildDebateResult({
+      sessionId: "1",
+      topicTitle: "t",
+      sessionResult: {
+        overall_score: 6,
+        stage_breakdown: {},
+        progress_trend: "",
+        criteria: [{ name: "Logic", score: 3, reasoning: "Một nhận xét" }],
+      },
+      roundResults: [],
+      lastTurnEvaluation: null,
+      criteriaSummary: [{ name: "Logic", score: 3.4, note: "Tóm tắt của BE" }],
+    })!.criteria.find((x) => x.key === "logic")!;
+    expect(c).toMatchObject({ score: 3.4, note: "Tóm tắt của BE", reasoning: "", rounds: [] });
   });
 });

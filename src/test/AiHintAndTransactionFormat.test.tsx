@@ -72,6 +72,7 @@ describe("formatAiHintContent", () => {
     const formatted = formatAiHintContent(hintObj);
     expect(formatted).toContain("💡 Luận điểm cốt lõi:\nHọc trực tuyến cần được chuẩn hóa.");
     expect(formatted).toContain("• Cải thiện hạ tầng số");
-    expect(formatted).toContain("📌 [Bằng chứng]: Thiếu dữ liệu định lượng");
+    // Criterion names go through the one label table (CRITERION_LABELS): "Bằng chứng" → "Dẫn chứng"
+    expect(formatted).toContain("📌 [Dẫn chứng]: Thiếu dữ liệu định lượng");
   });
 });

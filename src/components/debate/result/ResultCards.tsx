@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useId, useState } from "react";
 import { ChevronDown } from "lucide-react";
 import type { NormalizedCriterion } from "../../../utils/debateScoring";
 
@@ -11,12 +11,33 @@ export function firstSentence(text: string): string {
 
 const cardBase = "rounded-2xl border border-slate-300 dark:border-slate-800 bg-slate-100 dark:bg-[#081020]";
 
-/** One rubric criterion: score, bar, one line of the AI's reasoning; the full reasoning behind "Chi tiết". */
+/** Each round's score and reasoning of a criterion: "Mở đầu 3/5: …", in round order. */
+const CriterionRounds: React.FC<{ criterion: NormalizedCriterion; id?: string }> = ({ criterion: c, id }) => (
+  <ul id={id} data-testid={`criterion-rounds-${c.key}`} className="space-y-1.5">
+    {(c.rounds ?? []).map((r) => (
+      <li key={r.stage} className="text-[13px] leading-relaxed text-slate-700 dark:text-slate-300">
+        <span className="font-semibold text-slate-900 dark:text-slate-100">
+          {r.label} {r.score === null ? "—" : `${r.score}/${r.maxScore}`}
+        </span>
+        {r.reasoning ? `: ${r.reasoning}` : ""}
+      </li>
+    ))}
+  </ul>
+);
+
+/**
+ * One rubric criterion: score and bar. Over the whole debate: the Backend's note as the main line and each round's
+ * reasoning behind "Chi tiết", or the rounds at once when there is no note. A single round: its own reasoning.
+ */
 export const CriterionCard: React.FC<{ criterion: NormalizedCriterion }> = ({ criterion: c }) => {
+  const [open, setOpen] = useState(false);
+  const roundsId = useId();
   const pct = c.score !== null ? Math.min(100, Math.max(0, Math.round((c.score / c.maxScore) * 100))) : 0;
   const reasoning = c.reasoning?.trim() ?? "";
   const summary = reasoning ? firstSentence(reasoning) : "";
   const hasMore = reasoning.length > summary.length;
+  const hasRounds = (c.rounds?.length ?? 0) > 0;
+  const hasNote = c.note !== undefined && c.note !== null;
   return (
     <div data-testid={`criterion-card-${c.key}`} className={`${cardBase} p-4 space-y-2`}>
       <div className="flex items-center justify-between gap-2 text-sm">
@@ -32,21 +53,55 @@ export const CriterionCard: React.FC<{ criterion: NormalizedCriterion }> = ({ cr
       </div>
       {c.score === null ? (
         <p className="text-xs text-slate-600">Chưa chấm</p>
-      ) : (
-        summary && (
-          <p className="text-xs text-slate-700 dark:text-slate-300 line-clamp-1" title={summary}>
-            {summary}
-          </p>
+      ) : c.rounds !== undefined ? (
+        // Whole debate: never a round's reasoning next to the average
+        hasNote ? (
+          <>
+            {c.note && (
+              <p data-testid={`criterion-note-${c.key}`} className="text-[13px] leading-relaxed text-slate-700 dark:text-slate-300">
+                {c.note}
+              </p>
+            )}
+            {hasRounds && (
+              <>
+                <button
+                  type="button"
+                  aria-expanded={open}
+                  aria-controls={roundsId}
+                  onClick={() => setOpen((v) => !v)}
+                  className="inline-flex min-h-8 cursor-pointer items-center gap-1 rounded-full text-xs font-semibold text-[#0A4FB4] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0B5ED7]/40 dark:text-[#60A5FA]"
+                >
+                  Chi tiết
+                  <ChevronDown
+                    size={13}
+                    aria-hidden="true"
+                    className={`transition-transform duration-200 motion-reduce:transition-none ${open ? "rotate-180" : ""}`}
+                  />
+                </button>
+                {open && <CriterionRounds criterion={c} id={roundsId} />}
+              </>
+            )}
+          </>
+        ) : (
+          hasRounds && <CriterionRounds criterion={c} />
         )
-      )}
-      {c.score !== null && hasMore && (
-        <details className="group text-xs">
-          <summary className="list-none cursor-pointer inline-flex items-center gap-1 font-semibold text-[#0A4FB4] dark:text-[#60A5FA] [&::-webkit-details-marker]:hidden">
-            Chi tiết
-            <ChevronDown size={13} className="transition-transform group-open:rotate-180" aria-hidden="true" />
-          </summary>
-          <p className="mt-1.5 text-sm text-slate-700 dark:text-slate-300 leading-relaxed">{reasoning}</p>
-        </details>
+      ) : (
+        <>
+          {summary && (
+            <p className="text-xs text-slate-700 dark:text-slate-300 line-clamp-1" title={summary}>
+              {summary}
+            </p>
+          )}
+          {hasMore && (
+            <details className="group text-xs">
+              <summary className="list-none cursor-pointer inline-flex items-center gap-1 font-semibold text-[#0A4FB4] dark:text-[#60A5FA] [&::-webkit-details-marker]:hidden">
+                Chi tiết
+                <ChevronDown size={13} className="transition-transform group-open:rotate-180" aria-hidden="true" />
+              </summary>
+              <p className="mt-1.5 text-sm text-slate-700 dark:text-slate-300 leading-relaxed">{reasoning}</p>
+            </details>
+          )}
+        </>
       )}
     </div>
   );

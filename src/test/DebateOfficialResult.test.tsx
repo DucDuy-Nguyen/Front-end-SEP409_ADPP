@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { render, screen, fireEvent } from "@testing-library/react";
+import { render, screen, fireEvent, within } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import DebateResult from "../pages/debater/DebatePractice/DebateResult";
 import DebateHistory from "../pages/debater/DebateHistory/DebateHistory";
@@ -206,6 +206,76 @@ describe("DebateResult without the room's state (F5 in a new tab, history, share
 
     renderResult();
     expect(await screen.findByTestId("scoring-preset-label")).toHaveTextContent("Tính theo: Cân bằng");
+  });
+
+  it("'Cách cải thiện …' for my side's priorityCoaching; nothing when it is null (balanced, older judgements)", async () => {
+    const priorityCoaching = {
+      priority_criterion: "Evidence",
+      focus_criteria: [
+        {
+          name: "Evidence",
+          current_score: 2,
+          diagnosis: "Chưa có số liệu.",
+          methods: ["Dẫn nguồn"],
+          application: "Thêm nguồn ở vòng 2.",
+          priority_detail: { where_to_fix: "Đoạn mở đầu.", drill: "Tìm 2 số liệu.", checklist: ["Có nguồn chưa?"] },
+        },
+      ],
+    };
+    const base = evaluation();
+    mockGetEvaluation.mockResolvedValue({
+      success: true,
+      message: "ok",
+      data: { ...base, conEvaluation: { ...base.conEvaluation!, priorityCoaching } }, // I am CON
+    });
+    const { unmount } = renderResult();
+    expect(await screen.findByTestId("priority-coaching-card")).toHaveTextContent("Cách cải thiện Dẫn chứng");
+    unmount();
+
+    mockGetEvaluation.mockResolvedValue({
+      success: true,
+      message: "ok",
+      data: { ...base, proEvaluation: { ...base.proEvaluation!, priorityCoaching } }, // the other side only
+    });
+    renderResult();
+    expect(await screen.findByTestId("result-overall-score")).toBeInTheDocument();
+    expect(screen.queryByTestId("priority-coaching-card")).not.toBeInTheDocument();
+  });
+
+  it("criteria: the summary note with 'Chi tiết' for the rounds; a criterion without summary lists its rounds at once", async () => {
+    const base = evaluation();
+    mockGetEvaluation.mockResolvedValue({
+      success: true,
+      message: "ok",
+      data: {
+        ...base,
+        conEvaluation: {
+          ...base.conEvaluation!,
+          roundEvaluations: [
+            { ...base.conEvaluation!.roundEvaluations[0], criteria: [
+              { name: "Logic", score: 3, reasoning: "Mở đầu chặt." },
+              { name: "Evidence", score: 1, reasoning: "Số liệu sai" },
+            ] },
+          ],
+          criteriaSummary: [{ name: "Logic", score: 3, note: "Lập luận ổn định." }],
+        },
+      },
+    });
+    renderResult();
+
+    const logic = await screen.findByTestId("criterion-card-logic");
+    expect(logic).toHaveTextContent("Lập luận ổn định.");
+    const toggle = within(logic).getByRole("button", { name: "Chi tiết" });
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    expect(logic).not.toHaveTextContent("Mở đầu chặt.");
+    fireEvent.click(toggle);
+    expect(toggle).toHaveAttribute("aria-expanded", "true");
+    expect(logic).toHaveTextContent("Mở đầu 3/5: Mở đầu chặt.");
+
+    // Evidence is not in the summary: no summary line, its rounds right away
+    const evidence = screen.getByTestId("criterion-card-evidence");
+    expect(within(evidence).queryByRole("button", { name: "Chi tiết" })).not.toBeInTheDocument();
+    expect(evidence).toHaveTextContent("Mở đầu 1/5: Số liệu sai");
   });
 
   it("shows a clear error with a retry when the result cannot be loaded, and the result once it can", async () => {
