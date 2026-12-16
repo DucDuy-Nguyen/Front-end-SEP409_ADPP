@@ -740,6 +740,16 @@ const DebateRoom: React.FC = () => {
     syncReadingState();
   }, []);
 
+  /**
+   * "Bỏ qua phần AI đọc": stops every reading (also the closing queued after the rebuttal) and opens the learner's
+   * turn; the clock then gets its full time from now, as when a reading ends by itself.
+   */
+  const skipAllAiReading = useCallback(() => {
+    stopReasonRef.current = "skip";
+    currentAiTurnRef.current = null;
+    stopAllReading();
+  }, []);
+
   /** Remembers a reader until it is done, so stopAllReading can reach it, and so the clock waits for it. */
   function trackReader(reader: SentenceQueue, meta: ReaderMeta) {
     activeReadersRef.current.set(reader, meta);
@@ -1501,7 +1511,9 @@ const DebateRoom: React.FC = () => {
     !opponentInitFailed &&
     (isP2pOr2v2 || opponentReady) &&
     !pendingTurnEvaluation &&
-    !hasDebaterSpokenInCurrentRound;
+    !hasDebaterSpokenInCurrentRound &&
+    // AI room: the learner's turn opens once the AI has finished reading aloud (or the learner skipped the reading)
+    (isP2pOr2v2 || !isAiReadingAloud);
 
   const mySideLabel = sideLabelOf(myParticipant?.side);
   const currentTurnSideLabel = sideLabelOf(sessionDetails?.currentTurnSide);
@@ -1683,6 +1695,8 @@ const DebateRoom: React.FC = () => {
                     ? "Chưa chấm được lượt phát biểu trước. Vui lòng nhấn 'Thử lại' ở thanh thông báo phía trên."
                     : isAiGenerating || isWaitingForAiFirstTurn
                       ? "Đối thủ AI đang phản hồi..."
+                      : !isP2pOr2v2 && isAiReadingAloud
+                        ? "Đối thủ AI đang trình bày, chờ AI nói xong rồi tới lượt bạn"
                       : isSubmitting
                         ? "Đang gửi lập luận..."
                         : isOpponentSpeechMismatch
@@ -6856,6 +6870,7 @@ const DebateRoom: React.FC = () => {
               isDebateCompleted={EffectiveDebateCompleted}
               canSpeak={canSpeak && !isSessionCancelled}
               cannotSpeakReason={isSessionCancelled ? "Phiên tranh biện đã bị huỷ." : cannotSpeakReason}
+              onSkipAiReading={!isP2pOr2v2 && isAiReadingAloud ? skipAllAiReading : undefined}
               userRoleInRoom={userRoleInRoom}
               activeSidebarTab={isSidebarOpen ? sidebarTab : null}
               hasNewEvaluation={hasNewEvaluation}

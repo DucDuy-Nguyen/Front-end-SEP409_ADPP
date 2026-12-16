@@ -210,6 +210,100 @@ describe("DebateRoom: the AI opponent's turn streams in and is read aloud", () =
     expect(spoken).toEqual(["AI phản biện.", "AI kết luận."]);
   });
 
+  describe("AI CON reads its rebuttal and closing: the learner's closing opens only when the AI is done", () => {
+    const deadlineKey = "adpp_turn_deadline_stream-3_ai_r3_pro";
+    const micButton = () => screen.getByRole("button", { name: /Ghi âm giọng nói/ });
+
+    /** Learner PRO up to the AI's rebuttal (4) and closing (5), both written; the voice is still reading the rebuttal. */
+    const reachAiClosing = async () => {
+      render(
+        <MemoryRouter initialEntries={["/debater/debate/stream-3?role=PRO"]}>
+          <Routes>
+            <Route path="/debater/debate/:sessionId" element={<DebateRoom />} />
+          </Routes>
+        </MemoryRouter>
+      );
+      await act(async () => {});
+      const submit = async (text: string) => {
+        fireEvent.change(screen.getByLabelText("Lập luận của bạn"), { target: { value: text } });
+        await act(async () => {
+          fireEvent.click(screen.getByLabelText("Gửi lập luận"));
+          await new Promise((r) => setTimeout(r, 0));
+        });
+      };
+      const speakTurn = async (text: string) => {
+        await act(async () => {
+          handlers.onAttempt?.(1, null);
+          handlers.onDelta?.(`${text} `);
+          finishTurn(text);
+          await new Promise((r) => setTimeout(r, 0));
+        });
+      };
+      await submit("PRO mở đầu.");
+      await speakTurn("AI mở đầu.");
+      await submit("PRO phản biện.");
+      autoEnd = false; // from here the test decides when the browser has finished speaking
+      await speakTurn("AI phản biện.");
+      await speakTurn("AI kết luận.");
+    };
+
+    it("while the AI reads: no recording nor sending, the reason and 'Bỏ qua phần AI đọc'; when the reading ends the turn opens with the full time", async () => {
+      await reachAiClosing();
+
+      expect(micButton()).toBeDisabled();
+      expect(screen.getByLabelText("Lập luận của bạn")).toBeDisabled();
+      expect(screen.getByLabelText("Lập luận của bạn")).toHaveAttribute(
+        "placeholder",
+        "Đối thủ AI đang trình bày, chờ AI nói xong rồi tới lượt bạn"
+      );
+      expect(screen.getByTestId("skip-all-ai-reading-btn")).toHaveTextContent("Bỏ qua phần AI đọc");
+
+      await act(async () => {
+        endSpeech(); // the rebuttal is read out: the closing is read next, the learner still waits
+        await new Promise((r) => setTimeout(r, 0));
+      });
+      expect(micButton()).toBeDisabled();
+
+      const before = Date.now();
+      await act(async () => {
+        endSpeech(); // the closing is read out
+        await new Promise((r) => setTimeout(r, 0));
+      });
+      expect(micButton()).not.toBeDisabled();
+      expect(screen.queryByTestId("skip-all-ai-reading-btn")).not.toBeInTheDocument();
+      expect(Number(sessionStorage.getItem(deadlineKey))).toBeGreaterThanOrEqual(before + 120 * 1000 - 50);
+      expect(screen.getByTestId("debate-countdown-timer")).toHaveTextContent("02:00");
+    });
+
+    it("'Bỏ qua phần AI đọc' stops the rebuttal and the closing at once and opens the turn with the full time", async () => {
+      await reachAiClosing();
+      synth.cancel.mockClear();
+      spoken.length = 0;
+
+      const before = Date.now();
+      await act(async () => {
+        fireEvent.click(screen.getByTestId("skip-all-ai-reading-btn"));
+        await new Promise((r) => setTimeout(r, 0));
+      });
+
+      expect(synth.cancel).toHaveBeenCalled();
+      expect(spoken).toEqual([]); // the closing is not read after the skip
+      expect(micButton()).not.toBeDisabled();
+      expect(screen.queryByTestId("skip-all-ai-reading-btn")).not.toBeInTheDocument();
+      expect(Number(sessionStorage.getItem(deadlineKey))).toBeGreaterThanOrEqual(before + 120 * 1000 - 50);
+      expect(screen.getByTestId("debate-countdown-timer")).toHaveTextContent("02:00");
+    });
+
+    it("read-aloud turned off: nothing is read, the learner's closing opens as soon as the AI turns are written", async () => {
+      localStorage.setItem("adpp.aiReadAloud", "off");
+      await reachAiClosing();
+
+      expect(spoken).toEqual([]);
+      expect(micButton()).not.toBeDisabled();
+      expect(screen.queryByTestId("skip-all-ai-reading-btn")).not.toBeInTheDocument();
+    });
+  });
+
   it("the learner's clock waits while the AI reads its turn aloud, then starts with the full time", async () => {
     autoEnd = false;
     await renderRoom(); // learner CON: the AI (PRO) opens
