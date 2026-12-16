@@ -1,5 +1,5 @@
 import React, { useRef, useEffect } from "react";
-import { Mic, Send, Lightbulb, BookOpen, Loader2, Video, Sparkles, Target, Square, Lock, RotateCcw } from "lucide-react";
+import { Mic, Send, Lightbulb, BookOpen, Loader2, Video, Sparkles, Target, Square, Lock, RotateCcw, SkipForward, Volume2 } from "lucide-react";
 import { DebateRoleInRoom, FrameAnalysisResult } from "../../../types";
 import type { VoiceRecordingState } from "./AiCameraPanel";
 
@@ -42,6 +42,8 @@ export interface DebateComposerProps {
   onPassTurn?: () => void;
   /** AI room with a task: a button for the "Nhiệm vụ" tab. */
   showTaskTab?: boolean;
+  /** AI room, the AI is reading aloud: stops every reading and opens the learner's turn. */
+  onSkipAiReading?: () => void;
 }
 
 const DebateComposer: React.FC<DebateComposerProps> = ({
@@ -80,6 +82,7 @@ const DebateComposer: React.FC<DebateComposerProps> = ({
   onToggleAssistantTab,
   showTaskTab = false,
   onPassTurn,
+  onSkipAiReading,
 }) => {
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
 
@@ -312,6 +315,28 @@ const DebateComposer: React.FC<DebateComposerProps> = ({
                 </button>
               )}
             </div>
+          </div>
+        )}
+
+        {onSkipAiReading && (
+          <div
+            data-testid="ai-reading-wait"
+            role="status"
+            className="flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-slate-100/80 px-3 py-2 text-[13px] text-slate-600 dark:bg-[#0F1726] dark:text-slate-300"
+          >
+            <span className="inline-flex items-center gap-1.5">
+              <Volume2 size={14} className="shrink-0 text-[#0B5ED7] dark:text-[#60A5FA]" aria-hidden="true" />
+              Đối thủ AI đang trình bày
+            </span>
+            <button
+              type="button"
+              onClick={onSkipAiReading}
+              data-testid="skip-all-ai-reading-btn"
+              className="inline-flex min-h-9 cursor-pointer items-center gap-1 rounded-full px-3 text-[13px] font-semibold text-[#0B5ED7] transition-[background-color,transform] duration-150 hover:bg-[#EAF2FF] active:scale-[0.97] motion-reduce:active:scale-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0B5ED7]/40 dark:text-[#60A5FA] dark:hover:bg-blue-950/40"
+            >
+              <SkipForward size={13} aria-hidden="true" />
+              Bỏ qua phần AI đọc
+            </button>
           </div>
         )}
 

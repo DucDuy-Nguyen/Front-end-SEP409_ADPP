@@ -4,6 +4,7 @@ import { AlertCircle, ChevronDown, ChevronLeft, Clock, FileText, Lightbulb, Refr
 import competitionApi from "../../../api/competitionApi";
 import type { MatchResult, MatchResultAnalysis, MatchResultRound, MatchResultSide } from "../../../types";
 import { formatLocalDateTime } from "../../../utils/competitionTime";
+import { criterionLabel } from "../../../utils/debateScoring";
 
 // ── Helpers ───────────────────────────────────────────────────
 
@@ -195,7 +196,7 @@ const CriterionRow: React.FC<{ c: MatchResultRound["criteria"][number]; side: st
   const has = Boolean(c.feedback);
   const head = (
     <>
-      <span className="min-w-0 flex-1 truncate">{c.name}</span>
+      <span className="min-w-0 flex-1 truncate">{criterionLabel(c.name)}</span>
       <span className="w-24 shrink-0">
         <span className="block h-1.5 overflow-hidden rounded-full bg-canvas-secondary">
           <span className={`block h-full rounded-full ${barTone(side)}`} style={{ width: `${pct(c.score, c.maxScore)}%` }} />

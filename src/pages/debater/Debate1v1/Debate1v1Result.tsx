@@ -17,6 +17,7 @@ import {
 import { debateApi } from "../../../api";
 import { useAuth } from "../../../hooks/useAuth";
 import { isSameUserId } from "../../../utils/debateSpeaker";
+import { CORE_CRITERION_KEYS, CRITERION_LABELS } from "../../../utils/debateScoring";
 
 export interface PlayerResult {
   name: string;
@@ -258,13 +259,10 @@ const Debate1v1Result: React.FC = () => {
   const isWin = match.result === "WIN";
   const isDraw = match.result === "DRAW";
 
-  const scoreLabels: Record<string, string> = {
-    logic: "Logic & Lập luận",
-    evidence: "Bằng chứng",
-    relevance: "Liên quan",
-    structure: "Cấu trúc",
-    persuasiveness: "Sức thuyết phục",
-  };
+  // The one label table (CRITERION_LABELS), for the 5 criteria of the result
+  const scoreLabels: Record<string, string> = Object.fromEntries(
+    CORE_CRITERION_KEYS.map((key) => [key, CRITERION_LABELS[key]])
+  );
 
   return (
     <div className="space-y-5 max-w-5xl mx-auto pb-10">

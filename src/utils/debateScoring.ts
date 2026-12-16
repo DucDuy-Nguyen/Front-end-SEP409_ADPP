@@ -100,11 +100,32 @@ const hasOwn = (obj: object, key: string): boolean => Object.prototype.hasOwnPro
 
 const isCriterionKey = (value: string): value is CriterionKey => hasOwn(CRITERION_LABELS, value);
 
-const resolveCriterionKey = (criterion: RubricCriterionScore): CriterionKey | null => {
+const resolveCriterionKey = (criterion: Pick<RubricCriterionScore, "name"> & { key?: string }): CriterionKey | null => {
   if (criterion.key && isCriterionKey(criterion.key)) return criterion.key;
   const folded = foldText(criterion.name ?? "");
   return hasOwn(CRITERION_ALIASES, folded) ? CRITERION_ALIASES[folded] : null;
 };
+
+/**
+ * The Vietnamese label of a criterion name from any source ("Logic", "evidence", "Persuasiveness", "Dẫn chứng"...),
+ * case and diacritics insensitive. The ONE label table is CRITERION_LABELS; an unknown name is returned as it is.
+ */
+export function criterionLabel(name: string | null | undefined): string {
+  const raw = (name ?? "").trim();
+  const key = resolveCriterionKey({ name: raw });
+  return key ? CRITERION_LABELS[key] : raw;
+}
+
+/** One round's score and reasoning of a criterion, as the evaluator gave them (never averaged). */
+export interface CriterionRoundView {
+  stage: string;
+  /** "Mở đầu" / "Phản biện" / "Kết luận". */
+  label: string;
+  /** null: that round did not score this criterion. */
+  score: number | null;
+  maxScore: number;
+  reasoning: string;
+}
 
 export interface NormalizedCriterion {
   /** Stable key (CriterionKey, or the folded raw name for a criterion we do not know). */
@@ -116,7 +137,15 @@ export interface NormalizedCriterion {
   maxScore: number;
   /** score / maxScore as a 0..100 integer. `null` when `score` is null. */
   percent: number | null;
+  /** The reasoning that goes with `score`: only when the score comes from ONE list (a round, a turn), else "". */
   reasoning: string;
+  /**
+   * Whole debate: the Backend's note for this criterion (`criteriaSummary`). `null` when it has none (older session,
+   * or the model left it out): the card then lists the rounds instead of a summary line.
+   */
+  note?: string | null;
+  /** Whole debate: each round's score and reasoning, in round order. Absent for a single round or turn. */
+  rounds?: CriterionRoundView[];
 }
 
 export interface NormalizedStageScore {
@@ -293,8 +322,8 @@ export function normalizeCriteria(sources: RubricCriterionScore[][]): Normalized
       if (isFiniteNumber(criterion.score)) {
         entry.scores.push(clampToScale(criterion.score, entry.maxScore, `criteria[${key}].score`));
       }
-      // Keep the most recent non-empty explanation (the last round is the most representative).
-      if (criterion.reasoning?.trim()) entry.reasoning = criterion.reasoning;
+      // A reasoning belongs to ONE score: kept only when there is one list, never paired with an average
+      if (sources.length === 1 && criterion.reasoning?.trim()) entry.reasoning = criterion.reasoning;
       byKey.set(key, entry);
     }
   }
@@ -321,6 +350,55 @@ export function normalizeCriteria(sources: RubricCriterionScore[][]): Normalized
   return ordered.map(build);
 }
 
+/**
+ * Whole debate: each criterion gets the Backend's summary (its score is preferred: the same average, computed by the
+ * Backend) and every round's own score and reasoning, in round order.
+ */
+function attachCriteriaSummary(
+  criteria: NormalizedCriterion[],
+  summary: NonNullable<BuildDebateResultInput["criteriaSummary"]>,
+  rounds: RoundEvaluationResult[]
+): NormalizedCriterion[] {
+  const summaryByKey = new Map<string, { score?: number | null; note?: string | null }>();
+  for (const item of summary ?? []) {
+    if (!item || typeof item !== "object") continue;
+    const key = resolveCriterionKey({ name: item.name }) ?? foldText(item.name ?? "");
+    if (key) summaryByKey.set(key, item);
+  }
+  const ordered = [...rounds].sort((a, b) => stageRank(a.stage) - stageRank(b.stage));
+
+  return criteria.map((c) => {
+    const item = summaryByKey.get(c.key);
+    const roundViews: CriterionRoundView[] = ordered
+      .map((r): CriterionRoundView | null => {
+        const own = (r.criteria ?? []).find(
+          (rc) => (resolveCriterionKey(rc) ?? foldText(rc.name ?? "")) === c.key
+        );
+        if (!own) return null;
+        return {
+          stage: r.stage,
+          label: stageLabel(r.stage),
+          score: isFiniteNumber(own.score) ? clampToScale(own.score, c.maxScore, `round ${r.stage} ${c.key}`) : null,
+          maxScore: c.maxScore,
+          reasoning: own.reasoning?.trim() ?? "",
+        };
+      })
+      .filter((v): v is CriterionRoundView => v !== null);
+
+    const summaryScore = item && isFiniteNumber(item.score) ? round1(clampToScale(item.score, c.maxScore, `criteriaSummary[${c.key}]`)) : null;
+    const score = summaryScore ?? c.score;
+    // With a summary item, the card shows its note (and the rounds), never a lone reasoning next to the average
+    return {
+      ...c,
+      score,
+      percent: score === null ? null : toPercent(score, c.maxScore),
+      reasoning: item ? "" : c.reasoning,
+      note: item ? item.note?.trim() ?? "" : null,
+      ...(rounds.length > 0 || item ? { rounds: roundViews } : {}),
+    };
+  });
+}
+
 const getRatingText = (percent: number): string =>
   percent >= 80 ? "Xuất sắc" : percent >= 65 ? "Khá tốt" : "Cần cải thiện";
 
@@ -335,6 +413,8 @@ export interface BuildDebateResultInput {
   lastTurnEvaluation: ArgumentEvaluationResult | null;
   /** Stages the debater did not speak in: listed on the result screen without a score. */
   skippedStages?: string[];
+  /** Backend summary per criterion (average score /5 and a note). Empty or partial for older sessions. */
+  criteriaSummary?: Array<{ name: string; score?: number | null; note?: string | null }>;
 }
 
 const STAGE_ORDER = Object.keys(STAGE_LABELS);
@@ -371,15 +451,28 @@ function computeOverallPercent(
  * instead of inventing numbers.
  */
 export function buildDebateResult(input: BuildDebateResultInput): DebateResultData | null {
-  const { sessionId, topicTitle, sessionResult, roundResults, lastTurnEvaluation, skippedStages = [] } = input;
+  const {
+    sessionId,
+    topicTitle,
+    sessionResult,
+    roundResults,
+    lastTurnEvaluation,
+    skippedStages = [],
+    criteriaSummary = [],
+  } = input;
 
   // Criteria for the WHOLE session
+  const fromRounds = !sessionResult?.criteria?.length && roundResults.some((r) => r.criteria?.length);
   const criteriaSources: RubricCriterionScore[][] = sessionResult?.criteria?.length
     ? [sessionResult.criteria]
-    : roundResults.some((r) => r.criteria?.length)
+    : fromRounds
     ? roundResults.map((r) => r.criteria ?? [])
     : [lastTurnEvaluation?.criteria ?? []];
-  const criteria = normalizeCriteria(criteriaSources);
+  const criteria = attachCriteriaSummary(
+    normalizeCriteria(criteriaSources),
+    criteriaSummary,
+    fromRounds ? roundResults.filter((r) => !skippedStages.includes(r.stage)) : []
+  );
 
   const overallScore = computeOverallPercent(sessionResult, roundResults, lastTurnEvaluation);
   if (overallScore === null) return null;
@@ -538,6 +631,7 @@ function buildSideResult(
     roundResults,
     lastTurnEvaluation: null,
     skippedStages: part.skippedStages ?? [],
+    criteriaSummary: Array.isArray(part.criteriaSummary) ? part.criteriaSummary : [],
   });
 }
 

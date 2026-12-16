@@ -9,6 +9,8 @@ import type { DebateIntegrityEventDto, DebateIntegritySummaryDto, DebateSessionR
 import GradingOverlay from "../../../components/debate/GradingOverlay";
 import { AiDifficultyBadge } from "../../../components/debate/AiDifficulty";
 import { ScoringPresetLabel } from "../../../components/debate/ScoringPreset";
+import { PriorityCoachingCard } from "../../../components/debate/coaching/PriorityCoaching";
+import { extractPriorityFocus, type PriorityFocus } from "../../../utils/priorityCoaching";
 import { CheckCircle2, AlertCircle, RotateCcw, ArrowRight, FileText, Lightbulb, Mic, FileSearch, ShieldCheck } from "lucide-react";
 import CompetitionMatchEnded from "../../../components/competition/common/CompetitionMatchEnded";
 import { getCompetitionMatchEnded, getNotParticipantMessage, type CompetitionMatchEndedInfo } from "../../../utils/debateErrors";
@@ -34,6 +36,8 @@ type DebateResultViewData = DebateResultData & {
   difficulty?: string | null;
   /** The session's scoring preset for an AI practice ("balanced" when missing); null for a debate between learners. */
   scoringPreset?: string | null;
+  /** How to improve the criterion the learner chose to prioritise; null when there is nothing to explain. */
+  priorityFocus?: PriorityFocus | null;
 };
 
 /**
@@ -78,6 +82,9 @@ async function loadOfficialResult(sessionId: number, userId: number | string | n
     deliverySummary: buildSessionDeliverySummary(transcriptRes?.data?.arguments, userId),
     difficulty: isMatch ? null : session.difficulty ?? null,
     scoringPreset: isMatch ? null : session.scoringPreset || "balanced",
+    priorityFocus: extractPriorityFocus(
+      (side === "pro" ? evaluationRes.data.proEvaluation : evaluationRes.data.conEvaluation)?.priorityCoaching
+    ),
   };
 }
 
@@ -594,6 +601,9 @@ const DebateResult: React.FC = () => {
           )}
         </div>
       </section>
+
+      {/* How to improve the criterion the learner chose to prioritise (scoring preset), right under the total */}
+      {result.priorityFocus && <PriorityCoachingCard priority={result.priorityFocus} />}
 
       {/* 3. TABBED EVALUATION SECTION: Overview + Individual Rounds (clean, spacious text-sm) */}
       <section

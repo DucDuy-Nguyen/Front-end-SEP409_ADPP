@@ -3,6 +3,8 @@
  * into a clean, human-readable string for rendering in the UI.
  * Prevents "Objects are not valid as a React child" errors.
  */
+import { extractPriorityFocus } from "./priorityCoaching";
+import { criterionLabel } from "./debateScoring";
 
 export interface CoachingCriterionLike {
   name?: string;
@@ -102,12 +104,15 @@ export function formatAiHintContent(hint: unknown, options?: { includeEvidence?:
     }
 
     // 2. Process focus_criteria (diagnosis, methods, concrete application)
-    const criteria = h.focus_criteria || h.FocusCriteria;
+    // The priority criterion (first entry, with priority_detail) is shown on its own, with its badge
+    const allCriteria = h.focus_criteria || h.FocusCriteria;
+    const criteria =
+      Array.isArray(allCriteria) && extractPriorityFocus(h) ? allCriteria.slice(1) : allCriteria;
     if (Array.isArray(criteria) && criteria.length > 0) {
       const critBlocks = criteria
         .filter((c) => c && typeof c === "object")
         .map((c) => {
-          const name = c.name || c.Name || "Tiêu chí";
+          const name = criterionLabel(c.name || c.Name) || "Tiêu chí";
           const diag = c.diagnosis || c.Diagnosis || "";
           const app = c.application || c.Application || "";
           const methods = (c.methods || c.Methods || []).filter(Boolean);

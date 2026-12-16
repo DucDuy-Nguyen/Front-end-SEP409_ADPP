@@ -1,12 +1,16 @@
 import React from "react";
 import { BookOpenCheck, Lightbulb, Target, AlertTriangle, Zap, RefreshCw, Sparkles } from "lucide-react";
 import type { SuggestedEvidenceItem } from "../../../utils/aiHintFormatter";
+import type { PriorityFocus } from "../../../utils/priorityCoaching";
+import { PriorityHintBlock } from "./PriorityCoaching";
 
 export interface CoachingAdvice {
   type: "weakness" | "strategy" | "evidence" | "logic_error";
   label: string;
   content: string | unknown;
   suggestedEvidence?: SuggestedEvidenceItem[];
+  /** The criterion the learner chose to prioritise, with its detail (null/absent: nothing extra). */
+  priorityFocus?: PriorityFocus | null;
 }
 
 export class AICoachingErrorBoundary extends React.Component<
@@ -225,6 +229,7 @@ const AICoachingPanel: React.FC<AICoachingPanelProps> = ({
                         <Icon size={14} className={cfg.color} />
                         <span className={`text-[14px] font-bold ${cfg.color}`}>{item.label}</span>
                       </div>
+                      {item.priorityFocus && <PriorityHintBlock priority={item.priorityFocus} />}
                       {Boolean(item.content) && (
                         <p className={`text-[14px] leading-[1.65] whitespace-pre-line ${cfg.textColor}`}>
                           {typeof item.content === "string" ? item.content : JSON.stringify(item.content, null, 2)}

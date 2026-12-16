@@ -567,6 +567,17 @@ export interface ParticipantEvaluationDto {
   weaknesses: string[];
   suggestions: string[];
   roundEvaluations: RoundEvaluationDetailDto[];
+  /**
+   * Per criterion over the whole debate: average score (/5, one decimal, computed by the Backend) and a note.
+   * Empty for older sessions, and can miss a criterion.
+   */
+  criteriaSummary?: Array<{ name: string; score: number; note: string }>;
+  /**
+   * The learner's side only, when a scoring preset other than "balanced" was chosen: coaching on the priority
+   * criterion (CoachingResult shape, snake_case keys: priority_criterion, focus_criteria[].priority_detail, ...).
+   * null / absent: nothing to show (balanced, or a judgement stored before it existed).
+   */
+  priorityCoaching?: Record<string, unknown> | null;
 }
 
 export interface DebateEvaluationResponse {
