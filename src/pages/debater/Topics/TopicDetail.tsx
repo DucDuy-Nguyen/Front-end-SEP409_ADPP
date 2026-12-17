@@ -144,8 +144,9 @@ const TopicDetail: React.FC = () => {
   };
 
   const level = difficultyOf(topic.difficulty);
+  // relative: the sr-only radio is placed inside the option, so focusing it on click does not scroll the page
   const sideOption = (checked: boolean, tone: "accent" | "danger" = "accent") =>
-    `flex min-h-11 cursor-pointer items-center justify-center gap-(--s-2) rounded-ap-md border px-(--s-3) text-(length:--text-callout) font-medium transition-[background-color,border-color] duration-(--t-fast) has-[:focus-visible]:ring-4 has-[:focus-visible]:ring-accent/30 ${
+    `relative flex min-h-11 cursor-pointer items-center justify-center gap-(--s-2) rounded-ap-md border px-(--s-3) text-(length:--text-callout) font-medium transition-[background-color,border-color] duration-(--t-fast) has-[:focus-visible]:ring-4 has-[:focus-visible]:ring-accent/30 ${
       checked
         ? tone === "danger"
           ? "border-ap-danger bg-ap-danger/10 text-label"

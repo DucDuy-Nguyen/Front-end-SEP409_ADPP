@@ -30,7 +30,8 @@ export const ScoringPresetCards: React.FC<ScoringPresetCardsProps> = ({ name, va
             <label
               key={option.value}
               data-testid={`scoring-preset-${option.value}`}
-              className={`flex min-h-11 cursor-pointer items-start justify-between gap-(--s-2) rounded-ap-lg border-2 p-(--s-3) transition-[background-color,border-color,box-shadow] duration-(--t-fast) ease-ap has-[:focus-visible]:ring-4 has-[:focus-visible]:ring-accent/30 ${
+              // relative: the sr-only radio is placed inside the card, so focusing it on click does not scroll the page
+              className={`relative flex min-h-11 cursor-pointer items-start justify-between gap-(--s-2) rounded-ap-lg border-2 p-(--s-3) transition-[background-color,border-color,box-shadow] duration-(--t-fast) ease-ap has-[:focus-visible]:ring-4 has-[:focus-visible]:ring-accent/30 ${
                 checked
                   ? "border-accent bg-accent-soft shadow-ap-sm"
                   : "border-transparent bg-canvas-secondary hover:border-separator"
