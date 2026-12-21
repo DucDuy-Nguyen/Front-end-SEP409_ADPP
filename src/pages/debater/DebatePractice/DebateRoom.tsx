@@ -63,6 +63,8 @@ import {
   AudioSentenceSpeaker,
   fetchServerVoices,
   getSpeechSynthesis,
+  isMobileBrowser,
+  isMobileSpeechAudioUnlocked,
   loadVietnameseVoice,
   makeServerAudioFetcher,
   pickServerVoice,
@@ -76,6 +78,7 @@ import {
   storeReadAloud,
   storeReadRate,
   type ServerVoiceOption,
+  unlockMobileSpeechAudio,
   voiceOptionLabel,
 } from "../../../services/speechOut";
 import { debateHubService, type TeamCallEndedEvent, type TeamCallSignalEvent } from "../../../services/debateHub";
@@ -806,6 +809,7 @@ const DebateRoom: React.FC = () => {
       stopAllReading();
       return;
     }
+    unlockMobileSpeechAudio();
     // Turned on while the AI is speaking: read this turn too, from what is already written, after any reading left
     const speaker = liveAiSpeechRef.current !== null ? makeSpeaker() : null;
     if (speaker && liveAiSpeechRef.current !== null) {
@@ -5128,9 +5132,33 @@ const DebateRoom: React.FC = () => {
     [debaterSide, resolvedMotion]
   );
 
+  // Mobile-only: unlock shared TTS audio element on the first touch/click inside an AI room so iOS Safari allows async AI voice playback
+  useEffect(() => {
+    if (isP2pOr2v2 || !isMobileBrowser() || isMobileSpeechAudioUnlocked()) return;
+    const handleFirstGesture = () => {
+      unlockMobileSpeechAudio();
+      if (isMobileSpeechAudioUnlocked()) {
+        window.removeEventListener("pointerdown", handleFirstGesture);
+        window.removeEventListener("touchstart", handleFirstGesture);
+        window.removeEventListener("click", handleFirstGesture);
+      }
+    };
+    window.addEventListener("pointerdown", handleFirstGesture, { passive: true });
+    window.addEventListener("touchstart", handleFirstGesture, { passive: true });
+    window.addEventListener("click", handleFirstGesture, { passive: true });
+    return () => {
+      window.removeEventListener("pointerdown", handleFirstGesture);
+      window.removeEventListener("touchstart", handleFirstGesture);
+      window.removeEventListener("click", handleFirstGesture);
+    };
+  }, [isP2pOr2v2]);
+
   // `auto`: called by the timeout handler at 00:00 — the time checks are skipped, every other guard still applies
   const handleSendArgument = async (opts: SendArgumentOptions = {}) => {
     const isAutoSubmit = opts.auto === true;
+    if (!isAutoSubmit && !isP2pOr2v2) {
+      unlockMobileSpeechAudio();
+    }
     const currentText = opts.text?.trim() || argumentText.trim() || opts.fallbackText?.trim() || "";
     // Nothing said or written: the fallback notice stands in for the speech, and the AI is told it was a skipped turn
     const skippedTurn = !opts.text?.trim() && !argumentText.trim() && Boolean(opts.fallbackText?.trim());

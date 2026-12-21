@@ -336,6 +336,97 @@ interface PendingSentence {
  * The first sentence that cannot be fetched or played sends it and everything after it to `fallback` (browser voice),
  * or drops it when there is none.
  */
+/** 1-sample silent PCM WAV used to unlock a single reusable HTMLAudioElement inside a mobile user gesture. */
+const SILENT_WAV_DATA_URI =
+  "data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA";
+
+let sharedMobileAudio: HTMLAudioElement | null = null;
+let mobileAudioUnlocked = false;
+
+/** True on mobile browsers (iOS Safari / iPadOS / Android) where each new Audio() requires its own user gesture. */
+export function isMobileBrowser(): boolean {
+  if (typeof navigator === "undefined") return false;
+  const ua = navigator.userAgent || "";
+  if (/iPhone|iPad|iPod|Android|Mobile/i.test(ua)) return true;
+  // iPadOS 13+ reports Macintosh UA with multi-touch support
+  return navigator.platform === "MacIntel" && typeof navigator.maxTouchPoints === "number" && navigator.maxTouchPoints > 1;
+}
+
+export function isMobileSpeechAudioUnlocked(): boolean {
+  return mobileAudioUnlocked;
+}
+
+function getOrCreateSharedMobileAudio(): HTMLAudioElement {
+  if (!sharedMobileAudio) {
+    sharedMobileAudio = new Audio();
+    sharedMobileAudio.preload = "auto";
+    sharedMobileAudio.setAttribute("playsinline", "true");
+  }
+  return sharedMobileAudio;
+}
+
+/**
+ * Mobile-only: primes a single shared HTMLAudioElement synchronously inside a user tap/click so iOS Safari allows
+ * subsequent async TTS sentences to play without NotAllowedError. No-op on desktop browsers.
+ */
+export function unlockMobileSpeechAudio(): void {
+  if (!isMobileBrowser() || typeof Audio === "undefined") return;
+  if (mobileAudioUnlocked) return;
+  const audio = getOrCreateSharedMobileAudio();
+  // Never interrupt an active real AI sentence
+  if (!audio.paused && audio.src && audio.src !== SILENT_WAV_DATA_URI) {
+    mobileAudioUnlocked = true;
+    return;
+  }
+  try {
+    audio.muted = true;
+    audio.src = SILENT_WAV_DATA_URI;
+    const playPromise = audio.play();
+    if (playPromise && typeof playPromise.then === "function") {
+      playPromise
+        .then(() => {
+          // Only pause if nothing replaced src with a real TTS blob in the meantime
+          if (audio.src === SILENT_WAV_DATA_URI) {
+            audio.pause();
+          }
+          audio.muted = false;
+          mobileAudioUnlocked = true;
+        })
+        .catch(() => {
+          audio.muted = false;
+        });
+    } else {
+      audio.pause();
+      audio.muted = false;
+      mobileAudioUnlocked = true;
+    }
+  } catch {
+    audio.muted = false;
+  }
+}
+
+/**
+ * Creates an HTMLAudioElement for a TTS sentence URL.
+ * Desktop: keeps the exact original `new Audio(url)` behavior.
+ * Mobile: reuses the single unlocked HTMLAudioElement so iOS Safari does not block async sentence playback.
+ */
+export function createSpeechAudio(url: string): HTMLAudioElement {
+  if (!isMobileBrowser()) {
+    return new Audio(url);
+  }
+  const audio = getOrCreateSharedMobileAudio();
+  audio.onended = null;
+  audio.onerror = null;
+  audio.ontimeupdate = null;
+  audio.muted = false;
+  audio.volume = 1;
+  audio.src = url;
+  if (typeof audio.load === "function") {
+    audio.load();
+  }
+  return audio;
+}
+
 export class AudioSentenceSpeaker extends SentenceQueue {
   private pending: PendingSentence[] = [];
   private playing: HTMLAudioElement | null = null;
@@ -351,7 +442,7 @@ export class AudioSentenceSpeaker extends SentenceQueue {
   constructor(
     private readonly fetchAudio: FetchSentenceAudio,
     private readonly fallback: SentenceQueue | null,
-    private readonly createAudio: (url: string) => HTMLAudioElement = (url) => new Audio(url),
+    private readonly createAudio: (url: string) => HTMLAudioElement = createSpeechAudio,
     private readonly prefetch = 2
   ) {
     super();
@@ -399,6 +490,9 @@ export class AudioSentenceSpeaker extends SentenceQueue {
     for (const p of this.pending) p.controller?.abort();
     this.pending = [];
     if (this.playing) {
+      this.playing.onended = null;
+      this.playing.onerror = null;
+      this.playing.ontimeupdate = null;
       this.playing.pause();
       this.playing = null;
     }
@@ -474,6 +568,9 @@ export class AudioSentenceSpeaker extends SentenceQueue {
       if (frame !== null && typeof cancelAnimationFrame === "function") cancelAnimationFrame(frame);
       frame = null;
       clearTimeout(stall);
+      audio.onended = null;
+      audio.onerror = null;
+      audio.ontimeupdate = null;
       URL.revokeObjectURL(url);
       if (this.playingUrl === url) this.playingUrl = null;
     };
