@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
-import { Loader2, LogOut, Mic, MicOff, RefreshCw, User, Video, VideoOff, Volume2, WifiOff } from "lucide-react";
+import { ChevronDown, ChevronUp, Loader2, LogOut, Mic, MicOff, RefreshCw, User, Video, VideoOff, Volume2, WifiOff } from "lucide-react";
 import type { FrameAnalysisResult } from "../../../types";
 import type { P2pVideoCallState } from "../../../services/p2pVideoCall";
 import type { CameraIntegritySnapshot } from "../../../utils/cameraIntegrityMonitor";
@@ -101,7 +101,7 @@ const RemoteVideoTile: React.FC<{
   return (
     <div
       data-testid={`p2p-remote-camera-${peer.userId}`}
-      className={`relative w-full aspect-[4/3] lg:aspect-auto lg:h-full min-h-[140px] rounded-2xl overflow-hidden bg-slate-950 border transition-all flex items-center justify-center ${
+      className={`relative w-full h-[116px] sm:h-[145px] lg:h-full lg:min-h-[140px] rounded-xl lg:rounded-2xl overflow-hidden bg-slate-950 border transition-all flex items-center justify-center ${
         isSpeaking
           ? "border-emerald-400 ring-2 ring-emerald-400/70 shadow-lg shadow-emerald-500/20"
           : "border-slate-800"
@@ -316,11 +316,13 @@ const P2pCameraPanel: React.FC<P2pCameraPanelProps> = ({
     micLockReason === "teammate" ? "Tắt mic (lượt đồng đội)" : "Tắt mic (lượt đối thủ)";
   const opponents = peers.filter((p) => p.isOpponent);
   const teammates = peers.filter((p) => !p.isOpponent);
+  const isTwoPlayerView = opponents.length <= 1 && teammates.length === 0;
+  const [mobileCollapsed, setMobileCollapsed] = useState(false);
 
   return (
     <aside
       data-testid="p2p-camera-panel"
-      className="w-full lg:w-[32%] lg:max-w-[380px] lg:min-w-[260px] shrink-0 border-b lg:border-b-0 lg:border-r border-slate-200/80 dark:border-slate-800 bg-slate-50/80 dark:bg-[#0A1322] p-3 sm:p-3.5 flex flex-col gap-2.5 lg:h-full lg:overflow-y-auto"
+      className="w-full lg:w-[32%] lg:max-w-[380px] lg:min-w-[260px] shrink-0 border-b lg:border-b-0 lg:border-r border-slate-200/80 dark:border-slate-800 bg-slate-50/80 dark:bg-[#0A1322] p-2.5 sm:p-3.5 flex flex-col gap-2 sm:gap-2.5 lg:h-full lg:overflow-y-auto"
     >
       {/* Header */}
       <div className="flex items-center justify-between gap-2 shrink-0">
@@ -386,21 +388,39 @@ const P2pCameraPanel: React.FC<P2pCameraPanelProps> = ({
           >
             {effectiveMicOn ? <Mic size={14} /> : <MicOff size={14} />}
           </button>
+          <button
+            type="button"
+            onClick={() => setMobileCollapsed((prev) => !prev)}
+            aria-expanded={!mobileCollapsed}
+            aria-label={mobileCollapsed ? "Mở rộng khung camera" : "Thu gọn khung camera"}
+            title={mobileCollapsed ? "Mở rộng khung camera" : "Thu gọn khung camera"}
+            className="lg:hidden p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#111E33] text-slate-600 dark:text-slate-300 cursor-pointer"
+          >
+            {mobileCollapsed ? <ChevronDown size={14} aria-hidden="true" /> : <ChevronUp size={14} aria-hidden="true" />}
+          </button>
         </div>
       </div>
 
-      {/* EQUAL 50/50 SPLIT: Top = Opponents (1 in 1v1, 2 side-by-side in 2v2), Bottom = Your Team (You + Teammate in 2v2) */}
-      <div className="flex-1 min-h-0 flex flex-col gap-2.5">
+      {/* EQUAL 50/50 SPLIT on desktop; compact side-by-side (1v1) or compact 2x2 (2v2) on mobile */}
+      <div
+        className={`flex-1 min-h-0 ${
+          mobileCollapsed
+            ? "hidden lg:flex lg:flex-col lg:gap-2.5"
+            : isTwoPlayerView
+              ? "grid grid-cols-2 gap-2 lg:flex lg:flex-col lg:gap-2.5"
+              : "flex flex-col gap-1.5 lg:gap-2.5"
+        }`}
+      >
         {/* TOP HALF: Opponents */}
         <div
           className={`flex-1 min-h-0 ${
-            opponents.length > 1 ? "grid grid-cols-2 gap-2.5" : "flex"
+            opponents.length > 1 ? "grid grid-cols-2 gap-1.5 lg:gap-2.5" : "flex"
           }`}
         >
           {opponents.length === 0 ? (
-            <div className="w-full aspect-[4/3] lg:aspect-auto lg:h-full min-h-[140px] rounded-2xl bg-slate-950 border border-slate-800 flex flex-col items-center justify-center gap-2 p-4 text-center">
-              <User size={24} className="text-slate-500" />
-              <p className="text-xs font-semibold text-slate-300">Đang chờ đối thủ vào phòng...</p>
+            <div className="w-full h-[116px] sm:h-[145px] lg:h-full lg:min-h-[140px] rounded-xl lg:rounded-2xl bg-slate-950 border border-slate-800 flex flex-col items-center justify-center gap-1.5 p-3 text-center">
+              <User size={22} className="text-slate-500" />
+              <p className="text-[11px] sm:text-xs font-semibold text-slate-300">Đang chờ đối thủ vào phòng...</p>
             </div>
           ) : (
             opponents.map((peer) => (
@@ -419,12 +439,12 @@ const P2pCameraPanel: React.FC<P2pCameraPanelProps> = ({
         {/* BOTTOM HALF: My Camera (+ Teammate side-by-side in 2v2) */}
         <div
           className={`flex-1 min-h-0 ${
-            teammates.length > 0 ? "grid grid-cols-2 gap-2.5" : "flex"
+            teammates.length > 0 ? "grid grid-cols-2 gap-1.5 lg:gap-2.5" : "flex"
           }`}
         >
         <div
           data-testid="p2p-local-camera"
-          className={`relative w-full aspect-[4/3] lg:aspect-auto lg:h-full min-h-[140px] rounded-2xl overflow-hidden bg-slate-950 border transition-all flex items-center justify-center ${
+          className={`relative w-full h-[116px] sm:h-[145px] lg:h-full lg:min-h-[140px] rounded-xl lg:rounded-2xl overflow-hidden bg-slate-950 border transition-all flex items-center justify-center ${
             isRecording
               ? "border-emerald-400 ring-2 ring-emerald-400/70 shadow-lg shadow-emerald-500/20"
               : "border-slate-800"

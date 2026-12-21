@@ -1,5 +1,5 @@
-import React from "react";
-import { Camera, Loader2, Mic, MicOff, RotateCcw, ShieldAlert, ShieldCheck, ShieldOff, Square, Video } from "lucide-react";
+import React, { useState } from "react";
+import { Camera, ChevronDown, ChevronUp, Loader2, Mic, MicOff, RotateCcw, ShieldAlert, ShieldCheck, ShieldOff, Square, Video } from "lucide-react";
 import type { FrameAnalysisResult } from "../../../types";
 import { CAMERA_INTEGRITY_MESSAGES, type CameraIntegritySnapshot } from "../../../utils/cameraIntegrityMonitor";
 
@@ -94,11 +94,12 @@ const AiCameraPanel: React.FC<AiCameraPanelProps> = ({
     !isStarting &&
     recordingState !== "SUBMITTING";
   const showVideo = hasActiveCamera && !isDebateCompleted;
+  const [mobileCollapsed, setMobileCollapsed] = useState(false);
 
   return (
     <aside
       data-testid="ai-camera-panel"
-      className="w-full lg:w-[32%] lg:max-w-[400px] lg:min-w-[260px] shrink-0 border-b lg:border-b-0 lg:border-r border-slate-200/80 dark:border-slate-800 bg-slate-50/80 dark:bg-[#0A1712] p-3 sm:p-4 flex flex-col gap-3 lg:h-full overflow-y-auto"
+      className="w-full lg:w-[32%] lg:max-w-[400px] lg:min-w-[260px] shrink-0 border-b lg:border-b-0 lg:border-r border-slate-200/80 dark:border-slate-800 bg-slate-50/80 dark:bg-[#0A1712] p-2.5 sm:p-4 flex flex-col gap-2 sm:gap-3 lg:h-full overflow-y-auto"
     >
       {/* Panel Header */}
       <div className="flex items-center justify-between gap-2 min-w-0">
@@ -110,7 +111,7 @@ const AiCameraPanel: React.FC<AiCameraPanelProps> = ({
             <h2 className="text-xs sm:text-[13px] font-bold text-slate-800 dark:text-[#F8FAFC] leading-tight whitespace-nowrap truncate">
               Khung Camera &amp; Trình bày
             </h2>
-            <p className="text-[11px] text-slate-500 dark:text-slate-400 whitespace-nowrap truncate">
+            <p className="hidden sm:block text-[11px] text-slate-500 dark:text-slate-400 whitespace-nowrap truncate">
               Phân tích biểu cảm &amp; giọng nói
             </p>
           </div>
@@ -168,11 +169,25 @@ const AiCameraPanel: React.FC<AiCameraPanelProps> = ({
             {canStartRecording ? "Sẵn sàng" : "Chờ lượt"}
           </span>
         )}
+          <button
+            type="button"
+            onClick={() => setMobileCollapsed((prev) => !prev)}
+            aria-expanded={!mobileCollapsed}
+            aria-label={mobileCollapsed ? "Mở rộng khung camera" : "Thu gọn khung camera"}
+            title={mobileCollapsed ? "Mở rộng khung camera" : "Thu gọn khung camera"}
+            className="lg:hidden inline-flex h-7 w-7 items-center justify-center rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 cursor-pointer"
+          >
+            {mobileCollapsed ? <ChevronDown size={14} aria-hidden="true" /> : <ChevronUp size={14} aria-hidden="true" />}
+          </button>
         </div>
       </div>
 
       {/* Main Camera Viewport */}
-      <div className="relative w-full aspect-video lg:aspect-auto lg:flex-1 lg:min-h-[240px] rounded-2xl overflow-hidden bg-slate-950 border border-slate-800 shadow-inner flex items-center justify-center">
+      <div
+        className={`relative w-full aspect-video max-h-[180px] sm:max-h-[220px] lg:max-h-none lg:aspect-auto lg:flex-1 lg:min-h-[240px] rounded-2xl overflow-hidden bg-slate-950 border border-slate-800 shadow-inner items-center justify-center ${
+          mobileCollapsed ? "hidden lg:flex" : "flex"
+        }`}
+      >
         {/* Live video + YuNet bounding-box overlay (kept mounted so refs are never null) */}
         <video
           ref={videoPreviewRef}
@@ -455,7 +470,9 @@ const AiCameraPanel: React.FC<AiCameraPanelProps> = ({
       {/* Privacy Notice */}
       <p
         data-testid="camera-privacy-notice"
-        className="text-[10.5px] leading-relaxed text-slate-500 dark:text-slate-400 text-center px-1"
+        className={`text-[10.5px] leading-relaxed text-slate-500 dark:text-slate-400 text-center px-1 ${
+          mobileCollapsed ? "hidden lg:block" : "hidden sm:block"
+        }`}
       >
         Camera chỉ dùng để đếm số khuôn mặt và phân tích phong thái, không lưu ảnh nhận dạng danh tính.
       </p>

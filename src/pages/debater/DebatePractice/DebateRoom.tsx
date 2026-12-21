@@ -5906,7 +5906,7 @@ const DebateRoom: React.FC = () => {
 
 
   return (
-    <div className="w-full flex flex-col h-[calc(100vh-5.5rem)] min-h-[580px] bg-white dark:bg-[#080F1B] rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-2xs overflow-hidden">
+    <div className="w-full flex flex-col h-[calc(100dvh-4.5rem)] lg:h-[calc(100vh-5.5rem)] min-h-0 lg:min-h-[580px] bg-white dark:bg-[#080F1B] rounded-xl sm:rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-2xs overflow-hidden">
       {/* 1. COMPACT STICKY HEADER */}
       <DebateHeader
         motionText={isTopicHidden ? "Đề chưa công bố" : motionText}
@@ -5963,15 +5963,17 @@ const DebateRoom: React.FC = () => {
 
       {/* Competition match: "Chuẩn bị thi đấu" while Waiting; staff who are not players watch instead */}
       {isBackendSession && (
-        <CompetitionReadyPanel
-          sessionId={numSessionId}
-          waiting={sessionDetails?.status === 1 || String(sessionDetails?.status) === "Waiting"}
-          onStaff={() => setWatchRedirect(true)}
-          onContext={setCompetitionMatch}
-          players={readyPlayers}
-          myUserId={myNumericUserId}
-          topicHidden={isTopicHidden}
-        />
+        <div className={competitionMatch?.mySide && isWaitingInLobby ? "flex-1 min-h-0 overflow-y-auto" : undefined}>
+          <CompetitionReadyPanel
+            sessionId={numSessionId}
+            waiting={sessionDetails?.status === 1 || String(sessionDetails?.status) === "Waiting"}
+            onStaff={() => setWatchRedirect(true)}
+            onContext={setCompetitionMatch}
+            players={readyPlayers}
+            myUserId={myNumericUserId}
+            topicHidden={isTopicHidden}
+          />
+        </div>
       )}
 
       {isRevealPrep && (
@@ -6236,6 +6238,7 @@ const DebateRoom: React.FC = () => {
           </p>
         </div>
       ) : isWaitingInLobby && sessionDetails ? (
+        competitionMatch?.mySide ? null : (
         <div className="flex-1 overflow-y-auto p-6 sm:p-8 space-y-6">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-slate-100 dark:border-slate-800">
             <div className="space-y-1">
@@ -6522,6 +6525,7 @@ const DebateRoom: React.FC = () => {
             </div>
           </div>
         </div>
+        )
       ) : (
         /* ── MAIN CONVERSATION + LEFT CAMERA SPLIT (AI) + COLLAPSIBLE AI ASSISTANCE PANEL ── */
         <div className="flex-1 flex flex-col lg:flex-row min-h-0 relative overflow-clip">

@@ -158,8 +158,7 @@ const TopicDetail: React.FC = () => {
   const background = topic.backgroundInfo || topic.description || "";
 
   return (
-    // One screen on a desktop: the page does not scroll, the long texts fold (3 lines, "Xem thêm") and scroll inside their own box
-    <div className="mx-auto flex max-w-6xl flex-col gap-(--s-5) animate-fade-in motion-reduce:animate-none lg:h-[calc(100dvh-9rem)] lg:overflow-hidden">
+    <div className="mx-auto flex max-w-6xl flex-col gap-(--s-5) animate-fade-in motion-reduce:animate-none">
       {/* Back + an unfinished debate: one slim row */}
       <div className="flex shrink-0 flex-wrap items-center justify-between gap-(--s-3)">
         <Link
@@ -233,7 +232,7 @@ const TopicDetail: React.FC = () => {
           </section>
 
           {/* Overview content */}
-          <div id="topic-panel-overview" className="min-h-0 flex-1 space-y-(--s-4) lg:overflow-y-auto lg:pr-1">
+          <div id="topic-panel-overview" className="min-h-0 flex-1 space-y-(--s-4)">
             <TopicGuides proGuide={topic.proGuide} conGuide={topic.conGuide} />
 
             {background && (
@@ -266,7 +265,7 @@ const TopicDetail: React.FC = () => {
 
         {/* ── Right: the setup, one button ── */}
         <section
-          className={`${surface} flex min-h-0 flex-col gap-(--s-4) lg:col-span-5 lg:overflow-y-auto`}
+          className={`${surface} flex min-h-0 flex-col gap-(--s-4) lg:col-span-5 lg:sticky lg:top-20 lg:self-start`}
           aria-label="Thiết lập phiên tranh biện"
         >
           <h2 className={sectionLabel}>Thiết lập phiên tranh biện</h2>

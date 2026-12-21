@@ -295,10 +295,10 @@ const Competitions: React.FC = () => {
               />
             </div>
 
-            <div className="flex items-center gap-(--s-2)">
+            <div className="flex flex-wrap items-center gap-(--s-2)">
               <select
                 aria-label="Lọc theo hình thức"
-                className={`${fieldClass} w-auto`}
+                className={`${fieldClass} min-w-0 flex-1 sm:flex-none sm:w-auto`}
                 value={typeFilter}
                 onChange={(e) => setTypeFilter(e.target.value)}
               >
@@ -310,7 +310,7 @@ const Competitions: React.FC = () => {
               {listScope === "current" && (
               <select
                 aria-label="Lọc theo trạng thái"
-                className={`${fieldClass} w-auto`}
+                className={`${fieldClass} min-w-0 flex-1 sm:flex-none sm:w-auto`}
                 value={statusFilter}
                 onChange={(e) => setStatusFilter(e.target.value as typeof statusFilter)}
               >

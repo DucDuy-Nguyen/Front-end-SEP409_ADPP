@@ -98,7 +98,7 @@ const DashboardLayout: React.FC = () => {
         <DashboardHeader onMenuClick={() => setSidebarOpen(!sidebarOpen)} />
         <main
           className={`relative flex-1 w-full mx-auto animate-fade-in motion-reduce:animate-none ${
-            isDebateRoom ? "max-w-none p-2 sm:p-3 lg:p-4" : "p-5 sm:p-7 lg:p-8 max-w-7xl"
+            isDebateRoom ? "max-w-none p-1 sm:p-3 lg:p-4" : "p-3 sm:p-7 lg:p-8 max-w-7xl"
           }`}
         >
           <Outlet />

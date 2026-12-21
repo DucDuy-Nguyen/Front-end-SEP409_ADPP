@@ -228,8 +228,8 @@ const DashboardHeader: React.FC<DashboardHeaderProps> = ({
   const matchedRoute = ROUTE_TITLES.find((r) => r.match.test(location.pathname));
 
   return (
-    <header className="sticky top-0 z-30 flex h-16 items-center justify-between gap-3 border-b border-separator bg-canvas/80 px-4 backdrop-blur-xl backdrop-saturate-150 sm:px-6 lg:px-8">
-      <div className="flex min-w-0 items-center gap-3">
+    <header className="sticky top-0 z-30 flex h-14 sm:h-16 items-center justify-between gap-2 sm:gap-3 border-b border-separator bg-canvas/80 px-2.5 backdrop-blur-xl backdrop-saturate-150 sm:px-6 lg:px-8">
+      <div className="flex min-w-0 items-center gap-2 sm:gap-3">
         {onMenuClick && (
           <button
             type="button"
@@ -254,11 +254,11 @@ const DashboardHeader: React.FC<DashboardHeaderProps> = ({
             )}
           </div>
         ) : matchedRoute ? (
-          <nav aria-label="Breadcrumb" className="hidden sm:flex items-center gap-1.5 text-(length:--text-callout) min-w-0">
-            <span className="font-medium text-label-secondary">
+          <nav aria-label="Breadcrumb" className="flex items-center gap-1.5 text-(length:--text-callout) min-w-0">
+            <span className="hidden sm:inline font-medium text-label-secondary">
               {matchedRoute.section}
             </span>
-            <ChevronRight className="h-3.5 w-3.5 text-label-tertiary shrink-0" aria-hidden="true" />
+            <ChevronRight className="hidden sm:inline h-3.5 w-3.5 text-label-tertiary shrink-0" aria-hidden="true" />
             <span className="truncate font-semibold text-label">
               {matchedRoute.label}
             </span>
@@ -270,7 +270,7 @@ const DashboardHeader: React.FC<DashboardHeaderProps> = ({
         )}
       </div>
 
-      <div className="flex items-center gap-2 sm:gap-3">
+      <div className="flex items-center gap-1.5 sm:gap-3 shrink-0">
         {action && <div>{action}</div>}
 
         {/* A judge-only account buys nothing: no credit, rights or payments */}

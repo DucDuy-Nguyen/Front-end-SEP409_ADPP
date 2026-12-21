@@ -551,7 +551,7 @@ const DebateResult: React.FC = () => {
 
           {/* Right: 3 Quick Round KPI Cards */}
           {result.stageBreakdown && result.stageBreakdown.length > 0 && (
-            <div className="grid grid-cols-3 gap-3 lg:w-[400px] shrink-0">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 sm:gap-3 lg:w-[400px] shrink-0">
               {result.stageBreakdown.map((s, idx) => {
                 const hasRoundDetail = roundDetails.some((r) => r.stage === s.stage);
                 const isSelected = activeTab === s.stage;

@@ -171,7 +171,7 @@ const DebateHeader: React.FC<DebateHeaderProps> = ({
         </div>
 
         {/* Right: Leave Room + Submit Action */}
-        <div className="flex items-center gap-2 sm:gap-2.5 shrink-0">
+        <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
           {onOpenGuide && (
             <button
               type="button"
@@ -179,7 +179,7 @@ const DebateHeader: React.FC<DebateHeaderProps> = ({
               onClick={onOpenGuide}
               aria-label="Xem hướng dẫn trận đấu"
               title="Xem hướng dẫn trận đấu"
-              className="inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-ap-pill bg-canvas-secondary px-3 text-xs sm:text-sm font-medium text-label-secondary transition-colors duration-(--t-fast) hover:text-label focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-accent/30"
+              className="inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-ap-pill bg-canvas-secondary px-2.5 sm:px-3 text-xs sm:text-sm font-medium text-label-secondary transition-colors duration-(--t-fast) hover:text-label focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-accent/30"
             >
               <BookOpen size={15} aria-hidden="true" />
               <span className="hidden sm:inline">Hướng dẫn</span>
@@ -189,7 +189,7 @@ const DebateHeader: React.FC<DebateHeaderProps> = ({
             type="button"
             data-testid="header-leave-room-btn"
             onClick={onExit}
-            className="px-3 sm:px-3.5 py-1.5 rounded-xl text-xs sm:text-sm font-semibold border border-rose-200 dark:border-rose-800/70 bg-rose-50/80 hover:bg-rose-100 dark:bg-rose-950/40 dark:hover:bg-rose-950/70 text-rose-700 dark:text-rose-300 transition-colors cursor-pointer inline-flex items-center gap-1.5 focus:outline-none focus:ring-2 focus:ring-rose-500/30"
+            className="px-2.5 sm:px-3.5 py-1.5 rounded-xl text-xs sm:text-sm font-semibold border border-rose-200 dark:border-rose-800/70 bg-rose-50/80 hover:bg-rose-100 dark:bg-rose-950/40 dark:hover:bg-rose-950/70 text-rose-700 dark:text-rose-300 transition-colors cursor-pointer inline-flex items-center gap-1.5 focus:outline-none focus:ring-2 focus:ring-rose-500/30"
           >
             <LogOut size={14} />
             <span>Rời phòng</span>

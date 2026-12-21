@@ -1000,7 +1000,7 @@ const CompetitionFormModal: React.FC<Props> = ({
               {/* Loading Skeleton */}
               {entitlementLoading && !entitlementEval ? (
                 <div className="space-y-3 animate-pulse" aria-label="Đang tải quyền tổ chức">
-                  <div className="grid grid-cols-3 gap-3">
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                     <div className="h-16 rounded-xl bg-separator/60" />
                     <div className="h-16 rounded-xl bg-separator/60" />
                     <div className="h-16 rounded-xl bg-separator/60" />

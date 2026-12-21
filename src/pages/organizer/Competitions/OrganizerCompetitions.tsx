@@ -197,7 +197,7 @@ const OrganizerCompetitions: React.FC = () => {
             <Title className="text-(length:--text-headline) font-semibold leading-(--leading-snug)">{c.title}</Title>
             <CompetitionTime times={c} className="text-(length:--text-callout) text-label-secondary" />
           </div>
-          <dl className="mt-auto grid grid-cols-3 gap-(--s-2) border-t border-separator pt-(--s-3) text-(length:--text-caption) text-label-secondary">
+          <dl className="mt-auto grid grid-cols-2 sm:grid-cols-3 gap-(--s-2) border-t border-separator pt-(--s-3) text-(length:--text-caption) text-label-secondary">
             <div className="space-y-0.5">
               <dt className="flex items-center gap-1">
                 <Users size={13} aria-hidden="true" /> Tham gia
