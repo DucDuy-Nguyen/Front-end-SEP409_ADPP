@@ -53,13 +53,16 @@ const TaskGuidePanel: React.FC<TaskGuidePanelProps> = ({
   const [isDragging, setIsDragging] = useState(false);
   const [position, setPosition] = useState<{ x: number; y: number }>(() => {
     if (typeof window === "undefined") return { x: 260, y: 16 };
+    const isMobileViewport = window.innerWidth < 1024;
     const width = Math.min(FLOATING_WIDTH, window.innerWidth - EDGE_MARGIN * 2);
     return {
-      x: Math.min(
-        Math.max(EDGE_MARGIN, Math.round(window.innerWidth * 0.21)),
-        Math.max(EDGE_MARGIN, window.innerWidth - width - EDGE_MARGIN)
-      ),
-      y: 16,
+      x: isMobileViewport
+        ? EDGE_MARGIN
+        : Math.min(
+            Math.max(EDGE_MARGIN, Math.round(window.innerWidth * 0.21)),
+            Math.max(EDGE_MARGIN, window.innerWidth - width - EDGE_MARGIN)
+          ),
+      y: isMobileViewport ? 68 : 16,
     };
   });
 
@@ -134,6 +137,7 @@ const TaskGuidePanel: React.FC<TaskGuidePanelProps> = ({
           left: `${position.x}px`,
           top: `${position.y}px`,
           width: open ? `min(${FLOATING_WIDTH}px, calc(100vw - 24px))` : "auto",
+          maxWidth: "calc(100vw - 24px)",
         }}
         className={`fixed z-30 rounded-2xl border backdrop-blur-md shadow-xl transition-shadow ${
           isPro

@@ -101,7 +101,7 @@ const RemoteVideoTile: React.FC<{
   return (
     <div
       data-testid={`p2p-remote-camera-${peer.userId}`}
-      className={`relative w-full h-[116px] sm:h-[145px] lg:h-full lg:min-h-[140px] rounded-xl lg:rounded-2xl overflow-hidden bg-slate-950 border transition-all flex items-center justify-center ${
+      className={`relative w-full h-[88px] sm:h-[130px] lg:h-full lg:min-h-[140px] rounded-xl lg:rounded-2xl overflow-hidden bg-slate-950 border transition-all flex items-center justify-center ${
         isSpeaking
           ? "border-emerald-400 ring-2 ring-emerald-400/70 shadow-lg shadow-emerald-500/20"
           : "border-slate-800"
@@ -418,7 +418,7 @@ const P2pCameraPanel: React.FC<P2pCameraPanelProps> = ({
           }`}
         >
           {opponents.length === 0 ? (
-            <div className="w-full h-[116px] sm:h-[145px] lg:h-full lg:min-h-[140px] rounded-xl lg:rounded-2xl bg-slate-950 border border-slate-800 flex flex-col items-center justify-center gap-1.5 p-3 text-center">
+            <div className="w-full h-[88px] sm:h-[130px] lg:h-full lg:min-h-[140px] rounded-xl lg:rounded-2xl bg-slate-950 border border-slate-800 flex flex-col items-center justify-center gap-1.5 p-3 text-center">
               <User size={22} className="text-slate-500" />
               <p className="text-[11px] sm:text-xs font-semibold text-slate-300">Đang chờ đối thủ vào phòng...</p>
             </div>
@@ -444,7 +444,7 @@ const P2pCameraPanel: React.FC<P2pCameraPanelProps> = ({
         >
         <div
           data-testid="p2p-local-camera"
-          className={`relative w-full h-[116px] sm:h-[145px] lg:h-full lg:min-h-[140px] rounded-xl lg:rounded-2xl overflow-hidden bg-slate-950 border transition-all flex items-center justify-center ${
+          className={`relative w-full h-[88px] sm:h-[130px] lg:h-full lg:min-h-[140px] rounded-xl lg:rounded-2xl overflow-hidden bg-slate-950 border transition-all flex items-center justify-center ${
             isRecording
               ? "border-emerald-400 ring-2 ring-emerald-400/70 shadow-lg shadow-emerald-500/20"
               : "border-slate-800"

@@ -287,7 +287,7 @@ const DebateChat: React.FC<DebateChatProps> = ({
       ref={scrollContainerRef}
       data-testid="debate-chat-scroll"
       onScroll={handleScroll}
-      className="relative flex-1 overflow-y-auto px-3 sm:px-6 py-4 scroll-smooth bg-slate-50/40 dark:bg-[#070c17]"
+      className="relative flex-1 min-h-[180px] max-h-[42dvh] lg:min-h-0 lg:max-h-none overflow-y-auto px-3 sm:px-6 py-3 sm:py-4 scroll-smooth bg-slate-50/40 dark:bg-[#070c17]"
     >
       <div className="max-w-[880px] mx-auto w-full space-y-4 pb-2">
         {/* Conversation Rounds (1: Opening, 2: Rebuttal, 3: Conclusion) */}

@@ -5906,7 +5906,7 @@ const DebateRoom: React.FC = () => {
 
 
   return (
-    <div className="w-full flex flex-col h-[calc(100dvh-4.5rem)] lg:h-[calc(100vh-5.5rem)] min-h-0 lg:min-h-[580px] bg-white dark:bg-[#080F1B] rounded-xl sm:rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-2xs overflow-hidden">
+    <div className="w-full flex flex-col min-h-[calc(100dvh-4rem)] lg:h-[calc(100vh-5.5rem)] lg:min-h-[580px] bg-white dark:bg-[#080F1B] rounded-xl sm:rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-2xs lg:overflow-hidden">
       {/* 1. COMPACT STICKY HEADER */}
       <DebateHeader
         motionText={isTopicHidden ? "Đề chưa công bố" : motionText}
@@ -6528,7 +6528,7 @@ const DebateRoom: React.FC = () => {
         )
       ) : (
         /* ── MAIN CONVERSATION + LEFT CAMERA SPLIT (AI) + COLLAPSIBLE AI ASSISTANCE PANEL ── */
-        <div className="flex-1 flex flex-col lg:flex-row min-h-0 relative overflow-clip">
+        <div className="flex-1 flex flex-col lg:flex-row lg:min-h-0 relative lg:overflow-clip">
           {/* AI practice: own camera + own expression analysis; a 1v1/2v2/competition debater: the P2P panel (own analysis + the others' cameras) */}
           {!isP2pOr2v2 ? (
             <AiCameraPanel
@@ -6593,7 +6593,7 @@ const DebateRoom: React.FC = () => {
           ) : null}
 
           {/* Primary Chat Column */}
-          <div className="flex-1 flex flex-col min-w-0 min-h-0 overflow-hidden">
+          <div className="flex-1 flex flex-col min-w-0 lg:min-h-0 lg:overflow-hidden">
             {isP2pOr2v2 && !EffectiveDebateCompleted && videoTiles.length > 0 && userRoleInRoom !== "Debater" && (
               <div className="mx-auto w-full max-w-xl px-4 pt-3">
                 <RoomVideoGrid

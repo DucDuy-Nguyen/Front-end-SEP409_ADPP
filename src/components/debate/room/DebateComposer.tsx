@@ -132,7 +132,7 @@ const DebateComposer: React.FC<DebateComposerProps> = ({
   };
 
   return (
-    <div className="sticky bottom-0 z-20 px-3 sm:px-6 py-2.5 bg-white/95 dark:bg-[#0A1220]/95 backdrop-blur-md border-t border-slate-200/70 dark:border-slate-800 shrink-0">
+    <div className="sticky bottom-0 z-20 px-2.5 sm:px-6 pt-2 pb-[max(0.625rem,env(safe-area-inset-bottom))] lg:py-2.5 bg-white/95 dark:bg-[#0A1220]/95 backdrop-blur-md border-t border-slate-200/70 dark:border-slate-800 shrink-0">
       <div className="max-w-[880px] mx-auto w-full space-y-2">
         {/* Live Multimodal Webcam + Audio Recording Banner (hidden when AiCameraPanel renders the left split) */}
         {!hideRecordingBanner && (isRecording || isFinalizing || isAnalyzingMultimodal) && (
@@ -397,7 +397,7 @@ const DebateComposer: React.FC<DebateComposerProps> = ({
             }
             disabled={isLocked}
             rows={1}
-            className="w-full min-w-0 text-sm sm:text-[15px] leading-[1.5] bg-transparent outline-none resize-none text-slate-900 dark:text-[#F8FAFC] placeholder:text-slate-400 dark:placeholder:text-slate-500 max-h-[140px] min-h-[36px] py-1 px-0.5 disabled:cursor-not-allowed read-only:cursor-default"
+            className="w-full min-w-0 text-base sm:text-[15px] leading-[1.5] bg-transparent outline-none resize-none text-slate-900 dark:text-[#F8FAFC] placeholder:text-slate-400 dark:placeholder:text-slate-500 max-h-[140px] min-h-[36px] py-1 px-0.5 disabled:cursor-not-allowed read-only:cursor-default"
           />
 
           {/* Bottom Toolbar: Assistant tabs on left, Mic / Pass / Send on right */}
