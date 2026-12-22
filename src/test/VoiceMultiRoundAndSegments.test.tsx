@@ -317,7 +317,7 @@ describe("DebateRoom multi-segment continuous recording & Round 2 mic recovery",
     await act(async () => {
       fireEvent.click(startBtn);
     });
-    await waitFor(() => expect(screen.getByTestId("stop-recording-btn")).toBeTruthy());
+    await waitFor(() => expect(screen.getByTestId("ai-camera-record-btn")).toHaveTextContent("Dừng nói"));
     expect(track.enabled).toBe(true);
     expect(FakeAudioContext.instances[0].state).toBe("running");
 
@@ -333,7 +333,7 @@ describe("DebateRoom multi-segment continuous recording & Round 2 mic recovery",
 
     // Stop Segment 1 -> track disabled & AudioContext cleanly closed (no Chrome suspend stall!)
     await act(async () => {
-      fireEvent.click(screen.getByTestId("stop-recording-btn"));
+      fireEvent.click(screen.getByTestId("ai-camera-record-btn"));
     });
     await waitFor(() => expect(screen.getByTestId("continue-recording-btn")).toBeTruthy());
     expect(track.enabled).toBe(false);
@@ -359,7 +359,7 @@ describe("DebateRoom multi-segment continuous recording & Round 2 mic recovery",
     await act(async () => {
       fireEvent.click(screen.getByTestId("continue-recording-btn"));
     });
-    await waitFor(() => expect(screen.getByTestId("stop-recording-btn")).toBeTruthy());
+    await waitFor(() => expect(screen.getByTestId("ai-camera-record-btn")).toHaveTextContent("Dừng nói"));
     expect(confirmSpy).not.toHaveBeenCalled();
     expect(track.enabled).toBe(true);
     expect(FakeAudioContext.instances.length).toBeGreaterThanOrEqual(2);
@@ -381,7 +381,7 @@ describe("DebateRoom multi-segment continuous recording & Round 2 mic recovery",
 
     // Stop Segment 2
     await act(async () => {
-      fireEvent.click(screen.getByTestId("stop-recording-btn"));
+      fireEvent.click(screen.getByTestId("ai-camera-record-btn"));
     });
     await waitFor(() => expect(screen.getByTestId("continue-recording-btn")).toBeTruthy());
 
@@ -389,7 +389,7 @@ describe("DebateRoom multi-segment continuous recording & Round 2 mic recovery",
     await act(async () => {
       fireEvent.click(screen.getByTestId("continue-recording-btn"));
     });
-    await waitFor(() => expect(screen.getByTestId("stop-recording-btn")).toBeTruthy());
+    await waitFor(() => expect(screen.getByTestId("ai-camera-record-btn")).toHaveTextContent("Dừng nói"));
     expect(sttInstances).toHaveLength(3);
     expect(track.enabled).toBe(true);
     expect(FakeAudioContext.instances[FakeAudioContext.instances.length - 1].state).toBe("running");
@@ -417,7 +417,7 @@ describe("DebateRoom multi-segment continuous recording & Round 2 mic recovery",
     await act(async () => {
       fireEvent.click(startBtn);
     });
-    await waitFor(() => expect(screen.getByTestId("stop-recording-btn")).toBeTruthy());
+    await waitFor(() => expect(screen.getByTestId("ai-camera-record-btn")).toHaveTextContent("Dừng nói"));
     await act(async () => {
       sttInstances[0].callbacks.onTranscript?.({
         transcript: "Lập luận mở đầu vòng một.",
@@ -427,7 +427,7 @@ describe("DebateRoom multi-segment continuous recording & Round 2 mic recovery",
       });
     });
     await act(async () => {
-      fireEvent.click(screen.getByTestId("stop-recording-btn"));
+      fireEvent.click(screen.getByTestId("ai-camera-record-btn"));
     });
     await waitFor(() => expect(screen.getByTestId("continue-recording-btn")).toBeTruthy());
 
@@ -449,7 +449,7 @@ describe("DebateRoom multi-segment continuous recording & Round 2 mic recovery",
     await act(async () => {
       fireEvent.click(screen.getByTestId("start-recording-btn"));
     });
-    await waitFor(() => expect(screen.getByTestId("stop-recording-btn")).toBeTruthy());
+    await waitFor(() => expect(screen.getByTestId("ai-camera-record-btn")).toHaveTextContent("Dừng nói"));
 
     expect(track.enabled).toBe(true);
     expect(FakeAudioContext.instances.length).toBeGreaterThanOrEqual(2);
@@ -503,7 +503,7 @@ describe("DebateRoom multi-segment continuous recording & Round 2 mic recovery",
     await act(async () => {
       fireEvent.click(startBtn);
     });
-    await waitFor(() => expect(screen.getByTestId("stop-recording-btn")).toBeTruthy());
+    await waitFor(() => expect(screen.getByTestId("ai-camera-record-btn")).toHaveTextContent("Dừng nói"));
 
     // Simulate Deepgram 401/403 auth error -> triggers Whisper fallback on Stop
     await act(async () => {
@@ -511,7 +511,7 @@ describe("DebateRoom multi-segment continuous recording & Round 2 mic recovery",
     });
 
     await act(async () => {
-      fireEvent.click(screen.getByTestId("stop-recording-btn"));
+      fireEvent.click(screen.getByTestId("ai-camera-record-btn"));
     });
 
     // Verify 90s timeout was passed to analyzeTurn, no empty auto-submit, and Retry button appears

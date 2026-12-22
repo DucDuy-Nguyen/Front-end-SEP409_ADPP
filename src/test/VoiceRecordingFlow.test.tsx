@@ -169,8 +169,9 @@ describe("Voice recording flow: Stop mic, lock composer, ignore post-stop speech
     });
 
     // 2. Verify Stop button is visible, REC badge shown, textarea is readOnly, Send is disabled
-    const stopBtn = screen.getByTestId("stop-recording-btn");
-    expect(stopBtn).toHaveTextContent("Dừng ghi âm");
+    await waitFor(() => expect(screen.getByTestId("ai-camera-record-btn")).toHaveTextContent("Dừng nói"));
+    const stopBtn = screen.getByTestId("ai-camera-record-btn");
+    expect(stopBtn).toHaveTextContent("Dừng nói");
     expect(screen.getByTestId("composer-recording-lock-notice")).toBeInTheDocument();
 
     const textarea = screen.getByLabelText("Lập luận của bạn") as HTMLTextAreaElement;
