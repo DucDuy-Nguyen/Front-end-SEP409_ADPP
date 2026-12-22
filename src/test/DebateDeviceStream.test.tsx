@@ -359,8 +359,9 @@ describe("DebateRoom: the microphone is opened once, before the session starts, 
         fireEvent.click(screen.getByLabelText("Ghi âm giọng nói & phân tích biểu cảm"));
         await new Promise((r) => setTimeout(r, 0));
       });
+      await waitFor(() => expect(screen.getByTestId("ai-camera-record-btn")).toHaveTextContent("Dừng nói"));
       await act(async () => {
-        fireEvent.click(screen.getByTestId("stop-recording-btn"));
+        fireEvent.click(screen.getByTestId("ai-camera-record-btn"));
       });
       // Manual stop NEVER auto-submits: wait for transcript to appear in REVIEWING, then click Send
       await waitFor(() =>

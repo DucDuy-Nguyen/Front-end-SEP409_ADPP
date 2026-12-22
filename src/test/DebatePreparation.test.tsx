@@ -293,27 +293,24 @@ describe("the preparation before Round 1 and the round announcements", () => {
     expect(screen.getByTestId("debate-countdown-timer")).toHaveTextContent("02:15");
   });
 
-  it("AI room: 'Nhiệm vụ của bạn' opens as a floating popup and can be folded and reopened", async () => {
+  it("AI room: 'Nhiệm vụ của bạn' is one floating popup, open at first, showing my side's task; it folds and opens again", async () => {
     withGuides = true;
-    const mm = vi.fn().mockReturnValue({ matches: true, addEventListener: vi.fn(), removeEventListener: vi.fn() });
-    const original = window.matchMedia;
-    Object.defineProperty(window, "matchMedia", { configurable: true, writable: true, value: mm });
-    try {
-      await renderRoom("CON");
-      expect(screen.getByTestId("task-guide-mine")).toHaveTextContent("Chứng minh tác hại của mạng xã hội.");
-      expect(screen.getAllByTestId("task-guide-panel")).toHaveLength(1);
-      const toggle = screen.getByTestId("task-guide-toggle");
-      expect(toggle).toHaveAttribute("aria-expanded", "true");
+    await renderRoom("CON");
 
-      fireEvent.click(toggle);
-      expect(toggle).toHaveAttribute("aria-expanded", "false");
+    // Only one task panel: the floating popup (none in the right panel any more)
+    expect(screen.getAllByTestId("task-guide-panel")).toHaveLength(1);
+    expect(screen.queryByTestId("sidebar-task-tab")).not.toBeInTheDocument();
+    expect(screen.getByTestId("task-guide-mine")).toHaveTextContent("Chứng minh tác hại của mạng xã hội.");
 
-      fireEvent.click(toggle);
-      expect(toggle).toHaveAttribute("aria-expanded", "true");
-      expect(screen.getByTestId("task-guide-mine")).toHaveTextContent("Chứng minh tác hại của mạng xã hội.");
-    } finally {
-      Object.defineProperty(window, "matchMedia", { configurable: true, writable: true, value: original });
-    }
+    const toggle = screen.getByTestId("task-guide-toggle");
+    expect(toggle).toHaveAttribute("aria-expanded", "true");
+    fireEvent.click(toggle);
+    expect(screen.getByTestId("task-guide-toggle")).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByTestId("task-guide-mine")).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId("task-guide-toggle"));
+    expect(screen.getByTestId("task-guide-toggle")).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByTestId("task-guide-mine")).toHaveTextContent("Chứng minh tác hại của mạng xã hội.");
   });
 
   it("when the server still says 'preparing' after 00:00 the room stays locked and asks again until Round 1 begins", async () => {

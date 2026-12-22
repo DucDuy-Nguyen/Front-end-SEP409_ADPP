@@ -1,7 +1,9 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Link, useNavigate, useSearchParams } from "react-router-dom";
-import { AlertCircle, ClipboardCheck, Gavel, Plus, RefreshCw, Trophy, UserCheck, Users } from "lucide-react";
+import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
+import { AlertCircle, ClipboardCheck, Gavel, Plus, RefreshCw, Trash2, Trophy, UserCheck, Users } from "lucide-react";
 import organizerApi from "../../../api/organizerApi";
+import competitionApi from "../../../api/competitionApi";
+import AppToast from "../../../components/common/AppToast";
 import CompetitionFormModal from "../../../components/competition/management/CompetitionFormModal";
 import CompetitionTime from "../../../components/competition/common/CompetitionTime";
 import CompetitionCover from "../../../components/competition/cover/CompetitionCover";
@@ -12,6 +14,8 @@ import { useNotificationCreated } from "../../../hooks/useNotificationCreated";
 import { ROLES } from "../../../utils/constants";
 import { approvalLabel, approvalTone } from "../../../utils/competitionReview";
 import { formatLocalDateTime } from "../../../utils/competitionTime";
+import ConfirmSheet from "../shared/ConfirmSheet";
+import { canDeleteDraft, DELETE_DRAFT_TITLE, deleteDraftMessage } from "../shared/competitionActions";
 import { badge, errorMessage, primaryBtn, roleLabel, secondaryBtn, statusLabel, surface, typeLabel } from "../shared/organizerUi";
 
 /**
@@ -65,6 +69,12 @@ const OrganizerCompetitions: React.FC = () => {
   const [error, setError] = useState("");
   const [createOpen, setCreateOpen] = useState(false);
   const navigate = useNavigate();
+  const location = useLocation();
+  // A toast handed over by the page that sent us here (e.g. after deleting a draft from its detail page)
+  const [toast, setToast] = useState(() => (location.state as { toast?: string } | null)?.toast ?? "");
+  const [toDelete, setToDelete] = useState<OrganizerCompetitionItem | null>(null);
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState("");
   // Only Organizers (Lecturer maps to Organizer) create competitions; others just judge or own existing ones
   const { role } = useAuth();
   const canCreate = role === ROLES.ORGANIZER;
@@ -113,6 +123,29 @@ const OrganizerCompetitions: React.FC = () => {
   useEffect(() => {
     void load();
   }, [load]);
+
+  // Shown once: a reload or Back must not show it again
+  useEffect(() => {
+    if ((location.state as { toast?: string } | null)?.toast) {
+      navigate({ pathname: location.pathname, search: location.search }, { replace: true, state: null });
+    }
+  }, [location, navigate]);
+
+  const deleteDraft = async () => {
+    if (!toDelete) return;
+    setDeleting(true);
+    setDeleteError("");
+    try {
+      const res = await competitionApi.deleteDraftCompetition(toDelete.competitionId);
+      setItems((prev) => prev.filter((c) => c.competitionId !== toDelete.competitionId));
+      setToDelete(null);
+      setToast((res?.data?.refundedRights ?? 0) > 0 ? "Đã xoá bản nháp và hoàn 1 quyền tổ chức" : "Đã xoá bản nháp");
+    } catch (err) {
+      setDeleteError(errorMessage(err));
+    } finally {
+      setDeleting(false);
+    }
+  };
 
   useCompetitionListChanged(() => {
     void load();
@@ -163,8 +196,9 @@ const OrganizerCompetitions: React.FC = () => {
     const awaiting = c.matchesAwaitingReview ?? 0;
     const type = c.type ?? c.competitionType;
     const Title = titleLevel;
+    const deletable = c.myRole === "Owner" && canDeleteDraft(c);
     return (
-      <li key={c.competitionId}>
+      <li key={c.competitionId} className="relative">
         <Link
           to={`/organizer/competitions/${c.competitionId}`}
           className={`${surface} flex h-full flex-col gap-(--s-4) overflow-hidden p-(--s-5) transition-shadow duration-(--t-base) hover:shadow-ap-md focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-accent/30 motion-reduce:transition-none`}
@@ -221,6 +255,21 @@ const OrganizerCompetitions: React.FC = () => {
             </div>
           </dl>
         </Link>
+        {deletable && (
+          // Beside the link, not inside it: a button may not sit in an <a>
+          <button
+            type="button"
+            onClick={() => {
+              setDeleteError("");
+              setToDelete(c);
+            }}
+            aria-label={`Xoá nháp ${c.title}`}
+            title="Xoá nháp"
+            className="absolute right-(--s-3) top-(--s-3) inline-flex size-11 cursor-pointer items-center justify-center rounded-ap-pill bg-elevated/80 text-ap-danger shadow-ap-sm backdrop-blur-md transition-transform duration-(--t-fast) hover:bg-elevated active:scale-[0.97] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-ap-danger/30 motion-reduce:transition-none"
+          >
+            <Trash2 size={18} aria-hidden="true" />
+          </button>
+        )}
       </li>
     );
   };
@@ -373,6 +422,21 @@ const OrganizerCompetitions: React.FC = () => {
             } else void load();
           }}
         />}
+
+      {toDelete && (
+        <ConfirmSheet
+          title={DELETE_DRAFT_TITLE}
+          message={deleteDraftMessage(toDelete.title)}
+          confirmLabel="Xoá nháp"
+          destructive
+          busy={deleting}
+          error={deleteError}
+          onConfirm={() => void deleteDraft()}
+          onCancel={() => setToDelete(null)}
+        />
+      )}
+
+      {toast && <AppToast message={toast} onClose={() => setToast("")} />}
     </div>
   );
 };
