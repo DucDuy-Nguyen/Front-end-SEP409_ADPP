@@ -242,6 +242,10 @@ const competitionApi = {
   cancelCompetition: (id: number | string): Promise<ApiResponse<object>> =>
     axiosClient.post(`/competitions/${id}/cancel`),
 
+  /** Owner only: a Draft never submitted or rejected by the admins. Refunds its organizer right. 409 otherwise. */
+  deleteDraftCompetition: (id: number | string): Promise<ApiResponse<{ competitionId: number; refundedRights: number }>> =>
+    axiosClient.delete(`/competitions/${id}`),
+
   // ── Registrations (INDIVIDUAL Competitions) ───────────────────
   getRegistrations: (
     competitionId: number | string,

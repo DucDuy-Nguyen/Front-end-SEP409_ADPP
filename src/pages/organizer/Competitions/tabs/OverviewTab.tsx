@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { AlertCircle, Loader2, ShieldAlert } from "lucide-react";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import competitionApi from "../../../../api/competitionApi";
 import CompetitionFormModal from "../../../../components/competition/management/CompetitionFormModal";
 import CompetitionTime from "../../../../components/competition/common/CompetitionTime";
@@ -8,7 +8,14 @@ import AppToast from "../../../../components/common/AppToast";
 import { CompetitionDetail } from "../../../../types";
 import { formatLocalDateTime } from "../../../../utils/competitionTime";
 import ConfirmSheet from "../../shared/ConfirmSheet";
-import { closeRegistrationConfirm, openRegistrationConfirm, startConfirm } from "../../shared/competitionActions";
+import {
+  canDeleteDraft,
+  closeRegistrationConfirm,
+  DELETE_DRAFT_TITLE,
+  deleteDraftMessage,
+  openRegistrationConfirm,
+  startConfirm,
+} from "../../shared/competitionActions";
 import { competitionPath } from "../../shared/organizerNav";
 import { approvalLabel } from "../../../../utils/competitionReview";
 import { dangerBtn, errorMessage, primaryBtn, secondaryBtn, statusLabel, surface, typeLabel } from "../../shared/organizerUi";
@@ -57,6 +64,28 @@ const OverviewTab: React.FC<Props> = ({ competition, isOwner, onChanged }) => {
   /** Opening failed for the registration window: offer to edit it. */
   const [deadlineFix, setDeadlineFix] = useState(false);
   const [hasBracket, setHasBracket] = useState(false);
+  const navigate = useNavigate();
+  // A draft never approved is deleted (and its organizer right refunded) rather than cancelled
+  const deletable = canDeleteDraft(competition);
+  const [deleteOpen, setDeleteOpen] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState("");
+
+  const deleteDraft = async () => {
+    setDeleting(true);
+    setDeleteError("");
+    try {
+      const res = await competitionApi.deleteDraftCompetition(id);
+      const refunded = (res?.data?.refundedRights ?? 0) > 0;
+      navigate("/organizer/competitions?status=draft", {
+        replace: true,
+        state: { toast: refunded ? "Đã xoá bản nháp và hoàn 1 quyền tổ chức" : "Đã xoá bản nháp" },
+      });
+    } catch (err) {
+      setDeleteError(errorMessage(err));
+      setDeleting(false);
+    }
+  };
 
   // "Bắt đầu giải" needs a drawn bracket
   const checkBracket = useCallback(async () => {
@@ -254,10 +283,24 @@ const OverviewTab: React.FC<Props> = ({ competition, isOwner, onChanged }) => {
               Sửa
             </button>
           )}
-          {CANCELLABLE.includes(status) && (
-            <button type="button" onClick={() => request("cancel")} disabled={busy !== null} className={dangerBtn}>
-              {ACTIONS.cancel.label}
+          {deletable ? (
+            <button
+              type="button"
+              onClick={() => {
+                setDeleteError("");
+                setDeleteOpen(true);
+              }}
+              disabled={busy !== null || deleting}
+              className={dangerBtn}
+            >
+              Xoá nháp
             </button>
+          ) : (
+            CANCELLABLE.includes(status) && (
+              <button type="button" onClick={() => request("cancel")} disabled={busy !== null} className={dangerBtn}>
+                {ACTIONS.cancel.label}
+              </button>
+            )
           )}
         </div>
       )}
@@ -289,6 +332,19 @@ const OverviewTab: React.FC<Props> = ({ competition, isOwner, onChanged }) => {
           errorAction={confirm.id === "open" && deadlineFix ? fixDeadline : undefined}
           onConfirm={() => void execute(confirm.id, true)}
           onCancel={() => setConfirm(null)}
+        />
+      )}
+
+      {deleteOpen && (
+        <ConfirmSheet
+          title={DELETE_DRAFT_TITLE}
+          message={deleteDraftMessage(competition.title)}
+          confirmLabel="Xoá nháp"
+          destructive
+          busy={deleting}
+          error={deleteError}
+          onConfirm={() => void deleteDraft()}
+          onCancel={() => setDeleteOpen(false)}
         />
       )}
 
