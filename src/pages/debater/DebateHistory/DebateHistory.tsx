@@ -10,6 +10,7 @@ import {
   resolveSessionLifecycleStatus,
 } from "../../../utils/debateTopicHistory";
 import DebateSessionDetailModal from "../../../components/debate/DebateSessionDetailModal";
+import { AiDifficultyTag } from "../../../components/debate/AiDifficulty";
 
 const DebateHistory: React.FC = () => {
   const [historyList, setHistoryList] = useState<DebateHistoryItemDto[]>([]);
@@ -39,6 +40,8 @@ const DebateHistory: React.FC = () => {
   useEffect(() => {
     void fetchHistory();
   }, []);
+
+  const isAiPractice = (type: number | string) => type === 1 || String(type).toLowerCase() === "aipractice";
 
   const getModeLabel = (type: number | string) => {
     const s = String(type).toLowerCase();
@@ -194,6 +197,16 @@ const DebateHistory: React.FC = () => {
                       </td>
                       <td className="px-3 py-3.5 whitespace-nowrap text-xs font-medium text-slate-700">
                         {getModeLabel(item.debateType)}
+                        {/* The AI's level only means something against the AI */}
+                        {isAiPractice(item.debateType) && (
+                          <div className="mt-1">
+                            <AiDifficultyTag
+                              difficulty={item.difficulty}
+                              data-testid={`history-difficulty-${item.sessionId}`}
+                              className="text-[11px] font-normal text-slate-500"
+                            />
+                          </div>
+                        )}
                       </td>
                       <td className="px-3 py-3.5 whitespace-nowrap">
                         <span

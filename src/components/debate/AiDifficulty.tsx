@@ -187,3 +187,22 @@ export const AiDifficultyBadge: React.FC<{ difficulty: unknown; className?: stri
     </div>
   );
 };
+
+/**
+ * A compact, read-only "Độ khó: Khó" for a list row (the bars plus the word, so it never relies on color).
+ * Nothing when the value is not a known level.
+ */
+export const AiDifficultyTag: React.FC<{ difficulty: unknown; className?: string; "data-testid"?: string }> = ({
+  difficulty,
+  className = "",
+  "data-testid": testId = "ai-difficulty-tag",
+}) => {
+  const info = getAiDifficultyInfo(difficulty);
+  if (!info) return null;
+  return (
+    <span data-testid={testId} className={`inline-flex items-center gap-1.5 whitespace-nowrap ${className}`}>
+      <DifficultyBars rank={info.rank} className="text-accent" />
+      <span>Độ khó: {info.label}</span>
+    </span>
+  );
+};

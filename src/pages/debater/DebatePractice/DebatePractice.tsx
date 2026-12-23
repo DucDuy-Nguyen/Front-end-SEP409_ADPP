@@ -18,6 +18,7 @@ import {
 import { debateApi, topicApi } from "../../../api";
 import { emitGlobalToast } from "../../../components/common/GlobalAlertToaster";
 import PracticeStartPanel, { type AIDifficultyLevel } from "../../../components/debate/practice/PracticeStartPanel";
+import { AiDifficultyTag } from "../../../components/debate/AiDifficulty";
 import { DEFAULT_SCORING_PRESET, isScoringPresetError, type ScoringPresetValue } from "../../../constants/scoringPreset";
 import { DebateHistoryItemDto, Topic } from "../../../types";
 import { readActiveDebateSession } from "../../../hooks/useDebateNavigationGuard";
@@ -757,6 +758,10 @@ const DebatePractice: React.FC = () => {
                             {item.lastSide && (
                               <span>Lần trước: {item.lastSide === "PRO" ? "Ủng hộ" : "Phản đối"}</span>
                             )}
+                            <AiDifficultyTag
+                              difficulty={item.latestItem.difficulty}
+                              data-testid={`practiced-difficulty-${item.lastSessionId}`}
+                            />
                           </p>
                           {!canRetry && !topicsLoading && (
                             <p className="text-xs text-amber-600">
@@ -869,6 +874,11 @@ const DebatePractice: React.FC = () => {
                                     {sSide === "PRO" ? "Ủng hộ (PRO)" : "Phản đối (CON)"}
                                   </span>
                                 )}
+                                <AiDifficultyTag
+                                  difficulty={s.difficulty}
+                                  data-testid={`session-difficulty-${s.sessionId}`}
+                                  className="text-slate-500 dark:text-slate-400"
+                                />
                                 <span className="text-slate-400 font-mono">
                                   {formatDate(s.endedAt || s.startedAt || s.createdAt)}
                                 </span>
