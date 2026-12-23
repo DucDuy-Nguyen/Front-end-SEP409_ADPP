@@ -49,6 +49,11 @@ describe("Creating a competition when the organizer right is charged on approval
       fireEvent.change(screen.getByPlaceholderText(/Ví dụ: 16/i), { target: { value: "8" } });
       expect(await screen.findByText("Đủ quyền")).toBeInTheDocument();
       expect(screen.getByText(/Tạo giải chưa trừ quyền: chỉ trừ 1 quyền khi quản trị viên duyệt giải\./)).toBeInTheDocument();
+      // The preview of the right is about the approval, not the creation
+      expect(screen.getByText("Quyền sẽ dùng khi giải được duyệt")).toBeInTheDocument();
+      expect(screen.queryByText("Quyền sẽ sử dụng")).not.toBeInTheDocument();
+      expect(screen.getByText(/còn lại sau khi được duyệt:$/)).toBeInTheDocument();
+      expect(screen.getByTestId("expected-remaining-after")).toHaveTextContent("1 → 0");
 
       fireEvent.change(screen.getByPlaceholderText(/Giải Tranh Biện Sinh Viên Toàn Quốc/), { target: { value: "Giải chưa trừ quyền" } });
       fireEvent.click(screen.getByRole("button", { name: "Tạo cuộc thi" }));

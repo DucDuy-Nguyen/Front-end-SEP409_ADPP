@@ -217,6 +217,8 @@ describe("Package Entitlement System (Organizer, SignalR, No Legacy Endpoints)",
       screen.getByText(/Quyền giải lớn được sử dụng cho mọi quy mô\. Chỉ trừ 1 quyền khi quản trị viên duyệt giải\. Thí sinh tham gia miễn phí\./i)
     ).toBeInTheDocument();
     expect(screen.getByText(/1 quyền giải lớn/i)).toBeInTheDocument();
+    expect(screen.getByText("Quyền sẽ dùng khi giải được duyệt")).toBeInTheDocument();
+    expect(screen.getByText("Quyền giải lớn còn lại sau khi được duyệt:")).toBeInTheDocument();
     expect(screen.getByTestId("expected-remaining-after")).toHaveTextContent("100 → 99");
     expect(screen.queryByText(/Quyền SMALL hiện có/i)).not.toBeInTheDocument();
     expect(screen.queryByRole("link", { name: /Mua gói tổ chức/i })).not.toBeInTheDocument();

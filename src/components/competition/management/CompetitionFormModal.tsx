@@ -1059,14 +1059,14 @@ const CompetitionFormModal: React.FC<Props> = ({
                     {entitlementEval.hasEnoughRights && entitlementEval.selectedEntitlementType ? (
                       <>
                         <div className="flex items-center justify-between gap-4 py-2.5">
-                          <span className="text-label-secondary">Quyền sẽ sử dụng</span>
+                          <span className="text-label-secondary">Quyền sẽ dùng khi giải được duyệt</span>
                           <span className="font-semibold text-label">
                             1 {getScaleRightLabel(entitlementEval.selectedEntitlementType)}
                           </span>
                         </div>
                         <div className="flex items-center justify-between gap-4 py-2.5">
                           <span className="text-label-secondary">
-                            {capitalize(getScaleRightLabel(entitlementEval.selectedEntitlementType))} còn lại
+                            {capitalize(getScaleRightLabel(entitlementEval.selectedEntitlementType))} còn lại sau khi được duyệt:
                           </span>
                           <span data-testid="expected-remaining-after" className="font-semibold tabular-nums text-label">
                             {entitlementEval.selectedEntitlementRemaining} → {entitlementEval.expectedRemainingAfterCreation}
