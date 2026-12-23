@@ -109,7 +109,7 @@ describe("Xoá nháp in the organizer list", () => {
 
     fireEvent.click(await screen.findByRole("button", { name: "Xoá nháp Giải nháp" }));
     const dialog = screen.getByRole("alertdialog");
-    expect(dialog).toHaveTextContent("hoàn lại 1 quyền tổ chức");
+    expect(dialog).toHaveTextContent("không mất quyền tổ chức nào");
     expect(comp.deleteDraftCompetition).not.toHaveBeenCalled();
 
     fireEvent.click(within(dialog).getByRole("button", { name: "Xoá nháp" }));

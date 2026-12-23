@@ -214,7 +214,7 @@ describe("Package Entitlement System (Organizer, SignalR, No Legacy Endpoints)",
     expect(screen.getByTestId("owned-medium-count")).toHaveTextContent("0");
     expect(screen.getByTestId("owned-large-count")).toHaveTextContent("100");
     expect(
-      screen.getByText(/Quyền giải lớn được sử dụng cho mọi quy mô\. Thí sinh tham gia miễn phí\./i)
+      screen.getByText(/Quyền giải lớn được sử dụng cho mọi quy mô\. Chỉ trừ 1 quyền khi quản trị viên duyệt giải\. Thí sinh tham gia miễn phí\./i)
     ).toBeInTheDocument();
     expect(screen.getByText(/1 quyền giải lớn/i)).toBeInTheDocument();
     expect(screen.getByTestId("expected-remaining-after")).toHaveTextContent("100 → 99");

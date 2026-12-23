@@ -19,7 +19,7 @@ const COPY: Record<Decision, { title: string; label: string; hint: string; confi
   approve: {
     title: "Duyệt giải này?",
     label: "Ghi chú (không bắt buộc)",
-    hint: "Ban tổ chức sẽ được mở đăng ký và giải hiện trên danh sách công khai.",
+    hint: "Ban tổ chức sẽ được mở đăng ký và giải hiện trên danh sách công khai. Duyệt sẽ trừ 1 quyền tổ chức của ban tổ chức.",
     confirm: "Duyệt",
     done: "Đã duyệt giải",
   },
