@@ -759,7 +759,7 @@ const DebatePractice: React.FC = () => {
                               <span>Lần trước: {item.lastSide === "PRO" ? "Ủng hộ" : "Phản đối"}</span>
                             )}
                             <AiDifficultyTag
-                              difficulty={item.latestItem.difficulty}
+                              difficulty={item.latestItem.sessionDifficulty}
                               data-testid={`practiced-difficulty-${item.lastSessionId}`}
                             />
                           </p>
@@ -874,11 +874,14 @@ const DebatePractice: React.FC = () => {
                                     {sSide === "PRO" ? "Ủng hộ (PRO)" : "Phản đối (CON)"}
                                   </span>
                                 )}
-                                <AiDifficultyTag
-                                  difficulty={s.difficulty}
-                                  data-testid={`session-difficulty-${s.sessionId}`}
-                                  className="text-slate-500 dark:text-slate-400"
-                                />
+                                {/* The AI's level only means something against the AI */}
+                                {isAiPracticeType(s.debateType) && (
+                                  <AiDifficultyTag
+                                    difficulty={s.sessionDifficulty}
+                                    data-testid={`session-difficulty-${s.sessionId}`}
+                                    className="text-slate-500 dark:text-slate-400"
+                                  />
+                                )}
                                 <span className="text-slate-400 font-mono">
                                   {formatDate(s.endedAt || s.startedAt || s.createdAt)}
                                 </span>

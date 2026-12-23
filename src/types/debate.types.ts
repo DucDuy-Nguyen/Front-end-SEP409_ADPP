@@ -300,9 +300,12 @@ export interface DebateSessionResponse {
   /** Fact-base topic for the evaluator's evidence check (from Topic.Category); null when the category has none. */
   evidenceTopic?: string | null;
   debateType: BackendDebateType | number;
-  /** The difficulty of the TOPIC: the Backend fills it from Topic.Difficulty. */
+  /** The difficulty of the TOPIC (Topic.Difficulty). Never shown as the AI's level. */
   difficulty?: string;
-  /** The difficulty chosen for this session. The Backend does not send it yet. */
+  /**
+   * The AI level chosen for this session (AI practice only: "easy" / "medium" / "hard"). The Backend does not send
+   * it yet: until it does, the UI shows no AI level rather than falling back to `difficulty`, the topic's.
+   */
   sessionDifficulty?: string;
   /** How the session's total is computed; always sent, "balanced" by default. */
   scoringPreset?: string;
@@ -417,7 +420,10 @@ export interface DebateHistoryItemDto {
   createdAt: string;
   startedAt?: string;
   endedAt?: string;
+  /** The difficulty of the TOPIC (the Backend fills it from Topic.Difficulty), not the AI's level. */
   difficulty?: string | null;
+  /** The AI level chosen for this session (AI practice only); absent until the Backend sends it. */
+  sessionDifficulty?: string | null;
   isPreparing?: boolean;
   hasEvaluation?: boolean;
   argumentCount?: number;

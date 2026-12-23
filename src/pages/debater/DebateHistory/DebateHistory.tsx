@@ -201,7 +201,7 @@ const DebateHistory: React.FC = () => {
                         {isAiPractice(item.debateType) && (
                           <div className="mt-1">
                             <AiDifficultyTag
-                              difficulty={item.difficulty}
+                              difficulty={item.sessionDifficulty}
                               data-testid={`history-difficulty-${item.sessionId}`}
                               className="text-[11px] font-normal text-slate-500"
                             />

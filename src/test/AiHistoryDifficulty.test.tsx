@@ -29,6 +29,21 @@ const item = (over: Partial<DebateHistoryItemDto> = {}): DebateHistoryItemDto =>
   ...over,
 });
 
+const renderHistory = () =>
+  render(
+    <MemoryRouter>
+      <DebateHistory />
+    </MemoryRouter>
+  );
+
+const renderPractice = () =>
+  render(
+    <MemoryRouter>
+      <DebatePractice />
+    </MemoryRouter>
+  );
+
+// `difficulty` is the TOPIC's (Topic.Difficulty); the AI level is `sessionDifficulty` only, with no fallback
 describe("AI level in the debate history", () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -36,67 +51,60 @@ describe("AI level in the debate history", () => {
     mockGetAllTopics.mockResolvedValue({ success: true, data: { items: [] } });
   });
 
-  it("AI practice page: the topic row shows the level of the latest session, and each session its own", async () => {
+  it("history page: shows the session's AI level, not the topic's difficulty", async () => {
+    mockGetUserHistory.mockResolvedValue({
+      success: true,
+      data: [item({ sessionId: 501, sessionDifficulty: "Easy", difficulty: "Hard" })],
+    });
+    renderHistory();
+
+    expect(await screen.findByTestId("history-difficulty-501")).toHaveTextContent("Độ khó: Dễ");
+    expect(screen.getByTestId("history-difficulty-501")).not.toHaveTextContent("Khó");
+  });
+
+  it("AI practice page: the topic row and each session show the session's AI level, not the topic's difficulty", async () => {
     mockGetUserHistory.mockResolvedValue({
       success: true,
       data: [
-        item({ sessionId: 101, difficulty: "Easy" }),
-        item({ sessionId: 102, difficulty: "Hard", createdAt: "2026-11-12T08:00:00Z", endedAt: "2026-11-12T08:30:00Z" }),
-        item({ sessionId: 103, difficulty: null, createdAt: "2026-11-10T08:00:00Z", endedAt: "2026-11-10T08:30:00Z" }),
+        item({ sessionId: 101, sessionDifficulty: "Medium", difficulty: "Hard" }),
+        item({ sessionId: 102, sessionDifficulty: "Easy", difficulty: "Hard", createdAt: "2026-11-12T08:00:00Z", endedAt: "2026-11-12T08:30:00Z" }),
       ],
     });
-    render(
-      <MemoryRouter>
-        <DebatePractice />
-      </MemoryRouter>
-    );
+    renderPractice();
 
-    expect(await screen.findByTestId("practiced-difficulty-102")).toHaveTextContent("Độ khó: Khó");
-
+    expect(await screen.findByTestId("practiced-difficulty-102")).toHaveTextContent("Độ khó: Dễ");
     fireEvent.click(screen.getByTestId("toggle-topic-sessions-102"));
-    expect(screen.getByTestId("session-difficulty-102")).toHaveTextContent("Độ khó: Khó");
-    expect(screen.getByTestId("session-difficulty-101")).toHaveTextContent("Độ khó: Dễ");
-    // An old session without a level shows nothing rather than a guess
-    expect(screen.queryByTestId("session-difficulty-103")).not.toBeInTheDocument();
+    expect(screen.getByTestId("session-difficulty-102")).toHaveTextContent("Độ khó: Dễ");
+    expect(screen.getByTestId("session-difficulty-101")).toHaveTextContent("Độ khó: Trung bình");
   });
 
   it("history page: the level shows under 'Luyện tập với AI' only, not for debates between learners", async () => {
     mockGetUserHistory.mockResolvedValue({
       success: true,
       data: [
-        item({ sessionId: 201, difficulty: "Medium" }),
-        item({ sessionId: 202, debateType: 2, difficulty: "Hard" }),
+        item({ sessionId: 201, sessionDifficulty: "Medium" }),
+        item({ sessionId: 202, debateType: 2, sessionDifficulty: "Hard" }),
       ],
     });
-    render(
-      <MemoryRouter>
-        <DebateHistory />
-      </MemoryRouter>
-    );
+    renderHistory();
 
     expect(await screen.findByTestId("history-difficulty-201")).toHaveTextContent("Độ khó: Trung bình");
     expect(screen.queryByTestId("history-difficulty-202")).not.toBeInTheDocument();
   });
 
-  it("history page: old AI sessions without a level (or with an unknown one) and debates between learners show no level at all", async () => {
-    const noLevel = item({ sessionId: 301 });
-    delete (noLevel as Partial<DebateHistoryItemDto>).difficulty; // an old session: the field is not sent
+  it("history page: without sessionDifficulty (not sent by the Backend yet, or an old session) nothing shows, even with a topic difficulty", async () => {
     mockGetUserHistory.mockResolvedValue({
       success: true,
       data: [
-        noLevel,
-        item({ sessionId: 302, difficulty: null }),
-        item({ sessionId: 303, difficulty: "" }),
-        item({ sessionId: 304, difficulty: "Extreme" }),
-        item({ sessionId: 305, debateType: "Online1v1", difficulty: "Hard" }),
-        item({ sessionId: 306, debateType: 2 }),
+        item({ sessionId: 301, difficulty: "Hard" }), // the Backend today: the topic's difficulty only
+        item({ sessionId: 302, sessionDifficulty: null, difficulty: "Easy" }),
+        item({ sessionId: 303, sessionDifficulty: "" }),
+        item({ sessionId: 304, sessionDifficulty: "Extreme" }),
+        item({ sessionId: 305, debateType: "Online1v1", sessionDifficulty: "Hard" }),
+        item({ sessionId: 306, debateType: 2, difficulty: "Hard" }),
       ],
     });
-    const { container } = render(
-      <MemoryRouter>
-        <DebateHistory />
-      </MemoryRouter>
-    );
+    const { container } = renderHistory();
 
     // Every row is there (the mode label of the AI rows shows), none with a level
     expect(await screen.findAllByText("Luyện tập với AI")).toHaveLength(4);
@@ -107,19 +115,15 @@ describe("AI level in the debate history", () => {
     expect(container).not.toHaveTextContent(/undefined|null|NaN/);
   });
 
-  it("AI practice page: a topic whose latest session has no level shows no level, and nothing like 'undefined'", async () => {
+  it("AI practice page: without sessionDifficulty nothing shows, even with a topic difficulty, and nothing like 'undefined'", async () => {
     mockGetUserHistory.mockResolvedValue({
       success: true,
       data: [
-        item({ sessionId: 401, difficulty: "Hard", createdAt: "2026-11-10T08:00:00Z", endedAt: "2026-11-10T08:30:00Z" }),
-        item({ sessionId: 402, difficulty: undefined, createdAt: "2026-11-12T08:00:00Z", endedAt: "2026-11-12T08:30:00Z" }),
+        item({ sessionId: 401, sessionDifficulty: "Hard", createdAt: "2026-11-10T08:00:00Z", endedAt: "2026-11-10T08:30:00Z" }),
+        item({ sessionId: 402, difficulty: "Hard", createdAt: "2026-11-12T08:00:00Z", endedAt: "2026-11-12T08:30:00Z" }),
       ],
     });
-    const { container } = render(
-      <MemoryRouter>
-        <DebatePractice />
-      </MemoryRouter>
-    );
+    const { container } = renderPractice();
 
     expect(await screen.findByTestId("toggle-topic-sessions-402")).toBeInTheDocument();
     expect(screen.queryByTestId("practiced-difficulty-402")).not.toBeInTheDocument();
