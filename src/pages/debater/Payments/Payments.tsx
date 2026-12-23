@@ -25,6 +25,7 @@ import {
   ShieldCheck,
   Sparkles,
   Trophy,
+  Users,
   X,
 } from "lucide-react";
 import paymentApi from "../../../api/paymentApi";
@@ -1546,12 +1547,12 @@ const Payments: React.FC<PaymentsProps> = ({ workspace = "debater" }) => {
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <h3 className="text-base sm:text-lg font-semibold text-slate-900 dark:text-white">
-                {isOrganizer ? "Lịch sử sử dụng quyền giải đấu" : "Lịch sử sử dụng lượt Tranh biện AI"}
+                {isOrganizer ? "Lịch sử sử dụng quyền giải đấu" : "Lịch sử sử dụng lượt Tranh biện"}
               </h3>
               <p className="text-xs text-slate-500 dark:text-slate-400">
                 {isOrganizer
                   ? "Ghi nhận từng quyền tạo cuộc thi đã sử dụng theo quy mô giải."
-                  : "Ghi nhận từng lượt Tranh biện AI đã tiêu hao hoặc hoàn trả."}
+                  : "Ghi nhận từng lượt Tranh biện (AI & P2P) đã tiêu hao hoặc hoàn trả."}
               </p>
             </div>
           </div>
@@ -1571,10 +1572,10 @@ const Payments: React.FC<PaymentsProps> = ({ workspace = "debater" }) => {
             <div className="mt-6 flex flex-col items-center justify-center rounded-2xl border border-dashed border-slate-200 py-10 text-center dark:border-slate-800">
               <AdppMascot mood="evaluation" size="sm" />
               <p className="mt-3 text-sm font-semibold text-slate-800 dark:text-slate-200">
-                Chưa có lịch sử sử dụng lượt AI hoặc quyền tổ chức.
+                Chưa có lịch sử sử dụng lượt tranh biện hoặc quyền tổ chức.
               </p>
               <p className="mt-1 max-w-md text-xs text-slate-500 dark:text-slate-400">
-                Khi bạn bắt đầu phiên tranh biện với AI hoặc khởi tạo giải đấu mới, biến động lượt và quyền sẽ hiển thị tại đây.
+                Khi bạn bắt đầu phiên tranh biện (AI/P2P) hoặc khởi tạo giải đấu mới, biến động lượt và quyền sẽ hiển thị tại đây.
               </p>
             </div>
           ) : (
@@ -1582,6 +1583,7 @@ const Payments: React.FC<PaymentsProps> = ({ workspace = "debater" }) => {
               {usageHistory.map((raw) => {
                 const item = formatPackageUsageItem(raw);
                 const isComp = item.resourceLabel === "Quyền tổ chức";
+                const isP2p = item.resourceLabel === "Lượt Tranh biện P2P";
                 return (
                   <li key={item.id} className="flex items-center justify-between gap-3 py-3.5">
                     <div className="flex min-w-0 items-center gap-3">
@@ -1591,13 +1593,17 @@ const Payments: React.FC<PaymentsProps> = ({ workspace = "debater" }) => {
                             ? "bg-emerald-50 text-emerald-600 dark:bg-emerald-950/40 dark:text-emerald-400"
                             : isComp
                               ? "bg-amber-50 text-amber-600 dark:bg-amber-950/40 dark:text-amber-400"
-                              : "bg-indigo-50 text-indigo-600 dark:bg-indigo-950/40 dark:text-cyan-400"
+                              : isP2p
+                                ? "bg-sky-50 text-sky-600 dark:bg-sky-950/40 dark:text-sky-400"
+                                : "bg-indigo-50 text-indigo-600 dark:bg-indigo-950/40 dark:text-cyan-400"
                         }`}
                       >
                         {item.isRefunded ? (
                           <RotateCcw className="h-4 w-4" />
                         ) : isComp ? (
                           <Trophy className="h-4 w-4" />
+                        ) : isP2p ? (
+                          <Users className="h-4 w-4" />
                         ) : (
                           <Bot className="h-4 w-4" />
                         )}

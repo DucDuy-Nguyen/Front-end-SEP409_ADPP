@@ -249,6 +249,21 @@ export function formatPackageUsageItem(item: PackageUsageHistoryItemDto): Format
     };
   }
 
+  const isP2p = String(item.usageType || "").toUpperCase() === "P2P_DEBATE_PASS";
+  if (isP2p) {
+    return {
+      id: item.usageId,
+      title: isRefunded ? "Hoàn lượt tranh biện P2P" : "Tranh biện P2P",
+      subtitle: `Phiên tranh biện #${item.referenceId}`,
+      resourceLabel: "Lượt Tranh biện P2P",
+      deltaText: isRefunded ? "+1 lượt" : "-1 lượt",
+      isRefunded,
+      statusLabel: isRefunded ? "Đã hoàn lượt" : "Đã sử dụng",
+      packageLabel: item.packageName || "Lượt Tranh biện P2P",
+      createdAt: item.createdAt,
+    };
+  }
+
   return {
     id: item.usageId,
     title: isRefunded ? "Hoàn lượt luyện tập AI" : "Luyện tập tranh biện với AI",

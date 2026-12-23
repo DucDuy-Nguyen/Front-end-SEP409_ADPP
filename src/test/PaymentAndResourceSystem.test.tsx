@@ -190,6 +190,33 @@ describe("transactionFormatter — root cause fixes for LỖI 3 & LỖI 5", () =
     });
     expect(compRefund.title).toBe("Hoàn quyền tổ chức cuộc thi");
     expect(compRefund.deltaText).toBe("+1 quyền");
+
+    const p2pUsage = formatPackageUsageItem({
+      usageId: 13,
+      entitlementId: 10,
+      packageName: "Lượt Tranh biện P2P",
+      usageType: "P2P_DEBATE_PASS",
+      referenceType: "DebateSession",
+      referenceId: 489,
+      status: "CONSUMED",
+      createdAt: "2026-12-23T15:42:34Z",
+    });
+    expect(p2pUsage.title).toBe("Tranh biện P2P");
+    expect(p2pUsage.resourceLabel).toBe("Lượt Tranh biện P2P");
+    expect(p2pUsage.deltaText).toBe("-1 lượt");
+
+    const p2pRefund = formatPackageUsageItem({
+      usageId: 14,
+      entitlementId: 10,
+      packageName: "Lượt Tranh biện P2P",
+      usageType: "P2P_DEBATE_PASS",
+      referenceType: "DebateSession",
+      referenceId: 490,
+      status: "REFUNDED",
+      createdAt: "2026-12-23T15:45:00Z",
+    });
+    expect(p2pRefund.title).toBe("Hoàn lượt tranh biện P2P");
+    expect(p2pRefund.deltaText).toBe("+1 lượt");
   });
 
   it("maps payment statuses to Vietnamese labels", () => {
