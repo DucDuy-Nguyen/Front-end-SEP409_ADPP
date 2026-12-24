@@ -5,6 +5,7 @@ import MatchReview from "../pages/organizer/Review/MatchReview";
 import { AuthContext } from "../context/AuthContext";
 import { gridTotals, groupRubrics, prefillScores, scoreKey } from "../pages/organizer/Review/reviewLogic";
 import organizerApi from "../api/organizerApi";
+import competitionApi from "../api/competitionApi";
 import debateApi from "../api/debateApi";
 import { creditHub } from "../services/creditHub";
 import type { RoundRubricRow } from "../types";
@@ -498,5 +499,85 @@ describe("match review page", () => {
 
     expect(await screen.findByTestId("tier2-manual-blocked")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Chốt kết quả/ })).not.toBeInTheDocument();
+  });
+
+  it("finalized OVERRIDE match shows the judge's per-round re-scored breakdown and expandable feedback", async () => {
+    org.getMatchReview.mockResolvedValue(
+      ok(
+        review({
+          status: "Completed",
+          decisionType: "OVERRIDE",
+          decisionReason: "CON phản biện thuyết phục hơn.",
+          participants: [
+            { matchParticipantId: 101, side: "PRO", displayName: "An", finalScore: 45, isWinner: false },
+            { matchParticipantId: 102, side: "CON", displayName: "Bình", finalScore: 60, isWinner: true },
+          ],
+        })
+      )
+    );
+    const getResultSpy = vi.spyOn(competitionApi, "getMatchResult").mockResolvedValue(
+      ok({
+        matchId: 11,
+        roundNumber: 1,
+        status: "Completed",
+        decisionType: "OVERRIDE",
+        decisionReason: "CON phản biện thuyết phục hơn.",
+        scoreSource: "JUDGE",
+        criteria: CRITERIA,
+        pro: {
+          side: "PRO",
+          displayName: "An",
+          members: [],
+          finalScore: 45,
+          isWinner: false,
+          isMe: false,
+          criteriaTotals: [],
+          rounds: [
+            {
+              roundNumber: 1,
+              stage: "opening",
+              weightedScore: 15,
+              criteria: [{ criteriaId: 1, criterionCode: "ARG", name: "Lập luận", score: 3, maxScore: 5, feedback: "Thiếu dẫn chứng cụ thể." }],
+              strengths: [],
+              weaknesses: [],
+              suggestions: [],
+            },
+          ],
+        },
+        con: {
+          side: "CON",
+          displayName: "Bình",
+          members: [],
+          finalScore: 60,
+          isWinner: true,
+          isMe: false,
+          criteriaTotals: [],
+          rounds: [
+            {
+              roundNumber: 1,
+              stage: "opening",
+              weightedScore: 20,
+              criteria: [{ criteriaId: 1, criterionCode: "ARG", name: "Lập luận", score: 5, maxScore: 5, feedback: "Lập luận rất chặt chẽ." }],
+              strengths: [],
+              weaknesses: [],
+              suggestions: [],
+            },
+          ],
+        },
+      })
+    );
+
+    renderReview();
+
+    const judgeSection = await screen.findByTestId("judge-rubric-scores");
+    expect(getResultSpy).toHaveBeenCalledWith("5", "11");
+    expect(within(judgeSection).getByText("Điểm giám khảo chấm lại theo vòng")).toBeInTheDocument();
+    expect(within(judgeSection).getByText("Vòng 1 · Mở đầu")).toBeInTheDocument();
+    expect(within(judgeSection).getByText("3")).toBeInTheDocument();
+    expect(within(judgeSection).getByText("5")).toBeInTheDocument();
+
+    fireEvent.click(within(judgeSection).getByRole("button", { name: /Giám khảo, Lập luận, CON: 5\/5/ }));
+    expect(within(judgeSection).getByText("Lập luận rất chặt chẽ.")).toBeInTheDocument();
+    getResultSpy.mockRestore();
   });
 });

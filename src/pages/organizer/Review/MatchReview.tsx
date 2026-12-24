@@ -5,7 +5,7 @@ import organizerApi from "../../../api/organizerApi";
 import competitionApi from "../../../api/competitionApi";
 import debateApi from "../../../api/debateApi";
 import { AuthContext } from "../../../context/AuthContext";
-import type { CompetitionJudge, DebateIntegritySummaryDto, DebateTranscriptResponse, FinalizeDecisionRequest, MatchReviewDossier, RoundRubricRow } from "../../../types";
+import type { CompetitionJudge, DebateIntegritySummaryDto, DebateTranscriptResponse, FinalizeDecisionRequest, MatchResult, MatchResultRoundCriterion, MatchReviewDossier, RoundRubricRow } from "../../../types";
 import { useMyMatchEvents } from "../../../hooks/useCompetitionStarted";
 import { MatchStatusBadge } from "../../../components/competition/bracket/BracketMatchCard";
 import { errorMessage, primaryBtn, surface } from "../shared/organizerUi";
@@ -72,6 +72,41 @@ const AiScoreCell: React.FC<{ row?: RoundRubricRow; label: string }> = ({ row, l
   );
 };
 
+const JUDGE_STAGE_LABEL: Record<string, string> = {
+  opening: "Mở đầu",
+  rebuttal: "Phản biện",
+  closing: "Kết luận",
+};
+
+/** One judge score cell (from published MatchResult): "4/5", feedback opens on click. */
+const JudgeScoreCell: React.FC<{ item?: MatchResultRoundCriterion; label: string }> = ({ item, label }) => {
+  const [open, setOpen] = useState(false);
+  if (!item) return <span className="text-label-tertiary">—</span>;
+  const max = item.maxScore > 0 ? item.maxScore : 5;
+  const score = (
+    <span className="font-semibold tabular-nums">
+      {Number(item.score).toFixed(Number.isInteger(item.score) ? 0 : 1)}
+      <span className="font-normal text-label-secondary">/{max}</span>
+    </span>
+  );
+  if (!item.feedback) return score;
+  return (
+    <div className="space-y-1">
+      <button
+        type="button"
+        onClick={() => setOpen((o) => !o)}
+        aria-expanded={open}
+        aria-label={`${label}: ${item.score}/${max}, ${open ? "ẩn" : "xem"} nhận xét giám khảo`}
+        className="inline-flex min-h-9 cursor-pointer items-center gap-1 rounded-ap-sm px-1 text-left hover:bg-canvas-secondary focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-accent/30"
+      >
+        {score}
+        <ChevronDown size={14} className={`text-label-secondary transition-transform duration-(--t-fast) ease-ap ${open ? "rotate-180" : ""}`} aria-hidden="true" />
+      </button>
+      {open && <p className="text-(length:--text-caption) leading-(--leading-body) text-label-secondary">{item.feedback}</p>}
+    </div>
+  );
+};
+
 /** /organizer/competitions/:id/matches/:mid/review */
 const MatchReview: React.FC = () => {
   const { id = "", mid = "" } = useParams<{ id: string; mid: string }>();
@@ -93,6 +128,8 @@ const MatchReview: React.FC = () => {
   // Back to where grading was opened from (queue, bracket, sessions board); a direct link goes to the queue
   const back = useBackLink(JUDGING_PATH);
   const [review, setReview] = useState<MatchReviewDossier | null>(null);
+  const [judgeResult, setJudgeResult] = useState<MatchResult | null>(null);
+  const [judgeResultLoading, setJudgeResultLoading] = useState(false);
   const [transcript, setTranscript] = useState<DebateTranscriptResponse | null>(null);
   const [integritySummary, setIntegritySummary] = useState<DebateIntegritySummaryDto | null>(null);
   const [integrityLoading, setIntegrityLoading] = useState(false);
@@ -245,6 +282,84 @@ const MatchReview: React.FC = () => {
   }, [load]);
 
   const finalized = review?.status === "Completed";
+  const decisionUpper = String(review?.decisionType ?? "").toUpperCase();
+  const isJudgeScored = finalized && (decisionUpper === "OVERRIDE" || decisionUpper === "MANUAL_FINALIZE");
+
+  // When a match was finalized by judge override / manual scoring, load the published match result to show the judge's per-round breakdown
+  useEffect(() => {
+    if (!isJudgeScored || !id || !mid || typeof competitionApi.getMatchResult !== "function") {
+      setJudgeResult(null);
+      return;
+    }
+    let cancelled = false;
+    setJudgeResultLoading(true);
+    competitionApi
+      .getMatchResult(id, mid)
+      .then((res) => {
+        if (cancelled) return;
+        if (res?.success && res.data && String(res.data.scoreSource ?? "").toUpperCase() === "JUDGE") {
+          setJudgeResult(res.data);
+        } else {
+          setJudgeResult(null);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) setJudgeResult(null);
+      })
+      .finally(() => {
+        if (!cancelled) setJudgeResultLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [isJudgeScored, id, mid]);
+
+  const judgeRounds = useMemo(() => {
+    if (!judgeResult) return [];
+    const proRounds = judgeResult.pro?.rounds ?? [];
+    const conRounds = judgeResult.con?.rounds ?? [];
+    const roundNums = Array.from(new Set([...proRounds.map((r) => r.roundNumber), ...conRounds.map((r) => r.roundNumber)])).sort(
+      (a, b) => a - b
+    );
+    const critKey = (c: { criteriaId?: number; criterionCode?: string | null; name: string }) =>
+      c.criteriaId != null ? `id:${c.criteriaId}` : c.criterionCode ? `code:${c.criterionCode}` : `name:${c.name}`;
+    const orderedCriteria = (judgeResult.criteria?.length ? judgeResult.criteria : review?.criteria ?? []).map((c) => ({
+      key: critKey(c),
+      name: c.name,
+    }));
+
+    return roundNums
+      .map((roundNumber) => {
+        const proR = proRounds.find((r) => r.roundNumber === roundNumber);
+        const conR = conRounds.find((r) => r.roundNumber === roundNumber);
+        const stageRaw = String(proR?.stage ?? conR?.stage ?? "").toLowerCase();
+        const label = JUDGE_STAGE_LABEL[stageRaw] ?? (proR?.stage || conR?.stage || `Vòng ${roundNumber}`);
+        const proList = proR?.criteria ?? [];
+        const conList = conR?.criteria ?? [];
+        const seen = new Map<string, string>();
+        for (const c of orderedCriteria) seen.set(c.key, c.name);
+        for (const c of [...proList, ...conList]) {
+          const k = critKey(c);
+          if (!seen.has(k)) seen.set(k, c.name);
+        }
+        const rows = [...seen.entries()]
+          .map(([key, name]) => ({
+            key,
+            name,
+            pro: proList.find((c) => critKey(c) === key),
+            con: conList.find((c) => critKey(c) === key),
+          }))
+          .filter((row) => row.pro || row.con);
+        return {
+          roundNumber,
+          label,
+          proWeighted: proR?.weightedScore,
+          conWeighted: conR?.weightedScore,
+          rows,
+        };
+      })
+      .filter((r) => r.rows.length > 0);
+  }, [judgeResult, review?.criteria]);
   // Only the judge assigned to this match reviews and finalizes it (never the owner). An answer without the field
   // (older BE) leaves it to the server.
   const canDecide = review?.assignedJudgeUserId === undefined || isAssignedTo(review?.assignedJudgeUserId, currentUser?.userId);
@@ -648,6 +763,71 @@ const MatchReview: React.FC = () => {
                   })}
                 </div>
                 {winner && <p className="sr-only">Người thắng: {winner.displayName || winner.teamName}</p>}
+
+                {isJudgeScored && judgeResultLoading && (
+                  <p role="status" className="flex items-center gap-(--s-2) pt-(--s-2) text-(length:--text-caption) text-label-secondary">
+                    <Loader2 size={14} className="animate-spin motion-reduce:animate-none" aria-hidden="true" />
+                    Đang tải bảng điểm chi tiết giám khảo...
+                  </p>
+                )}
+
+                {isJudgeScored && judgeRounds.length > 0 && (
+                  <div className="space-y-(--s-4) border-t border-separator pt-(--s-4)" data-testid="judge-rubric-scores">
+                    <h3 className="text-(length:--text-callout) font-semibold text-label">
+                      {decisionUpper === "OVERRIDE" ? "Điểm giám khảo chấm lại theo vòng" : "Điểm giám khảo chấm theo vòng"}
+                    </h3>
+                    {judgeRounds.map((r) => (
+                      <div key={r.roundNumber} className="space-y-(--s-2)" data-testid={`judge-rubric-round-${r.roundNumber}`}>
+                        <div className="flex flex-wrap items-baseline justify-between gap-2">
+                          <h4 className="text-(length:--text-callout) font-semibold">
+                            Vòng {r.roundNumber} · {r.label}
+                          </h4>
+                          {(r.proWeighted != null || r.conWeighted != null) && (
+                            <span className="text-(length:--text-caption) tabular-nums text-label-secondary">
+                              PRO <strong className="text-accent">{r.proWeighted != null ? formatScore(r.proWeighted) : "—"}</strong> · CON{" "}
+                              <strong className="text-ap-danger">{r.conWeighted != null ? formatScore(r.conWeighted) : "—"}</strong>
+                            </span>
+                          )}
+                        </div>
+                        <div className="overflow-x-auto">
+                          <table className="w-full text-(length:--text-callout)">
+                            <caption className="sr-only">
+                              Điểm giám khảo vòng {r.roundNumber} ({r.label})
+                            </caption>
+                            <thead>
+                              <tr className="text-(length:--text-caption) text-label-secondary">
+                                <th scope="col" className="py-1 pr-(--s-3) text-left font-medium">
+                                  Tiêu chí
+                                </th>
+                                <th scope="col" className="w-2/5 py-1 pr-(--s-3) text-left font-medium text-accent">
+                                  PRO · {nameOf("PRO")}
+                                </th>
+                                <th scope="col" className="w-2/5 py-1 text-left font-medium text-ap-danger">
+                                  CON · {nameOf("CON")}
+                                </th>
+                              </tr>
+                            </thead>
+                            <tbody>
+                              {r.rows.map((row) => (
+                                <tr key={row.key} data-testid="judge-rubric-row" className="border-t border-separator align-top">
+                                  <th scope="row" className="py-(--s-2) pr-(--s-3) text-left font-normal">
+                                    {row.name}
+                                  </th>
+                                  <td className="py-(--s-2) pr-(--s-3)">
+                                    <JudgeScoreCell item={row.pro} label={`Giám khảo, ${row.name}, PRO`} />
+                                  </td>
+                                  <td className="py-(--s-2)">
+                                    <JudgeScoreCell item={row.con} label={`Giám khảo, ${row.name}, CON`} />
+                                  </td>
+                                </tr>
+                              ))}
+                            </tbody>
+                          </table>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
               </div>
             ) : !canDecide ? (
               <p
