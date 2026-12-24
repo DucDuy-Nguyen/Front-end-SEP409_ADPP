@@ -24,4 +24,4 @@ export const canDeleteDraft = (c: { status?: string | null; approvalStatus?: str
 
 export const DELETE_DRAFT_TITLE = "Xoá bản nháp?";
 export const deleteDraftMessage = (title: string) =>
-  `"${title}" sẽ bị xoá vĩnh viễn cùng ảnh bìa, giấy tờ, đề thi và giám khảo đã thêm. Bạn được hoàn lại 1 quyền tổ chức giải.`;
+  `"${title}" sẽ bị xoá vĩnh viễn cùng ảnh bìa, giấy tờ, đề thi và giám khảo đã thêm. Giải chưa được duyệt nên bạn không mất quyền tổ chức nào.`;

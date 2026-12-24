@@ -262,7 +262,7 @@ const ReviewTab: React.FC<Props> = ({ competition, onChanged, initialNotice }) =
     confirm === "submit"
       ? {
           title: status === "Rejected" ? "Gửi lại để duyệt?" : "Gửi duyệt giải?",
-          message: `Sau khi gửi, giải và giấy tờ sẽ bị khóa đến khi admin xử lý. Thời gian duyệt dự kiến ${review.expectedWorkingDays} ngày làm việc.`,
+          message: `Sau khi gửi, giải và giấy tờ sẽ bị khóa đến khi admin xử lý. Thời gian duyệt dự kiến ${review.expectedWorkingDays} ngày làm việc. Khi giải được duyệt, hệ thống trừ 1 quyền tổ chức; bị từ chối thì không mất quyền.`,
           confirmLabel: status === "Rejected" ? "Gửi lại" : "Gửi duyệt",
         }
       : confirm === "withdraw"
