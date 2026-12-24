@@ -148,7 +148,7 @@ const AICoachingPanel: React.FC<AICoachingPanelProps> = ({
   return (
     <div className="bg-white debate-panel-secondary rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
       {/* Header */}
-      <div className="px-5 py-4 flex items-center gap-3 border-b border-slate-100 dark:border-slate-800/60">
+      <div className="px-4 py-3 flex items-center gap-3 border-b border-slate-100 dark:border-slate-800/60">
         <div className="p-2 rounded-xl bg-blue-50 dark:bg-blue-950/40 border border-blue-200/80 dark:border-blue-800/40 shrink-0">
           <Sparkles size={18} className="text-[#0B5ED7] dark:text-[#60A5FA]" />
         </div>
@@ -163,7 +163,7 @@ const AICoachingPanel: React.FC<AICoachingPanelProps> = ({
       </div>
 
       {/* Content */}
-      <div className="p-5 space-y-4">
+      <div className="p-3 space-y-3">
         {isCompetition ? (
           <div className="py-5 text-center space-y-1.5">
             <Lightbulb size={26} className="mx-auto text-slate-300 dark:text-slate-600" />
@@ -224,7 +224,7 @@ const AICoachingPanel: React.FC<AICoachingPanelProps> = ({
                   const cfg = TYPE_CONFIG[item.type];
                   const Icon = cfg.icon;
                   return (
-                    <div key={i} className={`p-4 rounded-xl border ${cfg.bg} space-y-2.5`}>
+                    <div key={i} className={`p-3 rounded-xl border ${cfg.bg} space-y-2.5 min-w-0`}>
                       <div className="flex items-center gap-2">
                         <Icon size={14} className={cfg.color} />
                         <span className={`text-[14px] font-bold ${cfg.color}`}>{item.label}</span>
@@ -245,13 +245,13 @@ const AICoachingPanel: React.FC<AICoachingPanelProps> = ({
                             {item.suggestedEvidence.map((ev, evIdx) => (
                               <div
                                 key={ev.factId || evIdx}
-                                className="p-2.5 rounded-lg bg-emerald-50/80 dark:bg-emerald-950/35 border border-emerald-200/80 dark:border-emerald-800/50 space-y-1.5"
+                                className="p-2.5 rounded-lg bg-emerald-50/80 dark:bg-emerald-950/35 border border-emerald-200/80 dark:border-emerald-800/50 space-y-1.5 min-w-0 overflow-hidden"
                               >
-                                <p className="text-xs sm:text-[13px] text-slate-800 dark:text-emerald-50 leading-relaxed">
+                                <p className="text-xs sm:text-[13px] text-slate-800 dark:text-emerald-50 leading-relaxed break-words">
                                   {ev.content}
                                 </p>
                                 {ev.citation && (
-                                  <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-white/90 dark:bg-emerald-900/60 border border-emerald-200 dark:border-emerald-700/60 text-[11px] font-semibold text-emerald-800 dark:text-emerald-200">
+                                  <span className="block max-w-full px-2.5 py-1.5 rounded-lg bg-white/90 dark:bg-emerald-900/60 border border-emerald-200 dark:border-emerald-700/60 text-[11px] leading-snug font-semibold text-emerald-800 dark:text-emerald-200 break-words [overflow-wrap:anywhere]">
                                     Nguồn: {ev.citation}
                                   </span>
                                 )}

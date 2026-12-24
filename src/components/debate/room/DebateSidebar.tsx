@@ -159,7 +159,7 @@ const DebateSidebar: React.FC<DebateSidebarProps> = ({
       <aside
         className={`
           fixed lg:static top-0 right-0 bottom-0 z-50 lg:z-auto
-          w-[300px] sm:w-[320px] lg:w-[290px] xl:w-[320px] shrink-0 h-full bg-white dark:bg-[#0B1321] border-l border-slate-200 dark:border-[rgba(148,163,184,0.18)]
+          w-[300px] sm:w-[320px] lg:w-[320px] xl:w-[350px] shrink-0 h-full bg-white dark:bg-[#0B1321] border-l border-slate-200 dark:border-[rgba(148,163,184,0.18)]
           flex flex-col transition-all duration-300 ease-in-out shadow-xl lg:shadow-none
           ${isOpen ? "translate-x-0" : "translate-x-full lg:hidden"}
         `}
@@ -213,7 +213,7 @@ const DebateSidebar: React.FC<DebateSidebarProps> = ({
         </div>
 
         {/* Tab Content (Scrollable) */}
-        <div className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-4">
+        <div className="flex-1 overflow-y-auto p-3 sm:p-3.5 space-y-3">
           {/* TAB: TEAMS (Đội hình 1v1 / 2v2 / Competition) */}
           {effectiveActiveTab === "teams" && (
             <div className="space-y-4">
